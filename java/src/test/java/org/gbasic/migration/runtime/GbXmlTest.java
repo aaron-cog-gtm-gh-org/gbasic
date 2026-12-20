@@ -176,8 +176,12 @@ class GbXmlTest {
     }
 
     @Test
-    void htmlBytesUseXmlEncodingWhenThereIsNoMetaCharset() {
-        assertEquals("€", htmlByteText("<?xml version='1.0' encoding='windows-1252'?>", "\u0080"));
+    void htmlBytesIgnoreXmlEncodingWithoutMetaCharset() {
+        assertEquals("\u0080", htmlByteText("<?xml version='1.0' encoding='windows-1252'?>", "\u0080"));
+    }
+
+    @Test
+    void htmlBytesHonorFirstMetaCharsetDespiteConflictingXmlEncoding() {
         assertEquals("€", htmlByteText("<?xml version='1.0' encoding='iso-8859-1'?>"
                 + "<meta charset=windows-1252><meta charset=iso-8859-1>", "\u0080"));
     }

@@ -32,10 +32,6 @@ final class GbHtml {
     private static final Pattern CONTENT_CHARSET = Pattern.compile(
             "(?:^|;)\\s*charset\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^;\\s]+))",
             Pattern.CASE_INSENSITIVE);
-    private static final Pattern XML_ENCODING = Pattern.compile(
-            "^<\\?xml\\s+[^?]*?\\sencoding\\s*=\\s*(['\"])([^'\"]+)\\1[^?]*\\?>");
-
-    record Encoding(String name, boolean meta) {}
 
     private final String input;
     private final List<Frame> open = new ArrayList<>();
@@ -60,15 +56,11 @@ final class GbHtml {
         return new GbHtml(source).parse();
     }
 
-    static Encoding declaredEncoding(String source) {
-        var scan = new GbHtml(source);
-        String meta = scan.metaCharset();
-        if (meta != null) return new Encoding(meta, true);
-        var xml = XML_ENCODING.matcher(source);
-        return xml.lookingAt() ? new Encoding(xml.group(2), false) : null;
+    static String metaCharset(String source) {
+        return new GbHtml(source).findMetaCharset();
     }
 
-    private String metaCharset() {
+    private String findMetaCharset() {
         while ((next = input.indexOf('<', next)) >= 0) {
             if (input.startsWith("<!--", next)) {
                 skipComment();

@@ -8,7 +8,7 @@ The two read-only, CWD-relative paths are `examples/fixtures/edgar/tenk_crox_{20
 
 `src/eval.c:13446–13487,14602–14607` skips one leading `EF BB BF`, removes one trailing CR from each LF-delimited or final unterminated line, and does not add a final empty line for a terminal LF. Warning [2132] is once per source path/line/column for the execution (`src/eval.c:6265–6288,6337–6340`); both loop iterations use 13:9. The bytes in each line are not UTF-8 validated. `src/modules/xml.c:709–712,1993` hands the joined text to libxml2. Java uses `GbFs.readJoinedLines` with a warning scope per invocation and feeds the preserved bytes to `Mdna.sectionsFromHtmlBytes`.
 
-The byte-backed Java HTML parser uses Java `Charset` names from the first meta charset or Content-Type pragma, taking a meta declaration over an XML declaration as in the conflict probes. If there is no meta declaration, Java also honors the XML declaration; libxml2 2.9.13 ignored a lone XML `encoding="windows-1252"` in HTML, so byte `80` is `€` in Java but U+0080 natively in that case. Without a known encoding, or with declared UTF-8, valid UTF-8 before the first malformed sequence is decoded normally and the remaining bytes use ISO-8859-1. A visible `E9` produces `é`; a `FF` in an HTML comment does not print or raise an error.
+The byte-backed Java HTML parser uses Java `Charset` names from the first meta charset or Content-Type pragma and ignores XML encoding declarations, matching the libxml2 2.9.13 probes. Without a known encoding, or with declared UTF-8, valid UTF-8 before the first malformed sequence is decoded normally and the remaining bytes use ISO-8859-1. A visible `E9` produces `é`; a `FF` in an HTML comment does not print or raise an error.
 
 | Rule | Source lines | Trigger and observable behavior |
 |---|---|---|
@@ -31,6 +31,7 @@ The byte-backed Java HTML parser uses Java `Charset` names from the first meta c
 | MD-V09 | MD-R01–02 | Prepend an HTML comment with a literal `FF` to first filing → unchanged stdout, empty stderr, exit 0. |
 | MD-V10 | MD-R01–02 | Meta declares windows-1252 and first filing contains byte `80` after `Results` → `mdna [22 chars]: ITEM 7. Results€ today`, empty stderr, exit 0. |
 | MD-V11 | MD-R01 | Tracked FY2025 followed by an empty FY2024 → full FY2025 report only, then exit 1. The parser-message difference below is accepted. |
+| MD-V12 | MD-R01–02 | A lone XML `encoding="windows-1252"` with byte `80` after `Results` → U+0080 (UTF-8 bytes `C2 80`), not `€`. A windows-1252 meta declaration still produces `€` even with a conflicting XML declaration. Both cases have empty stderr and exit 0. |
 
 For MD-V11, both diagnostics begin `runtime error at examples/../stdlib/mdna.bas:33:9: `. The native message is `xml: Tag ix:nonfraction invalid (line 8, column 2238306)`; Java reports `xml: could not parse HTML`. Only the parser message differs: stdout, the gBASIC source location, and exit status match.
 

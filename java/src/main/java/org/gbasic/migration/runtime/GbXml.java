@@ -39,21 +39,19 @@ public final class GbXml {
         return GbHtml.parse(html);
     }
 
-    /** Parse file-backed HTML, preferring a meta charset over the XML declaration. */
+    /** Parse file-backed HTML using only meta charset and Content-Type declarations. */
     public static LinkedHashMap<String, Object> parseHtmlBytes(byte[] html) {
         String probe = new String(html, StandardCharsets.ISO_8859_1);
         int nul = probe.indexOf(0);
         if (nul >= 0) probe = probe.substring(0, nul);
-        var encoding = GbHtml.declaredEncoding(probe);
-        Charset charset = encoding == null ? StandardCharsets.UTF_8 : htmlCharset(encoding.name());
+        String encoding = GbHtml.metaCharset(probe);
+        Charset charset = encoding == null ? StandardCharsets.UTF_8 : htmlCharset(encoding);
         if (!charset.equals(StandardCharsets.UTF_8)) {
             var decoder = charset.newDecoder();
             var decoded = CharBuffer.allocate((int) Math.ceil(html.length * (double) decoder.maxCharsPerByte()));
             var result = decoder.decode(ByteBuffer.wrap(html), decoded, true);
-            if (result.isUnderflow()) result = decoder.flush(decoded);
-            if (!result.isError() || encoding.meta()) {
-                return parseHtml(decoded.flip().toString());
-            }
+            if (result.isUnderflow()) decoder.flush(decoded);
+            return parseHtml(decoded.flip().toString());
         }
         return parseHtml(decodeHtmlUtf8(html));
     }

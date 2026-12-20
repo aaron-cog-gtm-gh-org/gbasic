@@ -64,16 +64,14 @@ With a windows-1252 meta charset or Content-Type pragma, byte `80` produced
 `é` and `80` printed U+0080. Declared UTF-8 decoded the Euro bytes
 `E2 82 AC`; on malformed `E9 20 63 61 66 C3 A9 20 FF`, both engines
 printed `é cafÃ© ÿ`. An unknown charset fell back to the lenient decoder.
-The first meta declaration won over a later meta or a conflicting XML
-declaration. Meta lookalikes in comments and scripts did not select the
-charset.
+The first meta declaration won over a later meta. Both engines ignored XML
+encoding declarations: with a lone XML `encoding="windows-1252"`, byte `80`
+printed U+0080 (UTF-8 bytes `C2 80`), while a windows-1252 meta declaration
+with a conflicting XML declaration still printed `€`. Meta lookalikes in
+comments and scripts did not select the charset.
 
-Two differences remain:
+One difference remains:
 
-- **XML-only charset:** Java honors the requested XML declaration when no
-  meta declaration is present. With a lone XML `encoding="windows-1252"`,
-  libxml2 2.9.13 printed U+0080 for byte `80`; Java printed `€`. Stderr,
-  exit status, and the rest of stdout matched.
 - **Accepted parser-message difference:** tracked FY2025 followed by empty
   FY2024 produced identical FY2025 stdout and exit 1. Both diagnostics began
   `runtime error at examples/../stdlib/mdna.bas:33:9: `. The native message
@@ -199,9 +197,9 @@ PY
 ```
 
 Then run the second-review matrix from the checkout root. Together these
-repro blocks make **35 comparisons**: 33 byte-exact on all three streams
-and the two documented differences. An expanded rerun of the earlier BOM
-and malformed-byte probes made 45 comparisons in total (43 byte-exact).
+repro blocks make **35 comparisons**: 34 byte-exact on all three streams
+and the one documented difference. An expanded rerun of the earlier BOM
+and malformed-byte probes made 45 comparisons in total (44 byte-exact).
 
 ```bash
 (
@@ -273,11 +271,7 @@ for name, (a, b) in inputs.items():
             Path("..", f"{name}.{engine}.{stream}").write_bytes(value)
         assert (first.read_bytes(), second.read_bytes()) == (a, b)
     native, java = captures["native"], captures["java"]
-    if name == "windows-xml":
-        assert native[1:] == java[1:] == (b"", 0)
-        assert b"Results\xc2\x80 today" in native[0]
-        assert java[0] == native[0].replace(b"Results\xc2\x80 today", b"Results\xe2\x82\xac today")
-    elif name == "actual-empty-second":
+    if name == "actual-empty-second":
         prefix = b"runtime error at examples/../stdlib/mdna.bas:33:9: "
         assert native[0] == java[0] and native[2] == java[2] == 1
         assert native[1] == prefix + b"xml: Tag ix:nonfraction invalid (line 8, column 2238306)\n"
@@ -285,8 +279,10 @@ for name, (a, b) in inputs.items():
     else:
         assert native == java, name
         assert native[1:] == (b"", 0), name
+        if name == "windows-xml":
+            assert b"Results\xc2\x80 today" in native[0]
         count += 1
-print(f"Charset/empty FY2024 repro: {count} byte-exact, {len(inputs) - count} documented differences")
+print(f"Charset/empty FY2024 repro: {count} byte-exact, {len(inputs) - count} documented difference")
 PY
 )
 ```
@@ -299,7 +295,7 @@ Method prefixes identify the test vectors in the corresponding spec.
 |---|---|
 | MD-R01–03 | `MdnaScheduleWaveTest.mdV01` through `mdV06`: tracked goldens, first-words selection, two file-read refusals, two missing-section refusals, BOM warning with read-only input, empty HTML refusal |
 | MD-R01–02 (PR #56 follow-up) | `MdnaScheduleWaveTest.mdV07` through `mdV09`: one or two BOMs, malformed visible text, malformed comment; all three outcomes compared to native. `GbFsReadLinesTest`: byte preservation, line boundaries, distinct sites, a fresh warning scope, and unchanged input. |
-| MD-R01–02 (second review) | `MdnaScheduleWaveTest.mdV10` compares the exact windows-1252 stdout, stderr and status; `GbXmlTest.htmlBytes*` exercises the declaration formats, precedence, and malformed-byte fallback. |
+| MD-R01–02 (second review) | `MdnaScheduleWaveTest.mdV10` compares the exact windows-1252 stdout, stderr and status; `GbXmlTest.htmlBytes*` exercises both meta declaration formats, ignoring XML declarations, and malformed-byte fallback. |
 | ST-R01–04 | `MdnaScheduleWaveTest.stV01`–`stV03`: golden checks, render-equal values and mismatch, injected interval violations and legal endpoints |
 | CL-R01–03 | `MdnaScheduleWaveTest.clV01`: ordered placement, lunch, rollover and rejection |
 | AS-R01–02 | `MdnaScheduleWaveTest.asV01`: full exact-slot grid around lunch |
@@ -310,8 +306,8 @@ Method prefixes identify the test vectors in the corresponding spec.
 
 ## Checks and remaining gaps
 
-- After the second PR #56 review fixes, `mvn -B verify`:
-  `Tests run: 1276, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`.
+- After limiting HTML charset detection to meta declarations, `mvn -B verify`:
+  `Tests run: 1277, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`.
 - After the signed no-fast-forward merge of `d75081b6` (no conflicts) and the
   PR #56 fixes, `mvn -B verify`: `Tests run: 1272, Failures: 0, Errors: 0, Skipped: 0`;
   `BUILD SUCCESS`. The follow-up adds four JUnit tests. The full native gate
