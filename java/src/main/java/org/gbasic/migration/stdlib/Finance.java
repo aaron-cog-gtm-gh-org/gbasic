@@ -7,8 +7,6 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.DoubleUnaryOperator;
 import java.util.function.Supplier;
@@ -20,6 +18,7 @@ import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbOps.Site;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
+import org.gbasic.migration.runtime.GbWarnings;
 import org.gbasic.migration.runtime.Money;
 
 import static java.math.BigDecimal.ONE;
@@ -33,7 +32,6 @@ public final class Finance {
     private static final BigDecimal FIRST = new BigDecimal("-0.999999");
     private static final BigDecimal EPS = new BigDecimal("1e-36");
     private static final BigDecimal LN2 = new BigDecimal("0.6931471805599453094172321214581766");
-    private static final Set<Integer> EXACTNESS_WARNING_SITES = ConcurrentHashMap.newKeySet();
     private static final GbNumber INT_ONE = GbNumber.integer(1);
 
     private Finance() {}
@@ -194,7 +192,7 @@ public final class Finance {
     private static GbNumber nativeGrowth(GbNumber rate, GbNumber count) {
         if (rate.doubleValue() == 0) return INT_ONE;
         GbNumber base = nativeCalculate(INT_ONE, GbNumber.Operator.ADD, rate, 55, 22, "sum");
-        return base.pow(count, code -> warnExactness(55, 9, "power", "integers"));
+        return base.pow(count, code -> GbWarnings.exactnessOverflow("stdlib/finance.bas", 55, 9, code, "power", "integers"));
     }
 
     private static BigDecimal exactGrowth(BigDecimal rate, Periods n, GbNumber nativeGrowth) {
@@ -650,15 +648,8 @@ public final class Finance {
             int line, int column, String name) {
         String kind = left.kind() == GbNumber.Kind.INTEGER && right.kind() == GbNumber.Kind.INTEGER
                 ? "integers" : "numbers";
-        return left.calculate(operation, right, code -> warnExactness(line, column, name, kind));
-    }
-
-    private static void warnExactness(int line, int column, String operation, String kind) {
-        if (EXACTNESS_WARNING_SITES.add(line * 1000 + column)) {
-            GbPrint.print(System.err, "warning: this " + operation
-                    + " of two exact " + kind + " does not fit a whole number the runtime can hold,"
-                    + " so the answer is approximate from here on at stdlib/finance.bas:" + line + ":" + column + " [2112]");
-        }
+        return left.calculate(operation, right,
+                code -> GbWarnings.exactnessOverflow("stdlib/finance.bas", line, column, code, name, kind));
     }
 
     public static Money ddb(Object cost, Object salvage, Object life, Object period) {

@@ -821,3 +821,18 @@ Remaining gaps:
    native-module builds, live providers, or customer fixtures. The headless
    vocabulary comparison did not visually exercise UI behavior. The seven
    reproduced native-gate failures remain open for the final rollup.
+
+## Wave 4 audit: Finance exact accrual
+
+- **W4-F4 — Accepted divergence, exact Money accrual:** For
+  `finance.accrue(USD 25.000001, 2147483648, 2025-02-01, 2025-06-01, "actual/365")`,
+  the exact amount is `25.000001 × 2147483648 × 120 / 365 =
+  17650551237.528870575342465753…`. Java rounds this to the currency's
+  six-place storage precision, producing `17650551237.528871`.
+  Native divides to binary64 in `year_fraction`, multiplies the rate by
+  that result in binary64, then scales Money using the decimal expansion
+  `706022021.2602739` of the binary64 factor. Native stores
+  `17650551237.528869`. Both exit 0 with empty stderr. The standalone
+  port preserves the exact result rather than building a rounded binary64
+  factor into returned Money; native's refusal/range check remains
+  separate. The Wave 4 audit matrix pins both outputs.

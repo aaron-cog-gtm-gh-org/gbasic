@@ -25,8 +25,6 @@ public final class GbWarnings {
 
     public static void exactnessOverflow(String source, int line, int column, int code,
                                          GbNumber.Operator op, GbNumber left, GbNumber right) {
-        var sites = RUN.get();
-        if (!(sites == null ? PROCESS : sites).add(new Site(source, line, column))) return;
         String operation = switch (op) {
             case ADD -> "sum";
             case SUBTRACT -> "difference";
@@ -34,6 +32,12 @@ public final class GbWarnings {
         };
         String operands = left.kind() == GbNumber.Kind.INTEGER && right.kind() == GbNumber.Kind.INTEGER
                 ? "integers" : "numbers";
+        exactnessOverflow(source, line, column, code, operation, operands);
+    }
+
+    public static void exactnessOverflow(String source, int line, int column, int code,
+                                         String operation, String operands) {
+        if (!firstAt(new Site(source, line, column))) return;
         System.err.println("warning: this " + operation + " of two exact " + operands
                 + " does not fit a whole number the runtime can hold, so the answer is approximate from here on at "
                 + source + ":" + line + ":" + column + " [" + code + "]");
@@ -48,11 +52,15 @@ public final class GbWarnings {
         } catch (NumberFormatException e) {
             return;
         }
-        var sites = RUN.get();
-        if (!(sites == null ? PROCESS : sites).add(new Site(site.source(), site.line(), site.column()))) return;
+        if (!firstAt(new Site(site.source(), site.line(), site.column()))) return;
         System.err.println("warning: the number " + GbPrint.format(number) + " and the text \""
                 + value.substring(0, Math.min(40, value.length()))
                 + "\" are not equal, since text is never a number; convert one side with number() or {number}"
                 + " to compare them as numbers at " + site.source() + ":" + site.line() + ":" + site.column() + " [2122]");
+    }
+
+    private static boolean firstAt(Site site) {
+        var sites = RUN.get();
+        return (sites == null ? PROCESS : sites).add(site);
     }
 }

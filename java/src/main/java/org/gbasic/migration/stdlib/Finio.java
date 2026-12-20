@@ -12,6 +12,9 @@ import org.gbasic.migration.runtime.Money;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
@@ -91,11 +94,7 @@ public final class Finio {
                 if (test(GbOps.Comparison.GT, take, bytes.length, 69, 27, 69, 13))
                     take = bytes.length - at;
                 else take = length;
-                var width = GbOps.number(take);
-                if (width == null) throw site(72, 13).error(1003, "byte_slice: expects a string, a number and an optional number");
-                if (width.doubleValue() != Math.rint(width.doubleValue()))
-                    throw site(72, 13).error(1003, "byte_slice: the start and count must be whole numbers");
-                end = at + (int) width.doubleValue();
+                end = at + sliceLength(GbOps.number(at), GbOps.number(take), bytes.length, site(72, 13));
                 after = end;
             } else {
                 end = at;
@@ -323,20 +322,57 @@ public final class Finio {
     }
 
     private static Raw sliceSource(Object line, Object offset, Object length) {
+        var site = site(390, 5);
+        if (!(line instanceof String || line instanceof Raw))
+            throw site.error(1003, "byte_slice: expects a string, a number and an optional number");
         var start = GbOps.number(offset);
         var count = GbOps.number(length);
-        var site = site(390, 5);
-        if (!(line instanceof String || line instanceof Raw) || start == null || count == null)
-            throw site.error(1003, "byte_slice: expects a string, a number and an optional number");
-        double from = start.doubleValue(), take = count.doubleValue();
-        if (from != Math.floor(from) || take >= 0 && take != Math.floor(take))
-            throw site.error(1003, "byte_slice: the start and count must be whole numbers");
-        if (from < 0) throw site.error(1003, "byte_slice: the start may not be negative");
         byte[] bytes = line instanceof Raw raw ? raw.bytes : GbText.encodeUtf8((String) line);
-        int first = from >= 0x1p64 ? 0 : (int) Math.min(bytes.length, from);
-        int available = bytes.length - first;
-        int size = take < 0 ? available : take >= 0x1p64 ? 0 : (int) Math.min(available, take);
+        int size = sliceLength(start, count, bytes.length, site);
+        int first = boundedSliceIndex(start, bytes.length);
         return new Raw(Arrays.copyOfRange(bytes, first, first + size));
+    }
+
+    private static int sliceLength(GbNumber start, GbNumber count, int size, GbOps.Site site) {
+        if (start == null || count == null)
+            throw site.error(1003, "byte_slice: expects a string, a number and an optional number");
+        boolean negativeCount = negative(count);
+        boolean nanCount = count.kind() == GbNumber.Kind.INEXACT && Double.isNaN(count.doubleValue());
+        if (!wholeSliceNumber(start) || !negativeCount && !nanCount && !wholeSliceNumber(count))
+            throw site.error(1003, "byte_slice: the start and count must be whole numbers");
+        if (negative(start)) throw site.error(1003, "byte_slice: the start may not be negative");
+        int available = size - boundedSliceIndex(start, size);
+        return negativeCount || nanCount ? available : boundedSliceIndex(count, available);
+    }
+
+    private static boolean negative(GbNumber number) {
+        return number.kind() == GbNumber.Kind.INEXACT ? number.doubleValue() < 0 : number.exactValue().signum() < 0;
+    }
+
+    private static boolean wholeSliceNumber(GbNumber number) {
+        if (number.kind() != GbNumber.Kind.INEXACT) {
+            BigDecimal value = number.exactValue().abs();
+            if (value.stripTrailingZeros().scale() <= 0) return true;
+            // Native accepts fractions that round to whole numbers at binary64 precision.
+            BigInteger nearest = value.setScale(0, RoundingMode.HALF_EVEN).toBigIntegerExact();
+            if (nearest.signum() == 0) return false;
+            int exponent = nearest.bitLength() - 1;
+            if (exponent >= 52 && value.compareTo(new BigDecimal(BigInteger.ONE.shiftLeft(52))) >= 0) return true;
+            BigDecimal delta = value.subtract(new BigDecimal(nearest));
+            int halfUlpPower = 53 - exponent + (delta.signum() < 0 && nearest.bitCount() == 1 ? 1 : 0);
+            BigDecimal halfUlp = BigDecimal.ONE.divide(new BigDecimal(BigInteger.ONE.shiftLeft(halfUlpPower)));
+            int comparison = delta.abs().compareTo(halfUlp);
+            return comparison < 0 || comparison == 0 && (exponent < 52 || !nearest.testBit(0));
+        }
+        double value = number.doubleValue();
+        return value == Math.floor(value);
+    }
+
+    private static int boundedSliceIndex(GbNumber number, int limit) {
+        if (number.kind() != GbNumber.Kind.INEXACT)
+            return number.exactValue().min(BigDecimal.valueOf(limit)).setScale(0, RoundingMode.HALF_EVEN).intValueExact();
+        double value = number.doubleValue();
+        return value >= 0x1p64 ? 0 : (int) Math.min(limit, value);
     }
 
     public static SourceValue sourceValue(Source src, List<Field> layout, int record, String concept) {
@@ -404,13 +440,14 @@ public final class Finio {
         return vector;
     }
 
-    public static boolean checkRegistryEntry(Map<String, Object> entry) {
+    public static boolean checkRegistryEntry(Object value) {
         String label = "finio.check_registry_entry";
-        check(entry, label, "id name family domain authority description representation transport known_revisions effective_dates "
+        String known = "id name family domain authority description representation transport known_revisions effective_dates "
                 + "specification_sources acquisition_class spec_public spec_acquisition_method implementation_allowed "
                 + "spec_redistribution_allowed sample_redistribution_allowed state recognition_status read_status write_status validation_status "
                 + "test_vectors known_variants known_extensions blocked_by last_reviewed next_review_due last_checked current_known_revision "
-                + "next_expected_revision watch_sources maintenance_priority");
+                + "next_expected_revision watch_sources maintenance_priority";
+        var entry = asMap(checkedOptions(value, List.of(known.split(" ")), label));
         Object id = need(entry, "id", label), state = need(entry, "state", label);
         String prefix = "'" + GbPrint.format(id) + "' ";
         if (!registryStates().contains(state)) throw failAt(label, prefix + "has state '" + GbPrint.format(state) + "', which is not one of " + String.join(", ", registryStates()), 594, 9);
@@ -435,11 +472,13 @@ public final class Finio {
             if (!(vectors.get(i) instanceof Map<?, ?>)) throw failAt(itemLabel, "a test vector is a record carrying where it came from, not a bare string", 541, 9);
             checkTestVector(asMap(vectors.get(i)), itemLabel);
         }
-        if (List.of("INSUFFICIENT", "HUMAN_REQUIRED").contains(acq) && entry.getOrDefault("blocked_by", "").toString().isEmpty()) {
-            throw fail(label, prefix + "is " + acq + " and says nothing in blocked_by -- §10 requires a stopping point that names what is missing");
+        if (List.of("INSUFFICIENT", "HUMAN_REQUIRED").contains(acq)
+                && GbPrint.format(entry.getOrDefault("blocked_by", "")).isEmpty()) {
+            throw failAt(label, prefix + "is " + acq + " and says nothing in blocked_by -- §10 requires a stopping point that names what is missing", 644, 13);
         }
-        if (List.of("implemented", "verified").contains(state) && !Boolean.TRUE.equals(entry.get("implementation_allowed"))) {
-            throw fail(label, prefix + "is '" + state + "' without implementation_allowed being true (Axiom 12)");
+        if (List.of("implemented", "verified").contains(state)
+                && test(GbOps.Comparison.NE, entry.getOrDefault("implementation_allowed", false), true, 650, 61, 650, 9)) {
+            throw failAt(label, prefix + "is '" + state + "' without implementation_allowed being true (Axiom 12)", 651, 13);
         }
         return true;
     }
@@ -523,11 +562,7 @@ public final class Finio {
         }
         if (!(fields.get("byte_fidelity") instanceof Boolean))
             throw failAt(label, "'" + id + "' must state byte_fidelity as true or false (§17)", 710, 9);
-        dispatch("adapter", 714, 5, () -> {
-            Object entry = asRecord(fields.get("registry_entry"));
-            if (entry == null) throw errorAt("finio.check_registry_entry expects a record", 1183, 9);
-            return checkRegistryEntry(asMap(entry));
-        });
+        dispatch("adapter", 714, 5, () -> checkRegistryEntry(fields.get("registry_entry")));
         return spec;
     }
 
@@ -689,7 +724,7 @@ public final class Finio {
         Object id = documentField(doc, "adapter", site(968, 30), site(968, 5));
         Object a = findAdapter(registry, id);
         var fields = asRecord(a);
-        if (!fields.containsKey("classify_write")) return Map.of("classification", "representable", "losses", List.of(), "impossible", List.of(),
+        if (!fields.containsKey("classify_write")) return record("classification", "representable", "losses", List.of(), "impossible", List.of(),
                 "why", "adapter '" + GbPrint.format(id) + "' does not classify writes, so nothing is known to be lost");
         Object c = dispatch("classify_write", 974, 5, () -> a instanceof Adapter typed
                 ? typed.documentOperations.classifyWrite.apply(doc)
@@ -792,15 +827,15 @@ public final class Finio {
             i++;
         }
         for (var field : GbOps.iterable(layout, site(1071, 5))) {
-            Object j = GbOps.field(field, "offset", site(1072, 14), site(1072, 9));
+            Object spec = view(field);
+            Object j = GbOps.field(spec, "offset", site(1072, 14), site(1072, 9));
             while (test(GbOps.Comparison.LT, j, GbOps.arithmetic(GbOps.Arithmetic.ADD,
-                    GbOps.field(field, "offset", site(1073, 20), site(1073, 9)),
-                    GbOps.field(field, "length", site(1073, 31), site(1073, 9)), site(1073, 28)),
+                    GbOps.field(spec, "offset", site(1073, 20), site(1073, 9)),
+                    GbOps.field(spec, "length", site(1073, 31), site(1073, 9)), site(1073, 28)),
                     1073, 17, 1073, 9)) {
                 if (test(GbOps.Comparison.LT, j, recordLength, 1074, 18, 1074, 13)) {
-                    var value = GbOps.index(marks, j, site(1075, 33));
-                    marks.set((int) GbOps.number(j).doubleValue(), GbOps.arithmetic(GbOps.Arithmetic.ADD,
-                            value, 1, site(1075, 37)));
+                    int index = GbOps.arrayIndex(marks, j, site(1075, 33));
+                    marks.set(index, GbOps.arithmetic(GbOps.Arithmetic.ADD, marks.get(index), 1, site(1075, 37)));
                 }
                 j = GbOps.arithmetic(GbOps.Arithmetic.ADD, j, 1, site(1077, 19));
             }
@@ -811,7 +846,7 @@ public final class Finio {
         int kind = -1;
         for (i = 0; test(GbOps.Comparison.LE, i, recordLength, 1085, 13, 1085, 5); i++) {
             int next = test(GbOps.Comparison.LT, i, recordLength, 1087, 14, 1087, 9)
-                    ? Math.min(2, (int) GbOps.number(marks.get(i)).doubleValue()) : -1;
+                    ? GbOps.number(marks.get(i)).exactValue().min(BigDecimal.valueOf(2)).intValueExact() : -1;
             if (next == kind) continue;
             if (kind == 0) gaps.add(new Span(start, i - start));
             if (kind == 2) overlaps.add(new Span(start, i - start));
@@ -822,8 +857,7 @@ public final class Finio {
     }
 
     public static Coverage coverage(List<Field> layout, int recordLength) {
-        return coverage(layout.stream().map(field -> Map.of("offset", field.offset, "length", field.length)).toList(),
-                (Object) recordLength);
+        return coverage(layout, (Object) recordLength);
     }
 
     public record Ambiguous(Path file, List<Candidate> candidates) {}
