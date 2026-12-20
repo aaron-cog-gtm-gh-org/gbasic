@@ -46,6 +46,13 @@ public final class GbPrint {
             }
             return result.toString();
         }
+        if (value instanceof GbRecord record) {
+            StringJoiner result = new StringJoiner(",", "{", "}");
+            for (GbRecord.Field field : record.fields()) {
+                result.add(quote(field.name()) + ":" + render(field.value(), true));
+            }
+            return result.toString();
+        }
         if (value instanceof Map<?, ?> record) {
             StringJoiner result = new StringJoiner(",", "{", "}");
             record.forEach((key, item) -> result.add(quote((String) key) + ":" + render(item, true)));
