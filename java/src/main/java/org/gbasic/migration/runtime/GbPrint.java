@@ -56,7 +56,7 @@ public final class GbPrint {
         }
         if (value instanceof GbNumber || value instanceof Money || value instanceof GbDateTime
                 || value instanceof GbDuration || value instanceof Integer || value instanceof Long
-                || value instanceof Boolean || value instanceof Missing) {
+                || value instanceof Boolean || value instanceof Missing || value instanceof GbFunction) {
             return value.toString();
         }
         throw new IllegalArgumentException("Not a supported gBASIC display value");
