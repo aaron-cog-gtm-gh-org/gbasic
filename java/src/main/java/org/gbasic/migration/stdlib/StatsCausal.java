@@ -346,9 +346,9 @@ final class StatsCausal {
                 if (truth(8847017, greater(8847023, v_se, num(0L)))) {
                     v_sv = divide(8848034, get(8848030, v_beta, v_j), v_se);
                     if (truth(8849021, v_normal)) {
-                        v_pv = times(8850032, num(2L), minus(8850037, num(1L), StatsSemantics.distNormCdfStd(abs(8850053, v_sv))));
+                        v_pv = times(8850032, num(2L), minus(8850037, num(1L), StatsDistributions.helperNormCdfStd(abs(8850053, v_sv))));
                     } else {
-                        v_pv = times(8852032, num(2L), minus(8852037, num(1L), StatsSemantics.distTCdf(abs(8852045, v_sv), v_dof)));
+                        v_pv = times(8852032, num(2L), minus(8852037, num(1L), StatsDistributions.tCdf(abs(8852045, v_sv), v_dof)));
                     }
                 }
             }
@@ -389,7 +389,7 @@ final class StatsCausal {
         v_f = divide(8887041, divide(8887036, minus(8887024, get(8887019, v_rest, "rss"), get(8887030, v_full, "rss")), v_q), divide(8887053, get(8887048, v_full, "rss"), v_d2));
         v_pv = UNKNOWN;
         if (truth(8889009, atLeast(8889014, v_f, num(0L)))) {
-            v_pv = minus(8890020, num(1L), StatsSemantics.distFCdf(v_f, v_q, v_d2));
+            v_pv = minus(8890020, num(1L), StatsDistributions.fCdf(v_f, v_q, v_d2));
         }
         return record("ok", true, "f_stat", v_f, "df1", v_q, "df2", v_d2, "p_value", v_pv, "r_squared", get(8892084, v_full, "r_squared"), "message", "");
     }
@@ -492,9 +492,9 @@ final class StatsCausal {
         v_hi = UNKNOWN;
         if (truth(8996009, isNumber(8996012, v_se))) {
             if (truth(8997013, get(8997019, v_fit, "normal"))) {
-                v_crit = StatsSemantics.distNormalQuantile(minus(8998042, num(1L), divide(8998056, minus(8998047, num(1L), v_level), num(2L))), num(0L), num(1L));
+                v_crit = StatsDistributions.normalQuantile(minus(8998042, num(1L), divide(8998056, minus(8998047, num(1L), v_level), num(2L))), num(0L), num(1L));
             } else {
-                v_crit = StatsSemantics.distTQuantile(minus(9000037, num(1L), divide(9000051, minus(9000042, num(1L), v_level), num(2L))), get(9000059, v_fit, "df"));
+                v_crit = StatsDistributions.tQuantile(minus(9000037, num(1L), divide(9000051, minus(9000042, num(1L), v_level), num(2L))), get(9000059, v_fit, "df"));
             }
             v_lo = minus(9002022, v_att, times(9002029, v_crit, v_se));
             v_hi = plus(9003022, v_att, times(9003029, v_crit, v_se));
@@ -788,9 +788,9 @@ final class StatsCausal {
                 if (truth(9259017, greater(9259023, v_se, num(0L)))) {
                     v_sv = divide(9260034, get(9260030, v_beta, v_j), v_se);
                     if (truth(9261021, v_normal)) {
-                        v_pv = times(9262032, num(2L), minus(9262037, num(1L), StatsSemantics.distNormCdfStd(abs(9262053, v_sv))));
+                        v_pv = times(9262032, num(2L), minus(9262037, num(1L), StatsDistributions.helperNormCdfStd(abs(9262053, v_sv))));
                     } else {
-                        v_pv = times(9264032, num(2L), minus(9264037, num(1L), StatsSemantics.distTCdf(abs(9264045, v_sv), v_dof)));
+                        v_pv = times(9264032, num(2L), minus(9264037, num(1L), StatsDistributions.tCdf(abs(9264045, v_sv), v_dof)));
                     }
                 }
             }
@@ -841,7 +841,7 @@ final class StatsCausal {
                 if (truth(9319017, isNumber(9319020, get(9319032, v_sg, "r_squared")))) {
                     v_jstat = times(9320031, v_n, get(9320035, v_sg, "r_squared"));
                     v_sdf = minus(9321030, v_kz, v_ke);
-                    v_sargan = record("statistic", v_jstat, "df", v_sdf, "p_value", minus(9322070, num(1L), StatsSemantics.distChi2Cdf(v_jstat, v_sdf)));
+                    v_sargan = record("statistic", v_jstat, "df", v_sdf, "p_value", minus(9322070, num(1L), StatsDistributions.chi2Cdf(v_jstat, v_sdf)));
                 }
             }
         }
@@ -856,9 +856,9 @@ final class StatsCausal {
         v_hi = UNKNOWN;
         if (truth(9340009, isNumber(9340012, get(9340025, v_ses, num(1L))))) {
             if (truth(9341013, v_normal)) {
-                v_crit = StatsSemantics.distNormalQuantile(minus(9342042, num(1L), divide(9342056, minus(9342047, num(1L), v_level), num(2L))), num(0L), num(1L));
+                v_crit = StatsDistributions.normalQuantile(minus(9342042, num(1L), divide(9342056, minus(9342047, num(1L), v_level), num(2L))), num(0L), num(1L));
             } else {
-                v_crit = StatsSemantics.distTQuantile(minus(9344037, num(1L), divide(9344051, minus(9344042, num(1L), v_level), num(2L))), v_dof);
+                v_crit = StatsDistributions.tQuantile(minus(9344037, num(1L), divide(9344051, minus(9344042, num(1L), v_level), num(2L))), v_dof);
             }
             v_lo = minus(9346026, get(9346022, v_beta, num(1L)), times(9346033, v_crit, get(9346038, v_ses, num(1L))));
             v_hi = plus(9347026, get(9347022, v_beta, num(1L)), times(9347033, v_crit, get(9347038, v_ses, num(1L))));

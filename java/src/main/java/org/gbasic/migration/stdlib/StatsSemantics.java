@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.IntConsumer;
+import java.util.function.Supplier;
 import org.gbasic.migration.runtime.GbArrays;
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbDuration;
@@ -30,9 +31,21 @@ final class StatsSemantics {
     private static final String SOURCE = "stdlib/stats.bas";
     private static final String MATRIX_SOURCE = "stdlib/matrix.bas";
     private static final long[] RNG = new long[4];
+    private static final ThreadLocal<IntConsumer> WARNING_SINK = new ThreadLocal<>();
     private static boolean seeded;
 
     private StatsSemantics() {}
+
+    static Object withWarnings(IntConsumer sink, Supplier<Object> operation) {
+        var previous = WARNING_SINK.get();
+        WARNING_SINK.set(sink);
+        try {
+            return operation.get();
+        } finally {
+            if (previous == null) WARNING_SINK.remove();
+            else WARNING_SINK.set(previous);
+        }
+    }
 
     private static GbError error(int at, long code, String message) {
         return error(SOURCE, at, code, message);
@@ -51,7 +64,9 @@ final class StatsSemantics {
     }
 
     private static void warn(String source, int at, int code, String message) {
-        System.err.printf("warning: %s at %s:%d:%d [%d]%n", message, source, at / 1000, at % 1000, code);
+        var sink = WARNING_SINK.get();
+        if (sink != null) sink.accept(code);
+        else System.err.printf("warning: %s at %s:%d:%d [%d]%n", message, source, at / 1000, at % 1000, code);
     }
 
     private static IntConsumer overflow(String source, int at, String operation, boolean integers) {
@@ -206,7 +221,7 @@ final class StatsSemantics {
     private static int index(int at, GbNumber n, int size) {
         double value = n.doubleValue();
         int i = (int) value;
-        if (i != value || i < 0 || i >= size) throw error(at, 1003, "array index out of range");
+        if (!Double.isFinite(value) || i < 0 || i >= size) throw error(at, 1003, "array index out of range");
         return i;
     }
 
@@ -333,7 +348,12 @@ final class StatsSemantics {
     }
 
     static Object exp(int at, Object x) { return inexact(Math.exp(math(at, x, "exp"))); }
-    static Object lgamma(int at, Object x) { return inexact(Stats.logGamma(math(at, x, "lgamma"))); }
+    static Object erfc(int at, Object x) { return inexact(Stats.erfc(math(at, x, "erfc"))); }
+    static Object lgamma(int at, Object x) {
+        double d = math(at, x, "lgamma");
+        if (d <= 0 && d == Math.floor(d)) throw error(at, 1003, "lgamma of a non-positive integer");
+        return inexact(Stats.logGamma(d));
+    }
 
     static Object log(int at, Object x) {
         double d = math(at, x, "log");
@@ -558,21 +578,4 @@ final class StatsSemantics {
                 (a, b) -> arithmetic(MATRIX_SOURCE, 93033, "*", "product", MULTIPLY, a, b));
     }
 
-    private static double d(Object n) {
-        return dbl(0, n, "distribution");
-    }
-
-    static Object distNormCdfStd(Object x) { return inexact(Stats.normal(d(x))); }
-    static Object distInvNormStd(Object p) { return inexact(Stats.probit(d(p))); }
-    static Object distBetai(Object a, Object b, Object x) { return inexact(Stats.betaI(d(a), d(b), d(x))); }
-    static Object distSqrt2pi() { return GbNumber.parse("2.5066282746310002"); }
-    static Object distPi() { return GbNumber.parse("3.141592653589793"); }
-    static Object distChi2Cdf(Object x, Object k) { return Stats.chi2Cdf(d(x), d(k)); }
-    static Object distChi2Quantile(Object p, Object k) { return Stats.chi2Quantile(d(p), d(k)); }
-    static Object distFCdf(Object x, Object a, Object b) { return Stats.fCdf(d(x), d(a), d(b)); }
-    static Object distFQuantile(Object p, Object a, Object b) { return Stats.fQuantile(d(p), d(a), d(b)); }
-    static Object distTCdf(Object x, Object df) { return Stats.tCdf(d(x), d(df)); }
-    static Object distTQuantile(Object p, Object df) { return Stats.tQuantile(d(p), d(df)); }
-    static Object distNormalCdf(Object x, Object mu, Object sigma) { return Stats.normalCdf(d(x), d(mu), d(sigma)); }
-    static Object distNormalQuantile(Object p, Object mu, Object sigma) { return Stats.normalQuantile(d(p), d(mu), d(sigma)); }
 }

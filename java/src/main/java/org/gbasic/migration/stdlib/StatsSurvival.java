@@ -241,7 +241,7 @@ final class StatsSurvival {
             return record("ok", false, "message", "logrank: no comparable event times in the two groups");
         }
         v_chi = divide(7972049, times(7972031, minus(7972022, v_obs_a, v_exp_a), minus(7972040, v_obs_a, v_exp_a)), v_var_sum);
-        v_pv = minus(7973016, num(1L), StatsSemantics.distChi2Cdf(v_chi, num(1L)));
+        v_pv = minus(7973016, num(1L), StatsDistributions.chi2Cdf(v_chi, num(1L)));
         return record("ok", true, "chi_squared", v_chi, "df", num(1L), "p", v_pv, "observed_a", v_obs_a, "expected_a", v_exp_a, "observed_b", v_obs_b, "expected_b", minus(7976063, plus(7976055, v_obs_a, v_obs_b), v_exp_a), "variance", v_var_sum, "message", "");
     }
 
@@ -384,7 +384,7 @@ final class StatsSurvival {
             if (truth(8118013, greater(8118021, v_info, num(0L)))) {
                 v_se = sqrt(8119022, divide(8119029, num(1L), v_info));
                 v_z = divide(8120029, get(8120025, v_beta, v_i), v_se);
-                v_pv = times(8121024, num(2L), minus(8121029, num(1L), StatsSemantics.distNormalCdf(abs(8121042, v_z), num(0L), num(1L))));
+                v_pv = times(8121024, num(2L), minus(8121029, num(1L), StatsDistributions.normalCdf(abs(8121042, v_z), num(0L), num(1L))));
                 v_lo = exp(8122022, minus(8122034, get(8122030, v_beta, v_i), times(8122054, number("1.959963984540054"), v_se)));
                 v_hi = exp(8123022, plus(8123034, get(8123030, v_beta, v_i), times(8123054, number("1.959963984540054"), v_se)));
             }

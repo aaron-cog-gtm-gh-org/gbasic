@@ -71,7 +71,7 @@ final class StatsEconometrics {
             v_i = plus(5949019, v_i, num(1L));
         }
         v_sigma2 = divide(5951022, v_sse, v_ne);
-        v_llf = times(5952025, times(5952020, number("-0.5"), v_ne), plus(5952057, plus(5952043, log(5952028, times(5952034, num(2L), StatsSemantics.distPi())), log(5952045, v_sigma2)), num(1L)));
+        v_llf = times(5952025, times(5952020, number("-0.5"), v_ne), plus(5952057, plus(5952043, log(5952028, times(5952034, num(2L), StatsDistributions.helperPi())), log(5952045, v_sigma2)), num(1L)));
         v_kparams = plus(5953021, v_p, num(2L));
         v_aic = plus(5954024, times(5954018, num(-2L), v_llf), times(5954028, num(2L), v_kparams));
         v_bic = plus(5955024, times(5955018, num(-2L), v_llf), times(5955034, log(5955026, v_ne), v_kparams));
@@ -471,7 +471,7 @@ final class StatsEconometrics {
             v_t = plus(6294019, v_t, num(1L));
         }
         v_sigma2 = divide(6296023, v_ssum, v_n);
-        v_llf = times(6297020, number("-0.5"), plus(6297064, plus(6297060, plus(6297042, times(6297025, v_n, log(6297027, times(6297033, num(2L), StatsSemantics.distPi()))), times(6297046, v_n, log(6297048, v_sigma2))), v_n), v_ldet));
+        v_llf = times(6297020, number("-0.5"), plus(6297064, plus(6297060, plus(6297042, times(6297025, v_n, log(6297027, times(6297033, num(2L), StatsDistributions.helperPi()))), times(6297046, v_n, log(6297048, v_sigma2))), v_n), v_ldet));
         return record("llf", v_llf, "sigma2", v_sigma2, "astate", v_a, "tmat", v_tmat, "r", v_r);
     }
 
@@ -728,7 +728,7 @@ final class StatsEconometrics {
             if (truth(6527013, atMost(6527018, v_h, num(0L)))) {
                 return pow(6528024, num(10L), num(12L));
             }
-            v_ll = minus(6530021, v_ll, times(6530027, number("0.5"), plus(6530054, plus(6530045, log(6530030, times(6530036, num(2L), StatsSemantics.distPi())), log(6530047, v_h)), divide(6530076, times(6530065, get(6530061, v_resid, v_t), get(6530072, v_resid, v_t)), v_h))));
+            v_ll = minus(6530021, v_ll, times(6530027, number("0.5"), plus(6530054, plus(6530045, log(6530030, times(6530036, num(2L), StatsDistributions.helperPi())), log(6530047, v_h)), divide(6530076, times(6530065, get(6530061, v_resid, v_t), get(6530072, v_resid, v_t)), v_h))));
             v_t = plus(6531019, v_t, num(1L));
         }
         return minus(6533018, num(0L), v_ll);
@@ -848,7 +848,7 @@ final class StatsEconometrics {
             v_k = plus(6644019, v_k, num(1L));
         }
         v_q = times(6646025, times(6646015, v_n, plus(6646020, v_n, num(2L))), v_q);
-        return record("statistic", v_q, "df", v_lags, "p_value", minus(6647053, num(1L), StatsSemantics.distChi2Cdf(v_q, v_lags)));
+        return record("statistic", v_q, "df", v_lags, "p_value", minus(6647053, num(1L), StatsDistributions.chi2Cdf(v_q, v_lags)));
     }
 
     static Object archLm(Object v_resid, Object v_lags) {
@@ -914,7 +914,7 @@ final class StatsEconometrics {
         }
         v_r2 = minus(6699016, num(1L), divide(6699026, get(6699021, v_fit, "rss"), v_tss));
         v_lm = times(6700019, v_nobs, v_r2);
-        return record("statistic", v_lm, "df", v_lags, "p_value", minus(6701054, num(1L), StatsSemantics.distChi2Cdf(v_lm, v_lags)));
+        return record("statistic", v_lm, "df", v_lags, "p_value", minus(6701054, num(1L), StatsDistributions.chi2Cdf(v_lm, v_lags)));
     }
 
     static Object breuschPagan(Object v_resid, Object v_xs) {
@@ -958,7 +958,7 @@ final class StatsEconometrics {
         }
         v_df = len(6736014, v_cols);
         v_lm = times(6737016, v_n, minus(6737021, num(1L), divide(6737031, get(6737026, v_fit, "rss"), v_tss)));
-        return record("statistic", v_lm, "df", v_df, "p_value", minus(6738052, num(1L), StatsSemantics.distChi2Cdf(v_lm, v_df)));
+        return record("statistic", v_lm, "df", v_df, "p_value", minus(6738052, num(1L), StatsDistributions.chi2Cdf(v_lm, v_df)));
     }
 
     static Object helperMackinnonp(Object v_stat, Object v_trend) {
@@ -1018,7 +1018,7 @@ final class StatsEconometrics {
             v_xp = times(6789021, v_xp, v_stat);
             v_p = plus(6790019, v_p, num(1L));
         }
-        return StatsSemantics.distNormCdfStd(v_val);
+        return StatsDistributions.helperNormCdfStd(v_val);
     }
 
     static Object helperMackinnoncrit(Object v_trend, Object v_nobs, Object v_idx) {
@@ -1208,7 +1208,7 @@ final class StatsEconometrics {
                 v_se = sqrt(6952022, v_vv);
                 if (truth(6953017, greater(6953023, v_se, num(0L)))) {
                     v_zv = divide(6954034, get(6954030, v_beta, v_j), v_se);
-                    v_pv = times(6955028, num(2L), minus(6955033, num(1L), StatsSemantics.distNormCdfStd(abs(6955049, v_zv))));
+                    v_pv = times(6955028, num(2L), minus(6955033, num(1L), StatsDistributions.helperNormCdfStd(abs(6955049, v_zv))));
                 }
             }
             v_ses = append(6958013, v_ses, v_se);

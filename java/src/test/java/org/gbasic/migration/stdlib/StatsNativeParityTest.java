@@ -72,7 +72,8 @@ class StatsNativeParityTest {
                 new Driver("branches", StatsNativeDrivers::stats_native_branches),
                 new Driver("warning", StatsNativeDrivers::stats_native_warning),
                 new Driver("error", StatsNativeDrivers::stats_native_error),
-                new Driver("matrix_error", StatsNativeDrivers::stats_native_matrix_error))
+                new Driver("matrix_error", StatsNativeDrivers::stats_native_matrix_error),
+                new Driver("exact_boundaries", StatsNativeDrivers::stats_native_exact_boundaries))
                 .map(d -> dynamicTest(d.name, () -> assertNative(d)));
     }
 

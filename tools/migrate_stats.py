@@ -15,6 +15,7 @@ PACKAGE = ROOT / "java/src/main/java/org/gbasic/migration/stdlib"
 TEST_PACKAGE = ROOT / "java/src/test/java/org/gbasic/migration/stdlib"
 TEST_RESOURCES = ROOT / "java/src/test/resources"
 FAMILIES = {
+    20: "StatsDistributions",
     606: "StatsInference",
     1408: "StatsRegression",
     2819: "StatsMultivariate",
@@ -38,13 +39,14 @@ OPERATORS = {
     "=": "equal", "==": "equal", "!=": "unequal", "<": "less",
     "<=": "atMost", ">": "greater", ">=": "atLeast",
 }
-BUILTINS = set("""abs concat contains correlation count exp floor has is_array is_boolean
+BUILTINS = set("""abs concat contains correlation count erfc exp floor has is_array is_boolean
 is_number is_record is_unknown keys len lgamma log max mean min mod pow pstdev
 quantile random random_int round sort sqrt stdev string sum unique variance""".split())
 EXAMPLES = """arima_mle arima cluster correlation econ expdesign garch glm_factors
 glm inference mediation ols optimize power proportions reliability resample robust_se timeseries""".split()
 NATIVE_SUITES = "survival factor_analysis causal meta_analysis event_study".split()
-DIST_INTERNAL = {"_pi", "_norm_cdf_std", "_inv_norm_std", "_sqrt2pi", "_betai", "_gammp"}
+def is_distribution(start):
+    return start < 606 or 4117 <= start < 4517
 
 
 def words(lines):
@@ -206,13 +208,15 @@ def split_at(tokens, terminal):
 def translate(name, args, body, refs, driver=False):
     variables = set(args)
     declared = set()
+    labels = {stmt[0][0] for stmt in body if len(stmt) == 2 and stmt[1][0] == ":"}
+    assert len(labels) <= 1
     for statement in body:
         head = statement[0][0]
         if head == "for":
             declared.add(statement[2][0])
         elif head == "append":
             declared.add(statement[2][0])
-        elif head not in {"if", "else", "end", "while", "return", "next", "break", "print", "seed"}:
+        elif head not in labels | {"if", "else", "end", "while", "return", "next", "break", "goto", "print", "seed"}:
             declared.add(head)
     variables.update(declared)
 
@@ -235,10 +239,20 @@ def translate(name, args, body, refs, driver=False):
     for variable in sorted(declared - set(args)):
         out.append(f"        Object v_{variable} = NOTHING;")
     indent = 2
+    if labels:
+        out.append(f"        label_{next(iter(labels))}: {{")
+        indent += 1
     for stmt in body:
         head = stmt[0][0]
         position = locate(stmt[0])
-        if head == "if":
+        if head in labels:
+            assert indent == 3 and stmt[1][0] == ":"
+            indent -= 1
+            code = "}"
+        elif head == "goto":
+            assert stmt[1][0] in labels and indent > 2
+            code = f"break label_{stmt[1][0]};"
+        elif head == "if":
             assert stmt[-1][0] == "then", stmt
             code = f"if (truth({position}, {expr(stmt[1:-1])})) {{"
         elif head == "while":
@@ -329,7 +343,7 @@ def document(lines, functions):
     for start, end, name, args in functions:
         if name.startswith("_"):
             continue
-        distribution = start < 606 or 4117 <= start < 4517
+        distribution = is_distribution(start)
         owner = "Probability distributions" if distribution else chapter[FAMILIES[max(n for n in FAMILIES if n <= start)]]
         if owner != previous:
             out.extend(["", f"### {owner}", "",
@@ -365,7 +379,7 @@ def generate_drivers(refs):
     source_files += sorted(TEST_RESOURCES.glob("stats_native_*.bas"))
     exports = {}
     for _, _, name, _ in programs()[1]:
-        if not name.startswith("_") and not refs[name].startswith("StatsSemantics."):
+        if not name.startswith("_"):
             exports["stats." + name] = "Stats." + camel(name)
     out = [
         "package org.gbasic.migration.stdlib;", "",
@@ -431,14 +445,9 @@ def generate():
     lines, functions = programs()
     refs, family = {}, {}
     for start, _, name, _ in functions:
-        if start < 606 or 4117 <= start < 4517:
-            if not name.startswith("_") or name in DIST_INTERNAL:
-                method = camel(name.lstrip("_"))
-                refs[name] = "StatsSemantics.dist" + method[:1].upper() + method[1:]
-        else:
-            owner = FAMILIES[max(n for n in FAMILIES if n <= start)]
-            family[name] = owner
-            refs[name] = owner + "." + ("helper" + camel(name) if name.startswith("_") else camel(name))
+        owner = "StatsDistributions" if is_distribution(start) else FAMILIES[max(n for n in FAMILIES if n <= start)]
+        family[name] = owner
+        refs[name] = owner + "." + ("helper" + camel(name) if name.startswith("_") else camel(name))
     assert sum(not n.startswith("_") for n in refs) == 155
     exports = []
     rendered = {}
@@ -462,6 +471,20 @@ def generate():
                 signature = ", ".join("Object " + param for param in args)
                 exports.extend([f"    public static Object {method}({signature}) {{",
                                 f"        return {refs[name]}(" + ", ".join(args) + ");", "    }", ""])
+                if is_distribution(start):
+                    types = ["double"] * len(args)
+                    if name.startswith("uniform_"):
+                        types = ["GbNumber"] * len(args)
+                    elif name == "gamma_pdf":
+                        types[-1] = "GbNumber"
+                    signature = ", ".join(t + " " + a for t, a in zip(types, args))
+                    params = [f"GbNumber.inexact({a})" if t == "double" else a for t, a in zip(types, args)]
+                    call = f"{refs[name]}(" + ", ".join(params) + ")"
+                    if name.startswith("uniform_"):
+                        signature += ", IntConsumer warnings"
+                        call = f"StatsSemantics.withWarnings(warnings, () -> {call})"
+                    exports.extend([f"    public static Object {method}({signature}) {{",
+                                    f"        return {call};", "    }", ""])
         rendered[owner] = out
     references = set(re.findall(r"\bFN_(\w+)\b", "\n".join(s for l in rendered.values() for s in l)))
     for _, _, name, args in functions:

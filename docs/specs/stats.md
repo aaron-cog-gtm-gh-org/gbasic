@@ -46,12 +46,17 @@ passes them through to a builtin that raises (e.g. ST-R14).
 | ST-V08 | Finance and survival | Zero and negative return domains, a window with insufficient observations, fixed-effects pooling and study-count refusal, censoring at an event time, and misaligned flags. Replay event-study, meta-analysis, and survival goldens. |
 | ST-V09 | Factor and causal models | Principal-axis factoring and too-few-variable refusal; a balanced difference-in-differences fit and nonbinary treatment refusal. Replay factor-analysis and causal goldens, including rotated loadings, pre-trend tests, and instrumental-variable diagnostics. |
 | ST-V10 | Diagnostics | Exact integer multiplication exceeds int64 and prints warning 2112 at the corresponding Stats or Matrix operator without failing. Nonnumeric time-series and regression inputs raise at the offending operator and exit 1 without a Java stack trace. |
+| ST-V11 | Exact boundaries and fractional indexes | The native `stats_native_exact_boundaries.bas` driver checks exact values on both sides of a boundary, decimal floors, fractional counts and periods, and fractional index reads and writes across the Stats families. |
 
-Java exposes the 155 public functions on `Stats`. Non-distribution exports
-accept the corresponding tagged gBASIC inputs: `GbNumber`, `List`, ordered
+Java exposes the 155 public functions on `Stats`. Exports accept the
+corresponding tagged gBASIC inputs: `GbNumber`, `List`, ordered
 `Map`, booleans, strings, absence sentinels, and `GbFunction` callbacks as
-appropriate. Arithmetic uses checked exact operations until the BASIC source
-invokes an inexact operation or exceeds the native numeric representation.
+appropriate. Use `GbNumber` for exact numeric parameters; the legacy
+distribution overloads with `double` parameters treat those inputs as
+inexact. Comparisons, floors, and arithmetic follow the BASIC source's
+numeric kinds until it invokes an inexact operation or exceeds the native
+numeric representation. Array reads and writes use the native numeric
+index conversion, truncating toward zero before checking bounds.
 Rounding in the differential fixtures is at the display boundary, not in the
 Java algorithms, and does not imply bit-identical host math implementations.
 `Stats.seedRandom(GbNumber)` mirrors the separate native seed builtin.

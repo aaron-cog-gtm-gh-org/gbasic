@@ -1,18 +1,11 @@
 package org.gbasic.migration.stdlib;
 
-import java.util.function.DoubleUnaryOperator;
 import java.util.function.IntConsumer;
-import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
 
 import static java.lang.Math.*;
-import static org.gbasic.migration.runtime.GbNumber.Operator.*;
-import static org.gbasic.migration.runtime.GbNumber.inexact;
-import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
-import static org.gbasic.migration.runtime.GbValues.num;
 
 public final class Stats {
-    private static final double SQRT_2 = 1.4142135623730951;
     private static final double SQRT_2PI = 2.5066282746310002;
     private static final double TINY = 1e-30;
     private static final double EPS = 1e-14;
@@ -22,11 +15,13 @@ public final class Stats {
 
     private Stats() {}
 
-    private static boolean openProbability(double p) { return p > 0 && p < 1; }
-    private static boolean closedProbability(double p) { return p >= 0 && p <= 1; }
-
     static double logGamma(double x) {
-        if (x < 0.5) return log(PI) - log(sin(PI * x)) - logGamma(1 - x);
+        if (x >= 1 && x <= 23 && x == floor(x)) {
+            double factorial = 1;
+            for (int i = 2; i < x; i++) factorial *= i;
+            return log(factorial);
+        }
+        if (x < 0.5) return log(PI) - log(abs(sin(PI * x))) - logGamma(1 - x);
         double z = x - 1;
         double sum = 0.99999999999980993;
         for (int i = 0; i < LANCZOS.length; i++) sum += LANCZOS[i] / (z + i + 1);
@@ -67,330 +62,11 @@ public final class Stats {
 
     private static double nonzero(double value) { return abs(value) < TINY ? TINY : value; }
 
-    private static double gammaP(double a, double x) {
-        return x < a + 1 ? gammaSeries(a, x) : 1 - gammaFraction(a, x);
-    }
-
-    private static double betaFraction(double a, double b, double x) {
-        double qab = a + b, qap = a + 1, qam = a - 1;
-        double c = 1, d = 1 / nonzero(1 - qab * x / qap), h = d;
-        for (int m = 1; m <= 300; m++) {
-            int twice = 2 * m;
-            double q = m * (b - m) * x / ((qam + twice) * (a + twice));
-            d = 1 / nonzero(1 + q * d);
-            c = nonzero(1 + q / c);
-            h = h * d * c;
-            q = -(a + m) * (qab + m) * x / ((a + twice) * (qap + twice));
-            d = 1 / nonzero(1 + q * d);
-            c = nonzero(1 + q / c);
-            double term = d * c;
-            h *= term;
-            if (abs(term - 1) < EPS) break;
-        }
-        return h;
-    }
-
-    static double betaI(double a, double b, double x) {
-        if (x == 0 || x == 1) return x;
-        double term = exp(logGamma(a + b) - logGamma(a) - logGamma(b) + a * log(x) + b * log(1 - x));
-        return x < (a + 1) / (a + b + 2) ? term * betaFraction(a, b, x) / a
-                : 1 - term * betaFraction(b, a, 1 - x) / b;
-    }
-
-    static double normal(double z) {
-        double x = z / SQRT_2;
+    static double erfc(double x) {
+        if (Double.isNaN(x)) return x;
         double square = x * x;
         double tail = square < 1.5 ? 1 - gammaSeries(0.5, square) : gammaFraction(0.5, square);
-        return z <= 0 ? 0.5 * tail : 1 - 0.5 * tail;
-    }
-
-    static double probit(double p) {
-        double z;
-        if (p < 0.02425 || p > 0.97575) {
-            double q = sqrt(-2 * log(p < 0.02425 ? p : 1 - p));
-            z = (((((-0.007784894002430293 * q - 0.3223964580411365) * q - 2.400758277161838) * q
-                    - 2.549732539343734) * q + 4.374664141464968) * q + 2.938163982698783)
-                    / ((((0.007784695709041462 * q + 0.3224671290700398) * q + 2.445134137142996) * q
-                    + 3.754408661907416) * q + 1);
-            if (p > 0.97575) z = -z;
-        } else {
-            double q = p - 0.5;
-            double r = q * q;
-            z = (((((-39.69683028665376 * r + 220.9460984245205) * r - 275.9285104469687) * r
-                    + 138.3577518672690) * r - 30.66479806614716) * r + 2.506628277459239) * q
-                    / (((((-54.47609879822406 * r + 161.5858368580409) * r - 155.6989798598866) * r
-                    + 66.80131188771972) * r - 13.28068155288572) * r + 1);
-        }
-        double u = (normal(z) - p) * SQRT_2PI * exp(z * z / 2);
-        return z - u / (1 + z * u / 2);
-    }
-
-    public static Object normalPdf(double x, double mu, double sigma) {
-        if (sigma <= 0) return UNKNOWN;
-        double z = (x - mu) / sigma;
-        return inexact(exp(-z * z / 2) / (sigma * SQRT_2PI));
-    }
-
-    public static Object normalCdf(double x, double mu, double sigma) {
-        return sigma <= 0 ? UNKNOWN : inexact(normal((x - mu) / sigma));
-    }
-
-    public static Object normalQuantile(double p, double mu, double sigma) {
-        return sigma <= 0 || !openProbability(p) ? UNKNOWN : inexact(mu + sigma * probit(p));
-    }
-
-    public static Object zscore(double x, double mu, double sigma) {
-        return sigma <= 0 ? UNKNOWN : inexact((x - mu) / sigma);
-    }
-
-    private static GbNumber bisect(double p, double lo, double hi, double tolerance, int steps,
-                                   DoubleUnaryOperator cdf) {
-        for (int i = 0; i < steps; i++) {
-            double midpoint = (lo + hi) / 2;
-            if (cdf.applyAsDouble(midpoint) < p) lo = midpoint;
-            else hi = midpoint;
-            if (hi - lo < tolerance) break;
-        }
-        return inexact((lo + hi) / 2);
-    }
-
-    public static Object tPdf(double x, double df) {
-        if (df <= 0) return UNKNOWN;
-        double lc = logGamma((df + 1) / 2) - logGamma(df / 2);
-        return inexact(exp(lc) / sqrt(df * PI) * pow(1 + x * x / df, -(df + 1) / 2));
-    }
-
-    private static double studentCdf(double x, double df) {
-        double ib = 0.5 * betaI(df / 2, 0.5, df / (df + x * x));
-        return x > 0 ? 1 - ib : ib;
-    }
-
-    public static Object tCdf(double x, double df) {
-        return df <= 0 ? UNKNOWN : inexact(studentCdf(x, df));
-    }
-
-    public static Object tQuantile(double p, double df) {
-        return df <= 0 || !openProbability(p) ? UNKNOWN
-                : bisect(p, -1e6, 1e6, 1e-10, 200, x -> studentCdf(x, df));
-    }
-
-    public static Object chi2Pdf(double x, double k) {
-        if (k <= 0) return UNKNOWN;
-        if (x < 0) return num(0);
-        if (x == 0) return k == 2 ? GbNumber.parse("0.5") : k > 2 ? num(0) : UNKNOWN;
-        double a = k / 2;
-        return inexact(exp((a - 1) * log(x) - x / 2 - a * log(2) - logGamma(a)));
-    }
-
-    public static Object chi2Cdf(double x, double k) {
-        return k <= 0 ? UNKNOWN : x <= 0 ? num(0) : inexact(gammaP(k / 2, x / 2));
-    }
-
-    public static Object chi2Quantile(double p, double k) {
-        return k <= 0 || !openProbability(p) ? UNKNOWN
-                : bisect(p, 0, 1e6, 1e-10, 300, x -> gammaP(k / 2, x / 2));
-    }
-
-    public static Object fPdf(double x, double d1, double d2) {
-        if (d1 <= 0 || d2 <= 0) return UNKNOWN;
-        if (x < 0) return num(0);
-        if (x == 0) return d1 == 2 ? num(1) : d1 > 2 ? num(0) : UNKNOWN;
-        double lb = logGamma((d1 + d2) / 2) - logGamma(d1 / 2) - logGamma(d2 / 2);
-        return inexact(exp(lb + d1 / 2 * log(d1 / d2) + (d1 / 2 - 1) * log(x)
-                - (d1 + d2) / 2 * log(1 + d1 * x / d2)));
-    }
-
-    private static double fisherCdf(double x, double d1, double d2) {
-        return betaI(d1 / 2, d2 / 2, d1 * x / (d1 * x + d2));
-    }
-
-    public static Object fCdf(double x, double d1, double d2) {
-        return d1 <= 0 || d2 <= 0 ? UNKNOWN : x <= 0 ? num(0) : inexact(fisherCdf(x, d1, d2));
-    }
-
-    public static Object fQuantile(double p, double d1, double d2) {
-        return d1 <= 0 || d2 <= 0 || !openProbability(p) ? UNKNOWN
-                : bisect(p, 0, 1e6, 1e-10, 300, x -> fisherCdf(x, d1, d2));
-    }
-
-    public static Object binomPmf(double k, double n, double p) {
-        if (n < 0 || !closedProbability(p)) return UNKNOWN;
-        if (k < 0 || k > n) return num(0);
-        if (p == 0) return num(k == 0 ? 1 : 0);
-        if (p == 1) return num(k == n ? 1 : 0);
-        if (n <= 52 && n == floor(n) && k == floor(k)) {
-            long coefficient = 1;
-            int factors = (int) min(k, n - k);
-            for (int i = 1; i <= factors; i++) {
-                coefficient = coefficient * ((long) n - i + 1) / i;
-            }
-            return inexact(coefficient * pow(p, k) * pow(1 - p, n - k));
-        }
-        double lc = logGamma(n + 1) - logGamma(k + 1) - logGamma(n - k + 1);
-        return inexact(exp(lc + k * log(p) + (n - k) * log(1 - p)));
-    }
-
-    private static double binomialCdf(double k, double n, double p) {
-        return k < 0 ? 0 : k >= n ? 1 : betaI(n - k, k + 1, 1 - p);
-    }
-
-    public static Object binomCdf(double k, double n, double p) {
-        if (n < 0 || !closedProbability(p)) return UNKNOWN;
-        double kk = floor(k);
-        if (kk < 0 || kk >= n || p == 1 || p == 0) return num((long) binomialCdf(kk, n, p));
-        return inexact(binomialCdf(kk, n, p));
-    }
-
-    public static Object binomQuantile(double p, double n, double prob) {
-        if (n < 0 || !openProbability(p) || !closedProbability(prob)) return UNKNOWN;
-        for (long k = 0; k <= n; k++) {
-            if (binomialCdf(k, n, prob) >= p) return num(k);
-        }
-        return n == floor(n) && n <= Long.MAX_VALUE ? num((long) n) : inexact(n);
-    }
-
-    public static Object poisPmf(double k, double lambda) {
-        if (lambda < 0) return UNKNOWN;
-        if (k < 0) return num(0);
-        double kk = floor(k);
-        return lambda == 0 ? num(kk == 0 ? 1 : 0) : inexact(exp(kk * log(lambda) - lambda - logGamma(kk + 1)));
-    }
-
-    public static Object poisCdf(double k, double lambda) {
-        if (lambda < 0) return UNKNOWN;
-        double kk = floor(k);
-        return kk < 0 ? num(0) : lambda == 0 ? num(1) : inexact(1 - gammaP(kk + 1, lambda));
-    }
-
-    public static Object poisQuantile(double p, double lambda) {
-        if (lambda < 0 || !openProbability(p)) return UNKNOWN;
-        if (lambda == 0) return num(0);
-        for (int k = 0; k < 10_000_000; k++) {
-            if (1 - gammaP(k + 1, lambda) >= p) return num(k);
-        }
-        return UNKNOWN;
-    }
-
-    public static Object uniformPdf(GbNumber x, GbNumber a, GbNumber b, IntConsumer warnings) {
-        if (b.compare(a) != GbNumber.Order.GREATER) return UNKNOWN;
-        if (x.compare(a) == GbNumber.Order.LESS || x.compare(b) == GbNumber.Order.GREATER) return num(0);
-        return num(1).divide(b.calculate(SUBTRACT, a, warnings));
-    }
-
-    public static Object uniformCdf(GbNumber x, GbNumber a, GbNumber b, IntConsumer warnings) {
-        if (b.compare(a) != GbNumber.Order.GREATER) return UNKNOWN;
-        if (x.compare(a) == GbNumber.Order.LESS) return num(0);
-        if (x.compare(b) == GbNumber.Order.GREATER) return num(1);
-        return x.calculate(SUBTRACT, a, warnings).divide(b.calculate(SUBTRACT, a, warnings));
-    }
-
-    public static Object uniformQuantile(GbNumber p, GbNumber a, GbNumber b, IntConsumer warnings) {
-        if (b.compare(a) != GbNumber.Order.GREATER || p.compare(num(0)) == GbNumber.Order.LESS
-                || p.compare(num(1)) == GbNumber.Order.GREATER) return UNKNOWN;
-        return a.calculate(ADD, p.calculate(MULTIPLY, b.calculate(SUBTRACT, a, warnings), warnings), warnings);
-    }
-
-    public static Object exponPdf(double x, double rate) {
-        return rate <= 0 ? UNKNOWN : x < 0 ? num(0) : inexact(rate * exp(-rate * x));
-    }
-
-    public static Object exponCdf(double x, double rate) {
-        return rate <= 0 ? UNKNOWN : x < 0 ? num(0) : inexact(1 - exp(-rate * x));
-    }
-
-    public static Object exponQuantile(double p, double rate) {
-        return rate <= 0 || p < 0 || p >= 1 ? UNKNOWN : inexact((0.0 - log(1 - p)) / rate);
-    }
-
-    public static Object gammaPdf(double x, double shape, GbNumber rate) {
-        if (shape <= 0 || rate.compare(num(0)) != GbNumber.Order.GREATER) return UNKNOWN;
-        if (x < 0 || x == 0 && shape > 1) return num(0);
-        if (x == 0) return shape == 1 ? rate : UNKNOWN;
-        double r = rate.doubleValue();
-        return inexact(exp(shape * log(r) + (shape - 1) * log(x) - r * x - logGamma(shape)));
-    }
-
-    public static Object gammaCdf(double x, double shape, double rate) {
-        return shape <= 0 || rate <= 0 ? UNKNOWN : x <= 0 ? num(0) : inexact(gammaP(shape, rate * x));
-    }
-
-    public static Object gammaQuantile(double p, double shape, double rate) {
-        if (shape <= 0 || rate <= 0 || !openProbability(p)) return UNKNOWN;
-        double hi = 1 / rate;
-        while (hi > 0 && gammaP(shape, rate * hi) < p) hi *= 2;
-        return bisect(p, 0, hi, 1e-10, 300, x -> gammaP(shape, rate * x));
-    }
-
-    public static Object betaPdf(double x, double a, double b) {
-        if (a <= 0 || b <= 0) return UNKNOWN;
-        if (x < 0 || x > 1) return num(0);
-        double base = logGamma(a + b) - logGamma(a) - logGamma(b);
-        if (x == 0) return a < 1 ? UNKNOWN : a == 1 ? inexact(exp(base)) : num(0);
-        if (x == 1) return b < 1 ? UNKNOWN : b == 1 ? inexact(exp(base)) : num(0);
-        return inexact(exp(base + (a - 1) * log(x) + (b - 1) * log(1 - x)));
-    }
-
-    public static Object betaCdf(double x, double a, double b) {
-        return a <= 0 || b <= 0 ? UNKNOWN : x <= 0 ? num(0) : x >= 1 ? num(1) : inexact(betaI(a, b, x));
-    }
-
-    public static Object betaQuantile(double p, double a, double b) {
-        return a <= 0 || b <= 0 || !openProbability(p) ? UNKNOWN
-                : bisect(p, 0, 1, 1e-12, 300, x -> betaI(a, b, x));
-    }
-
-    public static Object lognormalPdf(double x, double mu, double sigma) {
-        if (sigma <= 0) return UNKNOWN;
-        if (x <= 0) return num(0);
-        double z = (log(x) - mu) / sigma;
-        return inexact(exp(-z * z / 2) / (x * sigma * SQRT_2PI));
-    }
-
-    public static Object lognormalCdf(double x, double mu, double sigma) {
-        return sigma <= 0 ? UNKNOWN : x <= 0 ? num(0) : inexact(normal((log(x) - mu) / sigma));
-    }
-
-    public static Object lognormalQuantile(double p, double mu, double sigma) {
-        return sigma <= 0 || !openProbability(p) ? UNKNOWN : inexact(exp(mu + sigma * probit(p)));
-    }
-
-    public static Object weibullPdf(double x, double shape, double scale) {
-        if (shape <= 0 || scale <= 0) return UNKNOWN;
-        if (x < 0 || x == 0 && shape > 1) return num(0);
-        if (x == 0) return shape < 1 ? UNKNOWN : inexact(1 / scale);
-        double z = x / scale;
-        return inexact(shape / scale * pow(z, shape - 1) * exp(-pow(z, shape)));
-    }
-
-    public static Object weibullCdf(double x, double shape, double scale) {
-        return shape <= 0 || scale <= 0 ? UNKNOWN : x < 0 ? num(0) : inexact(1 - exp(-pow(x / scale, shape)));
-    }
-
-    public static Object weibullQuantile(double p, double shape, double scale) {
-        return shape <= 0 || scale <= 0 || p < 0 || p >= 1 ? UNKNOWN
-                : inexact(scale * pow(0.0 - log(1 - p), 1 / shape));
-    }
-
-    public static Object negbinomPmf(double k, double r, double p) {
-        if (r <= 0 || p <= 0 || p > 1) return UNKNOWN;
-        if (k < 0) return num(0);
-        if (p == 1) throw new GbError("log of a non-positive number", 1003, "stdlib/stats.bas", 4457, 84);
-        double kk = floor(k);
-        return inexact(exp(logGamma(kk + r) - logGamma(r) - logGamma(kk + 1) + r * log(p) + kk * log(1 - p)));
-    }
-
-    public static Object negbinomCdf(double k, double r, double p) {
-        if (r <= 0 || p <= 0 || p > 1) return UNKNOWN;
-        double kk = floor(k);
-        return kk < 0 ? num(0) : p == 1 ? num(1) : inexact(betaI(r, kk + 1, p));
-    }
-
-    public static Object negbinomQuantile(double prob, double r, double p) {
-        if (r <= 0 || p <= 0 || p > 1 || !openProbability(prob)) return UNKNOWN;
-        for (int k = 0; k < 1_000_000; k++) {
-            if (betaI(r, k + 1, p) >= prob) return num(k);
-        }
-        return num(1_000_000);
+        return x < 0 ? 2 - tail : tail;
     }
 
     /** Seeds the shared statistical resampling stream, like the native seed builtin. */
@@ -399,6 +75,326 @@ public final class Stats {
     }
 
     // BEGIN GENERATED STATS EXPORTS
+    public static Object normalPdf(Object x, Object mu, Object sigma) {
+        return StatsDistributions.normalPdf(x, mu, sigma);
+    }
+
+    public static Object normalPdf(double x, double mu, double sigma) {
+        return StatsDistributions.normalPdf(GbNumber.inexact(x), GbNumber.inexact(mu), GbNumber.inexact(sigma));
+    }
+
+    public static Object normalCdf(Object x, Object mu, Object sigma) {
+        return StatsDistributions.normalCdf(x, mu, sigma);
+    }
+
+    public static Object normalCdf(double x, double mu, double sigma) {
+        return StatsDistributions.normalCdf(GbNumber.inexact(x), GbNumber.inexact(mu), GbNumber.inexact(sigma));
+    }
+
+    public static Object normalQuantile(Object p, Object mu, Object sigma) {
+        return StatsDistributions.normalQuantile(p, mu, sigma);
+    }
+
+    public static Object normalQuantile(double p, double mu, double sigma) {
+        return StatsDistributions.normalQuantile(GbNumber.inexact(p), GbNumber.inexact(mu), GbNumber.inexact(sigma));
+    }
+
+    public static Object zscore(Object x, Object mu, Object sigma) {
+        return StatsDistributions.zscore(x, mu, sigma);
+    }
+
+    public static Object zscore(double x, double mu, double sigma) {
+        return StatsDistributions.zscore(GbNumber.inexact(x), GbNumber.inexact(mu), GbNumber.inexact(sigma));
+    }
+
+    public static Object tPdf(Object x, Object df) {
+        return StatsDistributions.tPdf(x, df);
+    }
+
+    public static Object tPdf(double x, double df) {
+        return StatsDistributions.tPdf(GbNumber.inexact(x), GbNumber.inexact(df));
+    }
+
+    public static Object tCdf(Object x, Object df) {
+        return StatsDistributions.tCdf(x, df);
+    }
+
+    public static Object tCdf(double x, double df) {
+        return StatsDistributions.tCdf(GbNumber.inexact(x), GbNumber.inexact(df));
+    }
+
+    public static Object tQuantile(Object p, Object df) {
+        return StatsDistributions.tQuantile(p, df);
+    }
+
+    public static Object tQuantile(double p, double df) {
+        return StatsDistributions.tQuantile(GbNumber.inexact(p), GbNumber.inexact(df));
+    }
+
+    public static Object chi2Pdf(Object x, Object k) {
+        return StatsDistributions.chi2Pdf(x, k);
+    }
+
+    public static Object chi2Pdf(double x, double k) {
+        return StatsDistributions.chi2Pdf(GbNumber.inexact(x), GbNumber.inexact(k));
+    }
+
+    public static Object chi2Cdf(Object x, Object k) {
+        return StatsDistributions.chi2Cdf(x, k);
+    }
+
+    public static Object chi2Cdf(double x, double k) {
+        return StatsDistributions.chi2Cdf(GbNumber.inexact(x), GbNumber.inexact(k));
+    }
+
+    public static Object chi2Quantile(Object p, Object k) {
+        return StatsDistributions.chi2Quantile(p, k);
+    }
+
+    public static Object chi2Quantile(double p, double k) {
+        return StatsDistributions.chi2Quantile(GbNumber.inexact(p), GbNumber.inexact(k));
+    }
+
+    public static Object fPdf(Object x, Object d1, Object d2) {
+        return StatsDistributions.fPdf(x, d1, d2);
+    }
+
+    public static Object fPdf(double x, double d1, double d2) {
+        return StatsDistributions.fPdf(GbNumber.inexact(x), GbNumber.inexact(d1), GbNumber.inexact(d2));
+    }
+
+    public static Object fCdf(Object x, Object d1, Object d2) {
+        return StatsDistributions.fCdf(x, d1, d2);
+    }
+
+    public static Object fCdf(double x, double d1, double d2) {
+        return StatsDistributions.fCdf(GbNumber.inexact(x), GbNumber.inexact(d1), GbNumber.inexact(d2));
+    }
+
+    public static Object fQuantile(Object p, Object d1, Object d2) {
+        return StatsDistributions.fQuantile(p, d1, d2);
+    }
+
+    public static Object fQuantile(double p, double d1, double d2) {
+        return StatsDistributions.fQuantile(GbNumber.inexact(p), GbNumber.inexact(d1), GbNumber.inexact(d2));
+    }
+
+    public static Object binomPmf(Object k, Object n, Object p) {
+        return StatsDistributions.binomPmf(k, n, p);
+    }
+
+    public static Object binomPmf(double k, double n, double p) {
+        return StatsDistributions.binomPmf(GbNumber.inexact(k), GbNumber.inexact(n), GbNumber.inexact(p));
+    }
+
+    public static Object binomCdf(Object k, Object n, Object p) {
+        return StatsDistributions.binomCdf(k, n, p);
+    }
+
+    public static Object binomCdf(double k, double n, double p) {
+        return StatsDistributions.binomCdf(GbNumber.inexact(k), GbNumber.inexact(n), GbNumber.inexact(p));
+    }
+
+    public static Object binomQuantile(Object p, Object n, Object prob) {
+        return StatsDistributions.binomQuantile(p, n, prob);
+    }
+
+    public static Object binomQuantile(double p, double n, double prob) {
+        return StatsDistributions.binomQuantile(GbNumber.inexact(p), GbNumber.inexact(n), GbNumber.inexact(prob));
+    }
+
+    public static Object poisPmf(Object k, Object lambda) {
+        return StatsDistributions.poisPmf(k, lambda);
+    }
+
+    public static Object poisPmf(double k, double lambda) {
+        return StatsDistributions.poisPmf(GbNumber.inexact(k), GbNumber.inexact(lambda));
+    }
+
+    public static Object poisCdf(Object k, Object lambda) {
+        return StatsDistributions.poisCdf(k, lambda);
+    }
+
+    public static Object poisCdf(double k, double lambda) {
+        return StatsDistributions.poisCdf(GbNumber.inexact(k), GbNumber.inexact(lambda));
+    }
+
+    public static Object poisQuantile(Object p, Object lambda) {
+        return StatsDistributions.poisQuantile(p, lambda);
+    }
+
+    public static Object poisQuantile(double p, double lambda) {
+        return StatsDistributions.poisQuantile(GbNumber.inexact(p), GbNumber.inexact(lambda));
+    }
+
+    public static Object uniformPdf(Object x, Object a, Object b) {
+        return StatsDistributions.uniformPdf(x, a, b);
+    }
+
+    public static Object uniformPdf(GbNumber x, GbNumber a, GbNumber b, IntConsumer warnings) {
+        return StatsSemantics.withWarnings(warnings, () -> StatsDistributions.uniformPdf(x, a, b));
+    }
+
+    public static Object uniformCdf(Object x, Object a, Object b) {
+        return StatsDistributions.uniformCdf(x, a, b);
+    }
+
+    public static Object uniformCdf(GbNumber x, GbNumber a, GbNumber b, IntConsumer warnings) {
+        return StatsSemantics.withWarnings(warnings, () -> StatsDistributions.uniformCdf(x, a, b));
+    }
+
+    public static Object uniformQuantile(Object p, Object a, Object b) {
+        return StatsDistributions.uniformQuantile(p, a, b);
+    }
+
+    public static Object uniformQuantile(GbNumber p, GbNumber a, GbNumber b, IntConsumer warnings) {
+        return StatsSemantics.withWarnings(warnings, () -> StatsDistributions.uniformQuantile(p, a, b));
+    }
+
+    public static Object exponPdf(Object x, Object rate) {
+        return StatsDistributions.exponPdf(x, rate);
+    }
+
+    public static Object exponPdf(double x, double rate) {
+        return StatsDistributions.exponPdf(GbNumber.inexact(x), GbNumber.inexact(rate));
+    }
+
+    public static Object exponCdf(Object x, Object rate) {
+        return StatsDistributions.exponCdf(x, rate);
+    }
+
+    public static Object exponCdf(double x, double rate) {
+        return StatsDistributions.exponCdf(GbNumber.inexact(x), GbNumber.inexact(rate));
+    }
+
+    public static Object exponQuantile(Object p, Object rate) {
+        return StatsDistributions.exponQuantile(p, rate);
+    }
+
+    public static Object exponQuantile(double p, double rate) {
+        return StatsDistributions.exponQuantile(GbNumber.inexact(p), GbNumber.inexact(rate));
+    }
+
+    public static Object gammaPdf(Object x, Object shape, Object rate) {
+        return StatsDistributions.gammaPdf(x, shape, rate);
+    }
+
+    public static Object gammaPdf(double x, double shape, GbNumber rate) {
+        return StatsDistributions.gammaPdf(GbNumber.inexact(x), GbNumber.inexact(shape), rate);
+    }
+
+    public static Object gammaCdf(Object x, Object shape, Object rate) {
+        return StatsDistributions.gammaCdf(x, shape, rate);
+    }
+
+    public static Object gammaCdf(double x, double shape, double rate) {
+        return StatsDistributions.gammaCdf(GbNumber.inexact(x), GbNumber.inexact(shape), GbNumber.inexact(rate));
+    }
+
+    public static Object gammaQuantile(Object p, Object shape, Object rate) {
+        return StatsDistributions.gammaQuantile(p, shape, rate);
+    }
+
+    public static Object gammaQuantile(double p, double shape, double rate) {
+        return StatsDistributions.gammaQuantile(GbNumber.inexact(p), GbNumber.inexact(shape), GbNumber.inexact(rate));
+    }
+
+    public static Object betaPdf(Object x, Object a, Object b) {
+        return StatsDistributions.betaPdf(x, a, b);
+    }
+
+    public static Object betaPdf(double x, double a, double b) {
+        return StatsDistributions.betaPdf(GbNumber.inexact(x), GbNumber.inexact(a), GbNumber.inexact(b));
+    }
+
+    public static Object betaCdf(Object x, Object a, Object b) {
+        return StatsDistributions.betaCdf(x, a, b);
+    }
+
+    public static Object betaCdf(double x, double a, double b) {
+        return StatsDistributions.betaCdf(GbNumber.inexact(x), GbNumber.inexact(a), GbNumber.inexact(b));
+    }
+
+    public static Object betaQuantile(Object p, Object a, Object b) {
+        return StatsDistributions.betaQuantile(p, a, b);
+    }
+
+    public static Object betaQuantile(double p, double a, double b) {
+        return StatsDistributions.betaQuantile(GbNumber.inexact(p), GbNumber.inexact(a), GbNumber.inexact(b));
+    }
+
+    public static Object lognormalPdf(Object x, Object mu, Object sigma) {
+        return StatsDistributions.lognormalPdf(x, mu, sigma);
+    }
+
+    public static Object lognormalPdf(double x, double mu, double sigma) {
+        return StatsDistributions.lognormalPdf(GbNumber.inexact(x), GbNumber.inexact(mu), GbNumber.inexact(sigma));
+    }
+
+    public static Object lognormalCdf(Object x, Object mu, Object sigma) {
+        return StatsDistributions.lognormalCdf(x, mu, sigma);
+    }
+
+    public static Object lognormalCdf(double x, double mu, double sigma) {
+        return StatsDistributions.lognormalCdf(GbNumber.inexact(x), GbNumber.inexact(mu), GbNumber.inexact(sigma));
+    }
+
+    public static Object lognormalQuantile(Object p, Object mu, Object sigma) {
+        return StatsDistributions.lognormalQuantile(p, mu, sigma);
+    }
+
+    public static Object lognormalQuantile(double p, double mu, double sigma) {
+        return StatsDistributions.lognormalQuantile(GbNumber.inexact(p), GbNumber.inexact(mu), GbNumber.inexact(sigma));
+    }
+
+    public static Object weibullPdf(Object x, Object shape, Object scale) {
+        return StatsDistributions.weibullPdf(x, shape, scale);
+    }
+
+    public static Object weibullPdf(double x, double shape, double scale) {
+        return StatsDistributions.weibullPdf(GbNumber.inexact(x), GbNumber.inexact(shape), GbNumber.inexact(scale));
+    }
+
+    public static Object weibullCdf(Object x, Object shape, Object scale) {
+        return StatsDistributions.weibullCdf(x, shape, scale);
+    }
+
+    public static Object weibullCdf(double x, double shape, double scale) {
+        return StatsDistributions.weibullCdf(GbNumber.inexact(x), GbNumber.inexact(shape), GbNumber.inexact(scale));
+    }
+
+    public static Object weibullQuantile(Object p, Object shape, Object scale) {
+        return StatsDistributions.weibullQuantile(p, shape, scale);
+    }
+
+    public static Object weibullQuantile(double p, double shape, double scale) {
+        return StatsDistributions.weibullQuantile(GbNumber.inexact(p), GbNumber.inexact(shape), GbNumber.inexact(scale));
+    }
+
+    public static Object negbinomPmf(Object k, Object r, Object p) {
+        return StatsDistributions.negbinomPmf(k, r, p);
+    }
+
+    public static Object negbinomPmf(double k, double r, double p) {
+        return StatsDistributions.negbinomPmf(GbNumber.inexact(k), GbNumber.inexact(r), GbNumber.inexact(p));
+    }
+
+    public static Object negbinomCdf(Object k, Object r, Object p) {
+        return StatsDistributions.negbinomCdf(k, r, p);
+    }
+
+    public static Object negbinomCdf(double k, double r, double p) {
+        return StatsDistributions.negbinomCdf(GbNumber.inexact(k), GbNumber.inexact(r), GbNumber.inexact(p));
+    }
+
+    public static Object negbinomQuantile(Object prob, Object r, Object p) {
+        return StatsDistributions.negbinomQuantile(prob, r, p);
+    }
+
+    public static Object negbinomQuantile(double prob, double r, double p) {
+        return StatsDistributions.negbinomQuantile(GbNumber.inexact(prob), GbNumber.inexact(r), GbNumber.inexact(p));
+    }
+
     public static Object ols(Object y, Object xs) {
         return StatsInference.ols(y, xs);
     }

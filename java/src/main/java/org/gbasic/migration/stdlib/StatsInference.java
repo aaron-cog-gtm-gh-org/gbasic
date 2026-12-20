@@ -125,7 +125,7 @@ final class StatsInference {
                 v_se = sqrt(703022, v_v);
                 if (truth(704017, greater(704023, v_se, num(0L)))) {
                     v_tv = divide(705034, get(705030, v_beta, v_j), v_se);
-                    v_pv = times(706028, num(2L), minus(706033, num(1L), StatsSemantics.distTCdf(abs(706041, v_tv), v_dof)));
+                    v_pv = times(706028, num(2L), minus(706033, num(1L), StatsDistributions.tCdf(abs(706041, v_tv), v_dof)));
                 }
             }
             v_ses = append(709013, v_ses, v_se);
@@ -253,7 +253,7 @@ final class StatsInference {
         }
         v_xbar = mean(842016, v_xs);
         v_se = divide(843024, stdev(843014, v_xs), sqrt(843026, v_n));
-        v_tcrit = StatsSemantics.distTQuantile(minus(844030, num(1L), divide(844044, minus(844035, num(1L), v_level), num(2L))), minus(844051, v_n, num(1L)));
+        v_tcrit = StatsDistributions.tQuantile(minus(844030, num(1L), divide(844044, minus(844035, num(1L), v_level), num(2L))), minus(844051, v_n, num(1L)));
         v_margin = times(845024, v_tcrit, v_se);
         return record("mean", v_xbar, "lower", minus(846042, v_xbar, v_margin), "upper", plus(846064, v_xbar, v_margin), "se", v_se, "margin", v_margin, "df", minus(846104, v_n, num(1L)), "level", v_level);
     }
@@ -276,7 +276,7 @@ final class StatsInference {
         }
         v_tstat = divide(860030, minus(860023, v_xbar, v_mu0), v_se);
         v_dof = minus(861017, v_n, num(1L));
-        v_pv = times(862016, num(2L), minus(862021, num(1L), StatsSemantics.distTCdf(abs(862029, v_tstat), v_dof)));
+        v_pv = times(862016, num(2L), minus(862021, num(1L), StatsDistributions.tCdf(abs(862029, v_tstat), v_dof)));
         return record("statistic", v_tstat, "df", v_dof, "p_value", v_pv, "mean", v_xbar, "se", v_se, "n", v_n);
     }
 
@@ -311,7 +311,7 @@ final class StatsInference {
             return UNKNOWN;
         }
         v_tstat = divide(886027, minus(886021, v_m1, v_m2), v_se);
-        v_pv = times(887016, num(2L), minus(887021, num(1L), StatsSemantics.distTCdf(abs(887029, v_tstat), v_dof)));
+        v_pv = times(887016, num(2L), minus(887021, num(1L), StatsDistributions.tCdf(abs(887029, v_tstat), v_dof)));
         return record("statistic", v_tstat, "df", v_dof, "p_value", v_pv, "mean1", v_m1, "mean2", v_m2, "se", v_se, "n1", v_n1, "n2", v_n2);
     }
 
@@ -348,7 +348,7 @@ final class StatsInference {
         }
         v_tstat = divide(912027, minus(912021, v_m1, v_m2), v_se);
         v_dof = divide(913033, times(913023, plus(913018, v_a, v_b), plus(913028, v_a, v_b)), plus(913053, divide(913042, times(913038, v_a, v_a), minus(913048, v_n1, num(1L))), divide(913061, times(913057, v_b, v_b), minus(913067, v_n2, num(1L)))));
-        v_pv = times(914016, num(2L), minus(914021, num(1L), StatsSemantics.distTCdf(abs(914029, v_tstat), v_dof)));
+        v_pv = times(914016, num(2L), minus(914021, num(1L), StatsDistributions.tCdf(abs(914029, v_tstat), v_dof)));
         return record("statistic", v_tstat, "df", v_dof, "p_value", v_pv, "mean1", v_m1, "mean2", v_m2, "se", v_se, "n1", v_n1, "n2", v_n2);
     }
 
@@ -460,7 +460,7 @@ final class StatsInference {
             return UNKNOWN;
         }
         v_fstat = divide(1005021, v_msb, v_msw);
-        v_pv = minus(1006016, num(1L), StatsSemantics.distFCdf(v_fstat, v_dfb, v_dfw));
+        v_pv = minus(1006016, num(1L), StatsDistributions.fCdf(v_fstat, v_dfb, v_dfw));
         return record("statistic", v_fstat, "df_between", v_dfb, "df_within", v_dfw, "p_value", v_pv, "ss_between", v_ssb, "ss_within", v_ssw, "ms_between", v_msb, "ms_within", v_msw);
     }
 
@@ -491,7 +491,7 @@ final class StatsInference {
             v_i = plus(1029019, v_i, num(1L));
         }
         v_dof = minus(1031017, v_k, num(1L));
-        v_pv = minus(1032016, num(1L), StatsSemantics.distChi2Cdf(v_stat, v_dof));
+        v_pv = minus(1032016, num(1L), StatsDistributions.chi2Cdf(v_stat, v_dof));
         return record("statistic", v_stat, "df", v_dof, "p_value", v_pv);
     }
 
@@ -566,7 +566,7 @@ final class StatsInference {
             v_i = plus(1093019, v_i, num(1L));
         }
         v_dof = times(1095023, minus(1095018, v_r, num(1L)), minus(1095028, v_c, num(1L)));
-        v_pv = minus(1096016, num(1L), StatsSemantics.distChi2Cdf(v_stat, v_dof));
+        v_pv = minus(1096016, num(1L), StatsDistributions.chi2Cdf(v_stat, v_dof));
         return record("statistic", v_stat, "df", v_dof, "p_value", v_pv, "expected", v_expected);
     }
 
@@ -694,7 +694,7 @@ final class StatsInference {
         v_pv = UNKNOWN;
         if (truth(1205009, greater(1205018, v_sigma, num(0L)))) {
             v_zstat = divide(1206031, minus(1206025, v_u1, v_mu), v_sigma);
-            v_pv = times(1207020, num(2L), minus(1207025, num(1L), StatsSemantics.distNormCdfStd(abs(1207041, v_zstat))));
+            v_pv = times(1207020, num(2L), minus(1207025, num(1L), StatsDistributions.helperNormCdfStd(abs(1207041, v_zstat))));
         }
         return record("u", v_u1, "u1", v_u1, "u2", v_u2, "z", v_zstat, "p_value", v_pv, "n1", v_n1, "n2", v_n2);
     }
@@ -761,7 +761,7 @@ final class StatsInference {
         v_pv = UNKNOWN;
         if (truth(1261009, greater(1261018, v_sigma, num(0L)))) {
             v_zstat = divide(1262034, minus(1262028, v_wplus, v_mu), v_sigma);
-            v_pv = times(1263020, num(2L), minus(1263025, num(1L), StatsSemantics.distNormCdfStd(abs(1263041, v_zstat))));
+            v_pv = times(1263020, num(2L), minus(1263025, num(1L), StatsDistributions.helperNormCdfStd(abs(1263041, v_zstat))));
         }
         return record("statistic", v_wstat, "w_plus", v_wplus, "w_minus", v_wminus, "z", v_zstat, "p_value", v_pv, "n", v_m);
     }
@@ -828,7 +828,7 @@ final class StatsInference {
         }
         v_h = divide(1314015, v_h, v_correction);
         v_dof = minus(1315017, v_k, num(1L));
-        v_pv = minus(1316016, num(1L), StatsSemantics.distChi2Cdf(v_h, v_dof));
+        v_pv = minus(1316016, num(1L), StatsDistributions.chi2Cdf(v_h, v_dof));
         return record("statistic", v_h, "df", v_dof, "p_value", v_pv);
     }
 

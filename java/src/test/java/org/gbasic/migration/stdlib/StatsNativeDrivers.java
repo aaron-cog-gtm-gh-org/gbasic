@@ -2111,6 +2111,75 @@ final class StatsNativeDrivers {
         GbPrint.print(Stats.diff(array(num(1L), "not numeric"), num(1L)));
     }
 
+    private static final GbFunction FN_stats_native_exact_boundaries_squared_error = new GbFunction(new GbFunction.Name("squared_error", null),
+            2, invocation -> stats_native_exact_boundaries_squared_error(invocation.argument(0), invocation.argument(1)));
+
+    static Object stats_native_exact_boundaries_squared_error(Object v_p, Object v_target) {
+        Object v_d = NOTHING;
+        v_d = minus(4014, get(4010, v_p, num(0L)), v_target);
+        return times(5014, v_d, v_d);
+    }
+
+    static void stats_native_exact_boundaries() {
+        Object v_above = NOTHING;
+        Object v_almost_zero = NOTHING;
+        Object v_below = NOTHING;
+        Object v_ix = NOTHING;
+        v_below = number("0.99999999999999999");
+        v_above = number("1.00000000000000001");
+        v_almost_zero = number("0.000000000000000001");
+        GbPrint.print(plus(10033, "binomial pmf above one ", string(10035, Stats.binomPmf(num(1L), num(1L), v_above))));
+        GbPrint.print(plus(11040, "binomial cdf fractional floor ", string(11042, Stats.binomCdf(v_below, num(1L), number("0.5")))));
+        GbPrint.print(plus(12041, "holt-winters fractional period ", string(12043, get(12111, Stats.holtWinters(array(num(1L), num(2L), num(3L), num(4L), num(5L), num(6L)), number("0.5"), number("0.5"), number("0.5"), number("1.5"), num(1L)), "forecast"))));
+        GbPrint.print(plus(14037, "normal quantile upper tail ", string(14039, round(14046, Stats.normalQuantile(v_below, num(0L), num(1L)), num(6L)))));
+        GbPrint.print(plus(15034, "normal quantile outside ", string(15036, Stats.normalQuantile(v_above, num(0L), num(1L)))));
+        GbPrint.print(plus(16035, "normal close subtraction ", string(16037, Stats.zscore(v_above, num(1L), v_almost_zero))));
+        GbPrint.print(plus(17035, "student quantile outside ", string(17037, Stats.tQuantile(v_above, number("3.5")))));
+        GbPrint.print(plus(18037, "student fractional degrees ", string(18039, round(18046, Stats.tCdf(num(1L), number("1.5")), num(6L)))));
+        GbPrint.print(plus(19039, "chi-square degrees below two ", string(19041, Stats.chi2Pdf(num(0L), number("1.99999999999999999")))));
+        GbPrint.print(plus(20039, "chi-square degrees above two ", string(20041, Stats.chi2Pdf(num(0L), number("2.00000000000000001")))));
+        GbPrint.print(plus(21040, "f numerator degrees above two ", string(21042, Stats.fPdf(num(0L), number("2.00000000000000001"), num(5L)))));
+        GbPrint.print(plus(22048, "binomial fractional trials at support ", string(22050, Stats.binomPmf(num(1L), v_below, num(1L)))));
+        GbPrint.print(plus(23045, "binomial fractional trial quantile ", string(23047, Stats.binomQuantile(number("0.8"), number("1.5"), number("0.2")))));
+        GbPrint.print(plus(24024, "poisson floor ", string(24026, round(24033, Stats.poisPmf(v_below, num(1L)), num(6L)))));
+        GbPrint.print(plus(25028, "poisson cdf floor ", string(25030, round(25037, Stats.poisCdf(v_below, num(1L)), num(6L)))));
+        GbPrint.print(plus(26039, "uniform just outside support ", string(26041, Stats.uniformPdf(v_above, num(0L), num(1L)))));
+        GbPrint.print(plus(27033, "uniform exact quantile ", string(27035, Stats.uniformQuantile(v_almost_zero, num(1L), num(2L)))));
+        GbPrint.print(plus(28032, "exponential tiny tail ", string(28034, greater(28072, Stats.exponQuantile(v_below, num(1L)), num(30L)))));
+        GbPrint.print(plus(29032, "gamma below shape one ", string(29034, Stats.gammaPdf(num(0L), v_below, num(2L)))));
+        GbPrint.print(plus(30032, "gamma above shape one ", string(30034, Stats.gammaPdf(num(0L), v_above, num(2L)))));
+        GbPrint.print(plus(31031, "beta outside support ", string(31033, Stats.betaPdf(v_above, num(2L), num(2L)))));
+        GbPrint.print(plus(32033, "beta close to endpoint ", string(32035, greater(32070, Stats.betaPdf(v_below, num(1L), num(2L)), num(0L)))));
+        GbPrint.print(plus(33037, "lognormal quantile outside ", string(33039, Stats.lognormalQuantile(v_above, num(0L), num(1L)))));
+        GbPrint.print(plus(34034, "weibull below shape one ", string(34036, Stats.weibullPdf(num(0L), v_below, num(2L)))));
+        GbPrint.print(plus(35028, "weibull tiny tail ", string(35030, greater(35073, Stats.weibullQuantile(v_below, num(1L), num(1L)), num(30L)))));
+        GbPrint.print(plus(36036, "negative-binomial outside ", string(36038, Stats.negbinomCdf(num(1L), num(1L), v_above))));
+        GbPrint.print(plus(37038, "negative-binomial cdf floor ", string(37040, Stats.negbinomCdf(v_below, num(1L), number("0.5")))));
+        Stats.seedRandom((GbNumber) num(2024L));
+        GbPrint.print(plus(40044, "inference sample fractional count ", string(40046, Stats.sample(array(num(10L), num(20L), num(30L)), v_above))));
+        GbPrint.print(plus(41035, "inference sample outside ", string(41037, Stats.sample(array(num(10L)), v_above))));
+        GbPrint.print(plus(42039, "regression exact interaction ", string(42041, Stats.interaction(array(v_above, v_below), array(num(1L), num(1L))))));
+        GbPrint.print(plus(43038, "regression exact categories ", string(43040, get(43082, Stats.dummyCode(array(v_below, num(1L), v_above)), "levels"))));
+        GbPrint.print(plus(44040, "multivariate clusters outside ", string(44042, Stats.kmeans(array(array(num(1L), num(2L))), v_above, number("1.5")))));
+        GbPrint.print(plus(45035, "series fractional window ", string(45037, Stats.sma(array(num(1L), num(2L), num(3L)), number("1.5")))));
+        GbPrint.print(plus(46040, "series fractional differences ", string(46042, Stats.diff(array(num(1L), num(3L), num(7L)), v_above))));
+        GbPrint.print(plus(47035, "series smoothing outside ", string(47037, Stats.ewma(array(num(1L), num(2L)), v_above))));
+        GbPrint.print(plus(48045, "design fractional sample below two ", string(48047, Stats.powerTtest(number("0.5"), number("1.99999999999999999"), number("0.05"), num(2L)))));
+        GbPrint.print(plus(49040, "design fractional proportions ", string(49042, round(49049, get(49087, Stats.propTest1(number("1.5"), number("3.5"), number("0.5")), "phat"), num(6L)))));
+        GbPrint.print(plus(50041, "design null proportion outside ", string(50043, Stats.propTest1(num(1L), num(2L), v_above))));
+        GbPrint.print(plus(51048, "optimization fractional iteration cap ", string(51050, get(51113, Stats.optimize(FN_stats_native_exact_boundaries_squared_error, array(num(0L)), record("max_iter", v_above), num(2L)), "iterations"))));
+        GbPrint.print(plus(52042, "econometrics fractional horizon ", string(52044, Stats.arForecast(record("const", num(1L), "phi", array(number("0.5"))), array(num(2L), num(4L)), v_above))));
+        GbPrint.print(plus(53035, "finance exact event date ", string(53037, get(53101, Stats.eventWindow(array(v_below, num(1L), v_above, num(2L)), v_above, number("0.5"), number("0.5")), "index"))));
+        GbPrint.print(plus(54048, "survival fractional coefficient index ", string(54050, round(54057, Stats.hrPer(record("ok", true, "coefficients", array(number("0.5"), num(1L))), number("0.5"), num(1L)), num(6L)))));
+        GbPrint.print(plus(55034, "survival exact timeline ", string(55036, get(55091, Stats.kaplanMeier(array(v_below, num(1L), v_above), array(num(1L), num(0L), num(1L))), "times"))));
+        GbPrint.print(plus(56040, "latent factor count below one ", string(56042, get(56123, Stats.factorAnalysis(array(array(num(1L), num(2L), num(4L)), array(num(2L), num(1L), num(4L)), array(num(1L), num(4L), num(5L))), record("factors", v_below)), "ok"))));
+        GbPrint.print(plus(57043, "causal exact treatment indicator ", string(57045, get(57084, Stats.did(array(num(1L)), array(v_above), array(num(0L)), record()), "message"))));
+        v_ix = array(array(num(10L)), array(num(20L)));
+        v_ix = set(60001, v_ix, num(30L), number("1.5"), number("0.5"));
+        v_ix = appendAt(61001, v_ix, num(40L), number("-0.5"));
+        GbPrint.print(plus(62070, plus(62064, plus(62045, "fractional indexed read and writes ", string(62047, get(62056, v_ix, number("-0.5")))), " "), string(62072, get(62081, v_ix, number("1.5")))));
+    }
+
     static void stats_native_matrix_error() {
         GbPrint.print(Stats.ols(array(num(1L), "bad", num(5L), num(7L)), array(num(0L), num(1L), num(2L), num(3L))));
     }

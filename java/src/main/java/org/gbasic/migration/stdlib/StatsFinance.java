@@ -172,7 +172,7 @@ final class StatsFinance {
             return UNKNOWN;
         }
         if (truth(7117009, equal(7117019, v_method, "normal"))) {
-            v_z = StatsSemantics.distInvNormStd(v_alpha);
+            v_z = StatsDistributions.helperInvNormStd(v_alpha);
             return minus(7119022, num(0L), plus(7119036, mean(7119025, v_rets), times(7119040, v_z, stdev(7119042, v_rets))));
         }
         v_s = v_rets;
@@ -466,7 +466,7 @@ final class StatsFinance {
         v_p = UNKNOWN;
         if (truth(7458009, greater(7458015, v_sd, num(0L)))) {
             v_t = divide(7459022, v_caar, divide(7459028, v_sd, sqrt(7459030, v_k)));
-            v_p = times(7460019, num(2L), minus(7460024, num(1L), StatsSemantics.distTCdf(abs(7460032, v_t), minus(7460042, v_k, num(1L)))));
+            v_p = times(7460019, num(2L), minus(7460024, num(1L), StatsDistributions.tCdf(abs(7460032, v_t), minus(7460042, v_k, num(1L)))));
         }
         v_note = "";
         if (truth(7463009, greater(7463025, v_contaminated, num(0L)))) {
@@ -637,8 +637,8 @@ final class StatsFinance {
         v_lo = minus(7637018, v_est, times(7637022, v_z, v_se));
         v_hi = plus(7638018, v_est, times(7638022, v_z, v_se));
         v_zstat = divide(7639021, v_est, v_se);
-        v_pv = times(7640016, num(2L), minus(7640021, num(1L), StatsSemantics.distNormalCdf(abs(7640034, v_zstat), num(0L), num(1L))));
-        v_qp = minus(7645016, num(1L), StatsSemantics.distChi2Cdf(v_q, v_df));
+        v_pv = times(7640016, num(2L), minus(7640021, num(1L), StatsDistributions.normalCdf(abs(7640034, v_zstat), num(0L), num(1L))));
+        v_qp = minus(7645016, num(1L), StatsDistributions.chi2Cdf(v_q, v_df));
         v_out_est = v_est;
         v_out_lo = v_lo;
         v_out_hi = v_hi;

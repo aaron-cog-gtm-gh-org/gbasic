@@ -28,18 +28,18 @@ final class StatsDesign {
         v_zb = number("7.5");
         v_h = divide(4523022, times(4523016, num(2L), v_zb), v_nz);
         v_km1 = minus(4524017, v_k, num(1L));
-        v_sp = StatsSemantics.distSqrt2pi();
+        v_sp = StatsDistributions.helperSqrt2pi();
         v_z = minus(4526015, num(0L), v_zb);
-        v_d = minus(4527030, StatsSemantics.distNormCdfStd(v_z), StatsSemantics.distNormCdfStd(minus(4527048, v_z, v_w)));
+        v_d = minus(4527030, StatsDistributions.helperNormCdfStd(v_z), StatsDistributions.helperNormCdfStd(minus(4527048, v_z, v_w)));
         v_total = times(4528043, divide(4528037, exp(4528018, minus(4528024, num(0L), divide(4528032, times(4528028, v_z, v_z), num(2L)))), v_sp), pow(4528045, v_d, v_km1));
         v_z = v_zb;
-        v_d = minus(4530030, StatsSemantics.distNormCdfStd(v_z), StatsSemantics.distNormCdfStd(minus(4530048, v_z, v_w)));
+        v_d = minus(4530030, StatsDistributions.helperNormCdfStd(v_z), StatsDistributions.helperNormCdfStd(minus(4530048, v_z, v_w)));
         v_total = plus(4531023, v_total, times(4531051, divide(4531045, exp(4531026, minus(4531032, num(0L), divide(4531040, times(4531036, v_z, v_z), num(2L)))), v_sp), pow(4531053, v_d, v_km1)));
         v_coef = num(4L);
         v_i = num(1L);
         while (truth(4534009, less(4534017, v_i, v_nz))) {
             v_z = plus(4535026, minus(4535020, num(0L), v_zb), times(4535030, v_i, v_h));
-            v_d = minus(4536034, StatsSemantics.distNormCdfStd(v_z), StatsSemantics.distNormCdfStd(minus(4536052, v_z, v_w)));
+            v_d = minus(4536034, StatsDistributions.helperNormCdfStd(v_z), StatsDistributions.helperNormCdfStd(minus(4536052, v_z, v_w)));
             v_term = times(4537046, divide(4537040, exp(4537021, minus(4537027, num(0L), divide(4537035, times(4537031, v_z, v_z), num(2L)))), v_sp), pow(4537048, v_d, v_km1));
             v_total = plus(4538027, v_total, times(4538034, v_coef, v_term));
             v_coef = minus(4539022, num(6L), v_coef);
@@ -67,7 +67,7 @@ final class StatsDesign {
         }
         v_c = divide(4555015, v_v, num(2L));
         v_lc = minus(4556044, minus(4556025, times(4556016, v_c, log(4556018, v_v)), times(4556035, minus(4556030, v_c, num(1L)), log(4556037, num(2L)))), lgamma(4556046, v_c));
-        v_smax = sqrt(4557016, divide(4557048, StatsSemantics.distChi2Quantile(number("0.999999"), v_v), v_v));
+        v_smax = sqrt(4557016, divide(4557048, StatsDistributions.chi2Quantile(number("0.999999"), v_v), v_v));
         v_ns = num(80L);
         v_h = divide(4559018, v_smax, v_ns);
         v_sv = v_smax;
@@ -271,9 +271,9 @@ final class StatsDesign {
         v_fa = divide(4729018, v_msa, v_mse);
         v_fb = divide(4730018, v_msb, v_mse);
         v_fab = divide(4731020, v_msab, v_mse);
-        v_ra = record("ss", v_ssa, "df", v_dfa, "ms", v_msa, "statistic", v_fa, "p_value", minus(4732069, num(1L), StatsSemantics.distFCdf(v_fa, v_dfa, v_dfe)));
-        v_rb = record("ss", v_ssb, "df", v_dfb, "ms", v_msb, "statistic", v_fb, "p_value", minus(4733069, num(1L), StatsSemantics.distFCdf(v_fb, v_dfb, v_dfe)));
-        v_rab = record("ss", v_ssab, "df", v_dfab, "ms", v_msab, "statistic", v_fab, "p_value", minus(4734074, num(1L), StatsSemantics.distFCdf(v_fab, v_dfab, v_dfe)));
+        v_ra = record("ss", v_ssa, "df", v_dfa, "ms", v_msa, "statistic", v_fa, "p_value", minus(4732069, num(1L), StatsDistributions.fCdf(v_fa, v_dfa, v_dfe)));
+        v_rb = record("ss", v_ssb, "df", v_dfb, "ms", v_msb, "statistic", v_fb, "p_value", minus(4733069, num(1L), StatsDistributions.fCdf(v_fb, v_dfb, v_dfe)));
+        v_rab = record("ss", v_ssab, "df", v_dfab, "ms", v_msab, "statistic", v_fab, "p_value", minus(4734074, num(1L), StatsDistributions.fCdf(v_fab, v_dfab, v_dfe)));
         v_re = record("ss", v_sse, "df", v_dfe, "ms", v_mse);
         return record("a", v_ra, "b", v_rb, "interaction", v_rab, "residual", v_re);
     }
@@ -368,7 +368,7 @@ final class StatsDesign {
         v_mserr = divide(4813023, v_sserr, v_df2);
         v_fstat = divide(4814024, v_mscond, v_mserr);
         v_peta = divide(4815023, v_sscond, plus(4815033, v_sscond, v_sserr));
-        return record("statistic", v_fstat, "df1", v_df1, "df2", v_df2, "p_value", minus(4816067, num(1L), StatsSemantics.distFCdf(v_fstat, v_df1, v_df2)), "partial_eta2", v_peta);
+        return record("statistic", v_fstat, "df1", v_df1, "df2", v_df2, "p_value", minus(4816067, num(1L), StatsDistributions.fCdf(v_fstat, v_df1, v_df2)), "partial_eta2", v_peta);
     }
 
     static Object friedman(Object v_data) {
@@ -421,7 +421,7 @@ final class StatsDesign {
         v_corr = minus(4858018, num(1L), divide(4858025, v_ties, times(4858044, times(4858030, v_k, minus(4858039, times(4858035, v_k, v_k), num(1L))), v_n)));
         v_stat = divide(4859066, minus(4859047, times(4859040, divide(4859020, num(12L), times(4859029, times(4859025, v_k, v_n), plus(4859034, v_k, num(1L)))), v_ssbn), times(4859055, times(4859051, num(3L), v_n), plus(4859060, v_k, num(1L)))), v_corr);
         v_df = minus(4860016, v_k, num(1L));
-        return record("statistic", v_stat, "df", v_df, "p_value", minus(4861054, num(1L), StatsSemantics.distChi2Cdf(v_stat, v_df)));
+        return record("statistic", v_stat, "df", v_df, "p_value", minus(4861054, num(1L), StatsDistributions.chi2Cdf(v_stat, v_df)));
     }
 
     static Object tukeyHsd(Object v_groups) {
@@ -531,17 +531,17 @@ final class StatsDesign {
         }
         v_xx = divide(4945020, times(4945016, v_x, v_x), plus(4945029, times(4945025, v_x, v_x), v_df));
         if (truth(4946009, atMost(4946015, v_xx, num(0L)))) {
-            return StatsSemantics.distNormCdfStd(minus(4947036, num(0L), v_ncp));
+            return StatsDistributions.helperNormCdfStd(minus(4947036, num(0L), v_ncp));
         }
         v_lambda = times(4949022, v_ncp, v_ncp);
         v_p = times(4950017, number("0.5"), exp(4950019, times(4950028, number("-0.5"), v_lambda)));
-        v_q = times(4951034, times(4951030, divide(4951016, num(2L), StatsSemantics.distSqrt2pi()), v_p), v_ncp);
+        v_q = times(4951034, times(4951030, divide(4951016, num(2L), StatsDistributions.helperSqrt2pi()), v_p), v_ncp);
         v_s = minus(4952017, number("0.5"), v_p);
         v_a = number("0.5");
         v_b = times(4954017, number("0.5"), v_df);
         v_rxb = pow(4955015, minus(4955021, num(1L), v_xx), v_b);
         v_albeta = minus(4956040, plus(4956028, lgamma(4956018, v_a), lgamma(4956030, v_b)), lgamma(4956042, plus(4956051, v_a, v_b)));
-        v_xodd = StatsSemantics.distBetai(v_a, v_b, v_xx);
+        v_xodd = StatsDistributions.helperBetai(v_a, v_b, v_xx);
         v_godd = times(4958024, times(4958018, num(2L), v_rxb), exp(4958026, minus(4958042, times(4958032, v_a, log(4958034, v_xx)), v_albeta)));
         v_xeven = minus(4959019, num(1L), v_rxb);
         v_geven = times(4960024, times(4960019, v_b, v_xx), v_rxb);
@@ -561,7 +561,7 @@ final class StatsDesign {
             v_errbd = times(4974027, times(4974023, num(2L), v_s), minus(4974035, v_xodd, v_godd));
             v_it = plus(4975021, v_it, num(1L));
         }
-        v_tnc = plus(4977019, v_tnc, StatsSemantics.distNormCdfStd(minus(4977037, num(0L), v_ncp)));
+        v_tnc = plus(4977019, v_tnc, StatsDistributions.helperNormCdfStd(minus(4977037, num(0L), v_ncp)));
         if (truth(4978009, less(4978016, v_tnc, num(0L)))) {
             return num(0L);
         }
@@ -595,7 +595,7 @@ final class StatsDesign {
         v_s = num(0L);
         v_j = num(0L);
         while (truth(5005009, atMost(5005017, v_j, num(2000L)))) {
-            v_ib = StatsSemantics.distBetai(plus(5006033, divide(5006029, v_df1, num(2L)), v_j), divide(5006042, v_df2, num(2L)), v_xx);
+            v_ib = StatsDistributions.helperBetai(plus(5006033, divide(5006029, v_df1, num(2L)), v_j), divide(5006042, v_df2, num(2L)), v_xx);
             v_s = plus(5007019, v_s, times(5007023, v_w, v_ib));
             v_cum = plus(5008023, v_cum, v_w);
             if (truth(5009013, (switch (logic(5009025, greater(5009018, v_j, v_half))) { case 0 -> false; case 1 -> logicalValue(5009025, less(5009037, minus(5009031, num(1L), v_cum), pow(5009039, num(10L), num(-12L)))); default -> unknownLogical(5009025, less(5009037, minus(5009031, num(1L), v_cum), pow(5009039, num(10L), num(-12L))), false); }))) {
@@ -617,10 +617,10 @@ final class StatsDesign {
         v_df = minus(5024020, times(5024016, num(2L), v_n), num(2L));
         v_nc = times(5025026, v_effect_size, sqrt(5025028, divide(5025035, v_n, num(2L))));
         if (truth(5026009, equal(5026018, v_sided, num(2L)))) {
-            v_crit = StatsSemantics.distTQuantile(minus(5027033, num(1L), divide(5027041, v_alpha, num(2L))), v_df);
+            v_crit = StatsDistributions.tQuantile(minus(5027033, num(1L), divide(5027041, v_alpha, num(2L))), v_df);
             return plus(5028046, minus(5028022, num(1L), StatsDesign.nctCdf(v_crit, v_df, v_nc)), StatsDesign.nctCdf(minus(5028058, num(0L), v_crit), v_df, v_nc));
         }
-        v_crit = StatsSemantics.distTQuantile(minus(5030029, num(1L), v_alpha), v_df);
+        v_crit = StatsDistributions.tQuantile(minus(5030029, num(1L), v_alpha), v_df);
         return minus(5031018, num(1L), StatsDesign.nctCdf(v_crit, v_df, v_nc));
     }
 
@@ -634,10 +634,10 @@ final class StatsDesign {
         v_df = minus(5040016, v_n, num(1L));
         v_nc = times(5041026, v_effect_size, sqrt(5041028, v_n));
         if (truth(5042009, equal(5042018, v_sided, num(2L)))) {
-            v_crit = StatsSemantics.distTQuantile(minus(5043033, num(1L), divide(5043041, v_alpha, num(2L))), v_df);
+            v_crit = StatsDistributions.tQuantile(minus(5043033, num(1L), divide(5043041, v_alpha, num(2L))), v_df);
             return plus(5044046, minus(5044022, num(1L), StatsDesign.nctCdf(v_crit, v_df, v_nc)), StatsDesign.nctCdf(minus(5044058, num(0L), v_crit), v_df, v_nc));
         }
-        v_crit = StatsSemantics.distTQuantile(minus(5046029, num(1L), v_alpha), v_df);
+        v_crit = StatsDistributions.tQuantile(minus(5046029, num(1L), v_alpha), v_df);
         return minus(5047018, num(1L), StatsDesign.nctCdf(v_crit, v_df, v_nc));
     }
 
@@ -657,7 +657,7 @@ final class StatsDesign {
         v_df1 = minus(5061017, v_k, num(1L));
         v_df2 = minus(5062018, v_nt, v_k);
         v_nc = times(5063040, times(5063026, v_effect_size, v_effect_size), v_nt);
-        v_crit = StatsSemantics.distFQuantile(minus(5064029, num(1L), v_alpha), v_df1, v_df2);
+        v_crit = StatsDistributions.fQuantile(minus(5064029, num(1L), v_alpha), v_df1, v_df2);
         return minus(5065018, num(1L), StatsDesign.ncfCdf(v_crit, v_df1, v_df2, v_nc));
     }
 
@@ -1080,8 +1080,8 @@ final class StatsDesign {
         }
         v_phat = divide(5444018, v_x, v_n);
         v_z = divide(5445025, minus(5445019, v_phat, v_p0), sqrt(5445027, divide(5445046, times(5445035, v_p0, minus(5445040, num(1L), v_p0)), v_n)));
-        v_pv = times(5446016, num(2L), minus(5446021, num(1L), StatsSemantics.distNormCdfStd(abs(5446037, v_z))));
-        v_zc = StatsSemantics.distInvNormStd(number("0.975"));
+        v_pv = times(5446016, num(2L), minus(5446021, num(1L), StatsDistributions.helperNormCdfStd(abs(5446037, v_z))));
+        v_zc = StatsDistributions.helperInvNormStd(number("0.975"));
         v_se = sqrt(5448014, divide(5448037, times(5448024, v_phat, minus(5448029, num(1L), v_phat)), v_n));
         return record("z", v_z, "p_value", v_pv, "phat", v_phat, "ci_low", minus(5449062, v_phat, times(5449067, v_zc, v_se)), "ci_high", plus(5449087, v_phat, times(5449092, v_zc, v_se)));
     }
@@ -1111,8 +1111,8 @@ final class StatsDesign {
             return UNKNOWN;
         }
         v_z = divide(5470018, v_diff, sqrt(5470020, v_denom));
-        v_pv = times(5471016, num(2L), minus(5471021, num(1L), StatsSemantics.distNormCdfStd(abs(5471037, v_z))));
-        v_zc = StatsSemantics.distInvNormStd(number("0.975"));
+        v_pv = times(5471016, num(2L), minus(5471021, num(1L), StatsDistributions.helperNormCdfStd(abs(5471037, v_z))));
+        v_zc = StatsDistributions.helperInvNormStd(number("0.975"));
         v_se = sqrt(5473014, plus(5473038, divide(5473033, times(5473022, v_p1, minus(5473027, num(1L), v_p1)), v_n1), divide(5473054, times(5473043, v_p2, minus(5473048, num(1L), v_p2)), v_n2)));
         return record("z", v_z, "p_value", v_pv, "diff", v_diff, "ci_low", minus(5474062, v_diff, times(5474067, v_zc, v_se)), "ci_high", plus(5474087, v_diff, times(5474092, v_zc, v_se)));
     }

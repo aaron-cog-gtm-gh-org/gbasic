@@ -398,7 +398,7 @@ final class StatsRegression {
                 v_se = sqrt(1722022, v_v);
                 if (truth(1723017, greater(1723023, v_se, num(0L)))) {
                     v_zv = divide(1724034, get(1724030, v_beta, v_j), v_se);
-                    v_pv = times(1725028, num(2L), minus(1725033, num(1L), StatsSemantics.distNormCdfStd(abs(1725049, v_zv))));
+                    v_pv = times(1725028, num(2L), minus(1725033, num(1L), StatsDistributions.helperNormCdfStd(abs(1725049, v_zv))));
                 }
             }
             v_ses = append(1728013, v_ses, v_se);
@@ -438,9 +438,9 @@ final class StatsRegression {
         }
         v_ses = get(1758020, v_model, "std_errors");
         v_a = minus(1759015, num(1L), v_level);
-        v_crit = StatsSemantics.distInvNormStd(minus(1760032, num(1L), divide(1760036, v_a, num(2L))));
+        v_crit = StatsDistributions.helperInvNormStd(minus(1760032, num(1L), divide(1760036, v_a, num(2L))));
         if (truth(1761009, contains(1761012, v_ks, "t_values"))) {
-            v_crit = StatsSemantics.distTQuantile(minus(1762033, num(1L), divide(1762037, v_a, num(2L))), get(1762047, v_model, "df"));
+            v_crit = StatsDistributions.tQuantile(minus(1762033, num(1L), divide(1762037, v_a, num(2L))), get(1762047, v_model, "df"));
         }
         v_out = array();
         v_j = num(0L);
@@ -671,7 +671,7 @@ final class StatsRegression {
                 v_se = sqrt(1965022, v_v);
                 if (truth(1966017, greater(1966023, v_se, num(0L)))) {
                     v_zv = divide(1967034, get(1967030, v_beta, v_j), v_se);
-                    v_pv = times(1968028, num(2L), minus(1968033, num(1L), StatsSemantics.distNormCdfStd(abs(1968049, v_zv))));
+                    v_pv = times(1968028, num(2L), minus(1968033, num(1L), StatsDistributions.helperNormCdfStd(abs(1968049, v_zv))));
                 }
             }
             v_ses = append(1971013, v_ses, v_se);
@@ -705,7 +705,7 @@ final class StatsRegression {
                 v_j = plus(1993023, v_j, num(1L));
             }
             if (truth(1995013, equal(1995021, v_link, "probit"))) {
-                v_d = divide(1996044, exp(1996021, minus(1996027, num(0L), divide(1996039, times(1996033, v_eta, v_eta), num(2L)))), StatsSemantics.distSqrt2pi());
+                v_d = divide(1996044, exp(1996021, minus(1996027, num(0L), divide(1996039, times(1996033, v_eta, v_eta), num(2L)))), StatsDistributions.helperSqrt2pi());
             } else {
                 v_pmu = divide(1998025, num(1L), plus(1998030, num(1L), exp(1998032, minus(1998038, num(0L), v_eta))));
                 v_d = times(1999025, v_pmu, minus(1999030, num(1L), v_pmu));
@@ -817,7 +817,7 @@ final class StatsRegression {
                 v_se = sqrt(2084022, v_v);
                 if (truth(2085017, greater(2085023, v_se, num(0L)))) {
                     v_zv = divide(2086037, get(2086033, v_effects, v_r), v_se);
-                    v_pv = times(2087028, num(2L), minus(2087033, num(1L), StatsSemantics.distNormCdfStd(abs(2087049, v_zv))));
+                    v_pv = times(2087028, num(2L), minus(2087033, num(1L), StatsDistributions.helperNormCdfStd(abs(2087049, v_zv))));
                 }
             }
             v_ses = append(2090013, v_ses, v_se);
@@ -870,7 +870,7 @@ final class StatsRegression {
                 v_se = sqrt(2128022, v_var);
                 if (truth(2129017, greater(2129023, v_se, num(0L)))) {
                     v_tv = divide(2130032, v_slope, v_se);
-                    v_pv = times(2131028, num(2L), minus(2131033, num(1L), StatsSemantics.distTCdf(abs(2131041, v_tv), v_df)));
+                    v_pv = times(2131028, num(2L), minus(2131033, num(1L), StatsDistributions.tCdf(abs(2131041, v_tv), v_df)));
                 }
             }
             v_out = append(2134013, v_out, record("w", v_wv, "slope", v_slope, "se", v_se, "t", v_tv, "p_value", v_pv));
@@ -1076,14 +1076,14 @@ final class StatsRegression {
                     v_eta = plus(2282031, v_eta, times(2282044, get(2282040, get(2282037, v_bigx, v_i), v_j), get(2282050, v_beta, v_j)));
                     v_j = plus(2283027, v_j, num(1L));
                 }
-                v_mu = StatsSemantics.distNormCdfStd(v_eta);
+                v_mu = StatsDistributions.helperNormCdfStd(v_eta);
                 if (truth(2286017, less(2286023, v_mu, number("0.000000000001")))) {
                     v_mu = number("0.000000000001");
                 }
                 if (truth(2289017, greater(2289023, v_mu, number("0.999999999999")))) {
                     v_mu = number("0.999999999999");
                 }
-                v_dens = divide(2292047, exp(2292024, minus(2292030, num(0L), divide(2292042, times(2292036, v_eta, v_eta), num(2L)))), StatsSemantics.distSqrt2pi());
+                v_dens = divide(2292047, exp(2292024, minus(2292030, num(0L), divide(2292042, times(2292036, v_eta, v_eta), num(2L)))), StatsDistributions.helperSqrt2pi());
                 if (truth(2293017, less(2293025, v_dens, number("0.0000000001")))) {
                     v_dens = number("0.0000000001");
                 }
@@ -1124,7 +1124,7 @@ final class StatsRegression {
                 v_eta = plus(2330027, v_eta, times(2330040, get(2330036, get(2330033, v_bigx, v_i), v_j), get(2330046, v_beta, v_j)));
                 v_j = plus(2331023, v_j, num(1L));
             }
-            v_mu = StatsSemantics.distNormCdfStd(v_eta);
+            v_mu = StatsDistributions.helperNormCdfStd(v_eta);
             v_fitted = append(2334013, v_fitted, v_mu);
             v_mc = v_mu;
             if (truth(2336013, less(2336019, v_mc, number("0.000000000001")))) {
@@ -1318,7 +1318,7 @@ final class StatsRegression {
                     v_se = sqrt(2485026, v_v);
                     if (truth(2486021, greater(2486027, v_se, num(0L)))) {
                         v_zv = divide(2487037, get(2487033, v_prm, v_j), v_se);
-                        v_pv = times(2488032, num(2L), minus(2488037, num(1L), StatsSemantics.distNormCdfStd(abs(2488053, v_zv))));
+                        v_pv = times(2488032, num(2L), minus(2488037, num(1L), StatsDistributions.helperNormCdfStd(abs(2488053, v_zv))));
                     }
                 }
             }
@@ -1517,7 +1517,7 @@ final class StatsRegression {
                     v_se = sqrt(2644026, v_v);
                     if (truth(2645021, greater(2645027, v_se, num(0L)))) {
                         v_zv = divide(2646037, get(2646033, v_prm, v_j), v_se);
-                        v_pv = times(2647032, num(2L), minus(2647037, num(1L), StatsSemantics.distNormCdfStd(abs(2647053, v_zv))));
+                        v_pv = times(2647032, num(2L), minus(2647037, num(1L), StatsDistributions.helperNormCdfStd(abs(2647053, v_zv))));
                     }
                 }
             }
@@ -1681,7 +1681,7 @@ final class StatsRegression {
                         v_se = sqrt(2774030, v_v);
                         if (truth(2775025, greater(2775031, v_se, num(0L)))) {
                             v_zv = divide(2776043, get(2776037, v_prm, v_idx), v_se);
-                            v_pv = times(2777036, num(2L), minus(2777041, num(1L), StatsSemantics.distNormCdfStd(abs(2777057, v_zv))));
+                            v_pv = times(2777036, num(2L), minus(2777041, num(1L), StatsDistributions.helperNormCdfStd(abs(2777057, v_zv))));
                         }
                     }
                 }

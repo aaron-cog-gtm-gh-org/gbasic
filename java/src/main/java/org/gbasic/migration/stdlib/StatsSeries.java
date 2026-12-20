@@ -436,7 +436,7 @@ final class StatsSeries {
             return num(0L);
         }
         v_t = times(3924015, v_r, sqrt(3924017, divide(3924025, v_df, v_denom)));
-        return times(3925018, num(2L), StatsSemantics.distTCdf(minus(3925028, num(0L), abs(3925030, v_t)), v_df));
+        return times(3925018, num(2L), StatsDistributions.tCdf(minus(3925028, num(0L), abs(3925030, v_t)), v_df));
     }
 
     static Object spearman(Object v_x, Object v_y) {
@@ -499,7 +499,7 @@ final class StatsSeries {
         }
         v_tau = divide(3978025, minus(3978019, v_cc, v_dd), v_denom);
         v_z = divide(3979023, minus(3979017, v_cc, v_dd), sqrt(3979025, divide(3979056, times(3979042, times(3979032, v_n, minus(3979037, v_n, num(1L))), plus(3979051, times(3979047, num(2L), v_n), num(5L))), num(18L))));
-        return record("tau", v_tau, "p_value", times(3980039, num(2L), StatsSemantics.distNormCdfStd(minus(3980057, num(0L), abs(3980059, v_z)))), "n", v_n);
+        return record("tau", v_tau, "p_value", times(3980039, num(2L), StatsDistributions.helperNormCdfStd(minus(3980057, num(0L), abs(3980059, v_z)))), "n", v_n);
     }
 
     static Object partialCorrelation(Object v_x, Object v_y, Object v_z) {
