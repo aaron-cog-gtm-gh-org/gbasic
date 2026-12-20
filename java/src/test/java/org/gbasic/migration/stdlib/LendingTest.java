@@ -419,6 +419,33 @@ class LendingTest {
         assertEquals(9, dcMap.column());
         assertEquals("finance.year_fraction: unknown convention \"{}\" -- use actual/360, actual/365, actual/actual or 30/360",
                 dcMap.getMessage());
+
+        Map<String, Object> dayCountNamedRec = new LinkedHashMap<>(loan);
+        dayCountNamedRec.put("day_count", Map.of("name", "actual/365"));
+        org.gbasic.migration.runtime.GbError dcNamed = assertThrows(
+                org.gbasic.migration.runtime.GbError.class, () -> Lending.loan(dayCountNamedRec));
+        assertEquals(389, dcNamed.line());
+        assertEquals(9, dcNamed.column());
+        assertEquals("finance.year_fraction: unknown convention \"{\"name\":\"actual/365\"}\" -- use actual/360, actual/365, actual/actual or 30/360",
+                dcNamed.getMessage());
+
+        Map<String, Object> dayCountArray = new LinkedHashMap<>(loan);
+        dayCountArray.put("day_count", List.of(GbNumber.integer(1), "a"));
+        org.gbasic.migration.runtime.GbError dcArr = assertThrows(
+                org.gbasic.migration.runtime.GbError.class, () -> Lending.loan(dayCountArray));
+        assertEquals(389, dcArr.line());
+        assertEquals(9, dcArr.column());
+        assertEquals("finance.year_fraction: unknown convention \"[1,\"a\"]\" -- use actual/360, actual/365, actual/actual or 30/360",
+                dcArr.getMessage());
+
+        Map<String, Object> dayCountBool = new LinkedHashMap<>(loan);
+        dayCountBool.put("day_count", Boolean.TRUE);
+        org.gbasic.migration.runtime.GbError dcBool = assertThrows(
+                org.gbasic.migration.runtime.GbError.class, () -> Lending.loan(dayCountBool));
+        assertEquals(389, dcBool.line());
+        assertEquals(9, dcBool.column());
+        assertEquals("finance.year_fraction: unknown convention \"true\" -- use actual/360, actual/365, actual/actual or 30/360",
+                dcBool.getMessage());
     }
 
     private static void assertOnlyGbRuntimeOrSuccess(Runnable action) {

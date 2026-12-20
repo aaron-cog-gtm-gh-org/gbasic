@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.gbasic.migration.runtime.GbCodec;
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbDuration;
 import org.gbasic.migration.runtime.GbNumber;
@@ -279,7 +280,7 @@ public final class Deposits {
                     }
                 }
                 Money slice = ceilingAmt.subtract(floorAmt);
-                total = total.add(Finance.accrue(slice, tier.get("rate"), start, finish, convention));
+                total = total.add(Finance.accrue(slice, tier.get("rate"), start, finish, normalizeDayCount(convention)));
             }
         }
         return total;
@@ -404,10 +405,13 @@ public final class Deposits {
     }
 
     private static Object normalizeDayCount(Object dayCount) {
-        if (dayCount instanceof Map<?, ?>) {
-            return "{}";
+        if (dayCount == null) {
+            return GbPrint.Missing.NOTHING;
         }
-        return dayCount == null ? "" : dayCount;
+        if (dayCount instanceof Map<?, ?> || dayCount instanceof List<?>) {
+            return GbCodec.encode(dayCount);
+        }
+        return dayCount;
     }
 
     private static GbNumber requireNumberForMul(int line, int column, Object value) {

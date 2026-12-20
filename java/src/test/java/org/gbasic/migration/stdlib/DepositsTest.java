@@ -382,6 +382,25 @@ class DepositsTest {
                 assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 238, 25,
                         () -> Deposits.tieredInterest(List.of(Map.of("from", usd("0.00"), "rate", GbNumber.parse("0.01"))),
                                 null, OPENED, EOM, "actual/365")).getMessage());
+
+        // Non-string day_count formatting matches native finance.bas:389:9 for records, arrays, booleans, numbers
+        Map<String, Object> badDcRecord = new LinkedHashMap<>(acct);
+        badDcRecord.put("day_count", Map.of("name", "actual/365"));
+        org.gbasic.migration.runtime.GbError depDcRec = assertThrows(
+                org.gbasic.migration.runtime.GbError.class, () -> Deposits.apply(badDcRecord, List.of(), EOM));
+        assertEquals(389, depDcRec.line());
+        assertEquals(9, depDcRec.column());
+        assertEquals("finance.year_fraction: unknown convention \"{\"name\":\"actual/365\"}\" -- use actual/360, actual/365, actual/actual or 30/360",
+                depDcRec.getMessage());
+
+        Map<String, Object> badDcArray = new LinkedHashMap<>(acct);
+        badDcArray.put("day_count", List.of(GbNumber.integer(1), "a"));
+        org.gbasic.migration.runtime.GbError depDcArr = assertThrows(
+                org.gbasic.migration.runtime.GbError.class, () -> Deposits.apply(badDcArray, List.of(), EOM));
+        assertEquals(389, depDcArr.line());
+        assertEquals(9, depDcArr.column());
+        assertEquals("finance.year_fraction: unknown convention \"[1,\"a\"]\" -- use actual/360, actual/365, actual/actual or 30/360",
+                depDcArr.getMessage());
     }
 
     private static void assertOnlyGbRuntimeOrSuccess(Runnable action) {
