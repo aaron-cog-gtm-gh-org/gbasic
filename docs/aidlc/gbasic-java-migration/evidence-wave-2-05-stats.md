@@ -150,6 +150,14 @@ The in-process tests are complemented by the CLI status captures above.
 
 ## Risks, gaps and rollback
 
+The repository-wide native push gate is not green. `tests/run_all.sh` lane 1
+was stopped after `run_csv` failed its round-trip check and `run_doc_examples`
+failed three checks (stale `needs-context` markers and a missing `gbasic`
+executable in a process-start example). Both suites reproduced the same
+failures when run individually on the unmodified branch point
+`f88d618b8189937513e1a7ac03e595ea50f088aa`. Lane 2 was not run.
+These failures are separate from the eight passing statistics comparisons.
+
 The eight demos have no adapter-dependent branches, input-driven public
 business API, or artifact comparisons. Fixed-path parity does not audit
 every domain of the upstream stats library, or imply parity for arbitrary
