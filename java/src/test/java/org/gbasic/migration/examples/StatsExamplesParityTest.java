@@ -93,7 +93,7 @@ class StatsExamplesParityTest {
         assertSame(UNKNOWN, Stats.normalQuantile(parse("0.99999999999999999e0"), num(0), num(1)));
         var tail = (GbNumber) Stats.normalQuantile(below, num(0), num(1));
         assertEquals(INEXACT, tail.kind());
-        assertEquals("8.493793", GbPrint.format(tail.round(6)));
+        assertEquals("8.49379321937904", GbPrint.format(tail));
 
         var interaction = (List<?>) Stats.interaction(List.of(above, below), ints(1, 1));
         assertEquals("[1.00000000000000001,0.99999999999999999]", GbPrint.format(interaction));
