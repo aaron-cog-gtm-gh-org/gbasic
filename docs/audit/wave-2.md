@@ -1,6 +1,53 @@
 # Wave 2 independent parity audit
 
-**Verdict: FAIL.** All 67 assigned ports exist and all 54 tracked stdout goldens match. Five ports fail malformed-input or refusal parity: four standalone entry points expose Java exceptions, and the monitor alert library exposes an unlocated Java indexing exception. No conversion code, tests, or original goldens were changed by this audit.
+**Current verdict: FAIL at `cd966c60`.** All five original findings are resolved and all 54 Wave 2 goldens still match. Two new medium findings remain: Infer reports a different structured error for an array-root truth file, and Review changes malformed UTF-8 bytes when printing report excerpts. No conversion code, tests, or original goldens were changed by this audit.
+
+## Re-audit at `cd966c60`
+
+Audited migration tip `cd966c60d2ccd934310a8af4a98c9c2f134d0761`, including fix `61c1aabb`, merged into the audit branch as signed merge `f2e4e582`. I reviewed the 12-file fix diff since `bd0937b0` and reused the existing native build: the fix did not change the native sources or Makefile. The original audit evidence below is retained as history.
+
+I reran the original repros and compared stdout bytes, stderr and process status; for errors I also compared native `--json-diagnostics` against the Java exception getters using independent callers. The only stderr normalization was stripping the checkout prefix from native source paths. The new seven-case `Wave2AuditRefusalsTest` suite asserts concrete stdout, diagnostics, structured fields and exit statuses. Its expected values come from test constants, not the Java run under test, and the original repros below match the independently reproduced native results.
+
+| Original finding | Disposition and evidence |
+| --- | --- |
+| F1 — Infer | **Resolved.** `nonsense` gives `1003 / examples/ari_discover_infer.bas:20:9` (invalid numeric string); `0` gives `2000 / stdlib/ari_discover.bas:951:9` (no sources). Both exit 1 with empty stdout on both engines; the spec now says the zero case raises before printing. Missing truth also matches (`1004 / examples/ari_discover_infer.bas:24:5`). |
+| F2 — Profile | **Resolved.** `w2-missing.rpt` gives `1004 / examples/ari_discover_profile.bas:16:5`, exit 1 and empty stdout. Prepending `FF` to the report yields the same full stdout (including 2684 bytes in its count), empty stderr and exit 0. BOM, BOM followed by `FF`, incomplete UTF-8 and NUL variants also match. |
+| F3 — Review | **Resolved for the missing corpus repro.** A missing first branch report and a missing first teller report give `1004 / examples/ari_discover_review.bas:20:5` with matching caller frames at `20:5`, `28:9` and `63:5` or `71:5` respectively. Both engines exit 1 with empty stdout. Directory and unreadable first reports also match. See F7 for a separate byte-output failure. |
+| F4 — Worksplicer | **Resolved.** A regular file named `blocked` yields `1004 / stdlib/acctexport.bas:1725:5` with the native `temp_file: 'in' names blocked, which is not a directory` diagnostic, matching stdout and exit 1. Missing and empty destinations, `blocked/`, a read-only directory, and a preexisting `customers.csv` also match. Successful save still matches all 14 artifacts byte for byte. |
+| F5 — Monitor Alerts | **Resolved.** Index 0 into the empty frame gives `1003 / examples/edgar/monitor_alerts.bas:52:31` with the same diagnostic, empty stdout and exit 1. A short `kind` column locates the error at `52:53` instead. Negative index, missing fields, wrong field container and wrong row type probes also agree, including accepted record/number cell values and rows with omitted fields. The normal library harness matches both streams and exit 0. |
+
+Additional controls: Infer matched negative, fractional, NaN, hex, leading/trailing-space and near-integer exact decimal counts, plus malformed JSON, a BOM warning ([2132] at `24:5`), missing fields, wrong scalar types, and unreadable and directory truth paths. Profile matched an unreadable file, a directory, an empty path and a file used as a path component. Review matched BOM-only, leading NUL and an interior NUL. Permission probes ran as an unprivileged user.
+
+### F6 — MEDIUM — Infer reports a different refusal for an array-root truth file
+
+In a scratch tree, replace `examples/fixtures/ari_discover/truth.json` with exactly `[]`, then run the native and Java Infer entry points as below with argument `1`. Both produce empty stdout and exit 1. Stderr (checkout prefix omitted) and structured code differ:
+
+| Engine | Code | Stderr |
+| --- | ---: | --- |
+| Native | 2000 | `runtime error at stdlib/ari_discover.bas:951:9: ari_discover.profile_corpus: no sources` |
+| Java | 1003 | `runtime error at examples/ari_discover_infer.bas:28:14: field access expects a record` |
+
+With `[{}]` instead, native returns `1003` at [`examples/ari_discover_infer.bas:29:27`](../../examples/ari_discover_infer.bas#L29) for `field access expects a record`; Java still reports `28:14`. Scalar roots (`null`, booleans, a number, a string) and an empty record are matching refusal controls. The array-root case reaches native's count/inference path or the later element-field access, whereas Java refuses the root at its first field lookup.
+
+### F7 — MEDIUM — Review rewrites malformed report bytes in printed excerpts
+
+Copy the full ARI fixture tree and `examples/ari_discover_review.bas` to a scratch tree. Prepend byte `FF` to `examples/fixtures/ari_discover/01_branch_activity.rpt`, then run Review with no arguments. Both exit 0 with empty stderr. In stdout line 349, the excerpt begins with the following bytes (starting at the opening quote):
+
+```text
+native  22 ff 42 52 41 4e 43 48   ("<FF>BRANCH)
+Java    22 3f 42 52 41 4e 43 48   ("?BRANCH)
+```
+
+BOM followed by `FF` also reproduces the substitution (both preserve the BOM); bytes `E2 82` before the heading become `3F 3F` on Java. BOM alone is a matching control. The loader no longer refuses these bytes, but the excerpt printed by [`ari_discover.explain`](../../stdlib/ari_discover.bas#L3774) is not byte-identical. This is not the missing-file refusal in F3.
+
+### Regression coverage and limits
+
+- All **59 Wave 2 standalone baselines** matched stdout, stderr and exit 0; all **54 Wave 2 goldens** matched native and Java byte for byte. The Monitor Alerts library was run through its harness, not as a standalone Java class. All **58 Wave 1 standalone goldens** matched both engines; five Wave 0 goldens also matched (`read_lines_test`, `xlsx_formula_test`, `xml_form4_test`, `xml_hard_cases_test`, `xml_parse_html_test`).
+- `python3 tools/migrate_stats.py` left no diff. Against `f88d618b`, no original `.bas`, `.gb`, `.gbas` or `.out` changed; the only paths with these extensions in the diff are the same three added Java test resources listed below.
+- Local `mvn -B verify` from `java/`: `[INFO] Tests run: 1525, Failures: 0, Errors: 0, Skipped: 0`; `[INFO] BUILD SUCCESS`.
+- **UNTESTED:** Infer counts `2147483648` (`2^31`), `9007199254740992` (`2^53`), `9223372036854775808` (`2^63`) and `inf` all timed out natively with the tracked corpus at a **2-second per-process limit**. These runs do not establish parity. The original audit's limits below (including the full native gate, Valgrind, live providers and exhaustive previous-wave/library coverage) still apply.
+
+## Original audit at `bd0937b0`
 
 Audited migration tip: `bd0937b053180e0b47a5f1d529da174c01210f17` (PRs #48–#56). Originals comparison base: `f88d618b8189937513e1a7ac03e595ea50f088aa`. Scope is the nine Wave 2 batches in [batches.json](../../.migration/batches.json). Applied the independent parity-audit procedure using gBASIC semantics, not PRO/5 semantics. No separate customer inputs were supplied.
 
@@ -31,7 +78,7 @@ I ran native and Java as separate processes with stdin closed, UTC and `JDK_JAVA
 - Reviewed Wave 2 production changes for placeholder bodies, golden reads and Money/decimal conversions, and examined the mapped golden and representative branch assertions. No stub, replay of entire golden output, or test-only output rounding was found. Program-output rounding present in the original demos is part of the golden contract, not test normalization. Deposits, Lending, payment sums and marked workbook Money use fixed-point/exact decimal paths. Tagged decimal/integer guards and exact comparisons remain distinct from documented binary64 statistical operations, general worksheet-number reads, and non-money ratio results. No additional Money-to-double calculation was found on the reviewed paths. This is not a proof for every imported helper.
 - **Wave 0/1 controls:** The full Java suite included the existing runtime and earlier-wave tests. An independent replay of 58 Wave 1 standalone tracked goldens matched stdout, stderr, and exit status; the targeted earlier `xlsx_formula_test`, `xml_form4_test`, `xml_hard_cases_test` and `xml_parse_html_test` goldens also matched both engines. `GbFs.readJoinedLines` is a new located byte-preserving API; legacy `readLines` still returns decoded strings with its old unlocated BOM wording and strict UTF-8 failure. HTML byte decoding is a separate input path that feeds the shared HTML parser; it does not change existing XML entry signatures. XLSX native-number grid access is opt-in; serialization now writes Money metadata even for styled Money and may remove old decimal markers, so it is not literally a byte-only addition to XLSX output. Existing workbook formula/round-trip tests and the new workbook tests executed. No regression was observed in these controls; no full differential comparison of every earlier-wave behavior or old workbook byte representation was performed.
 
-## Findings
+## Original findings (resolved at `cd966c60`)
 
 **5 MEDIUM; 0 HIGH; 0 LOW.** In the repros below, run with the native/Java commands above and the class from the table. File references in diagnostics below use repository-relative paths where stated; native may prefix `stdlib` with the checkout path when `GBASIC_PATH` is absolute.
 
@@ -151,15 +198,15 @@ Java names are relative to `org.gbasic.migration`. **G** = PASS on both native/J
 | 42 | 06 | `examples/xlsx_cookbook/09_messy_sheet.bas` | `examples.xlsx_cookbook.Example09MessySheet` | [09_messy_sheet.md](../specs/09_messy_sheet.md) | WorkbooksWave206Test | G |
 | 43 | 06 | `examples/xlsx_grid_test.bas` | `examples.XlsxGridTest` | [xlsx_grid_test.md](../specs/xlsx_grid_test.md) | WorkbooksWave206Test | G |
 | 44 | 07 | `examples/acctexport/every_profile.bas` | `examples.acctexport.EveryProfile` | [every_profile.md](../specs/every_profile.md) | Wave207AcctexportExamplesTest | E |
-| 45 | 07 | `examples/acctexport/worksplicer_month.bas` | `examples.acctexport.WorksplicerMonth` | [worksplicer_month.md](../specs/worksplicer_month.md) | Wave207AcctexportExamplesTest | E; FAIL F4 |
-| 46 | 07 | `examples/ari_discover_infer.bas` | `examples.AriDiscoverInfer` | [ari_discover_infer.md](../specs/ari_discover_infer.md) | Wave207AcctexportExamplesTest | E; FAIL F1 |
-| 47 | 07 | `examples/ari_discover_profile.bas` | `examples.AriDiscoverProfile` | [ari_discover_profile.md](../specs/ari_discover_profile.md) | Wave207AcctexportExamplesTest | E; FAIL F2 |
-| 48 | 07 | `examples/ari_discover_review.bas` | `examples.AriDiscoverReview` | [ari_discover_review.md](../specs/ari_discover_review.md) | Wave207AcctexportExamplesTest | E; FAIL F3 |
+| 45 | 07 | `examples/acctexport/worksplicer_month.bas` | `examples.acctexport.WorksplicerMonth` | [worksplicer_month.md](../specs/worksplicer_month.md) | Wave207AcctexportExamplesTest | E; F4 resolved |
+| 46 | 07 | `examples/ari_discover_infer.bas` | `examples.AriDiscoverInfer` | [ari_discover_infer.md](../specs/ari_discover_infer.md) | Wave207AcctexportExamplesTest | E; F1 resolved; FAIL F6 |
+| 47 | 07 | `examples/ari_discover_profile.bas` | `examples.AriDiscoverProfile` | [ari_discover_profile.md](../specs/ari_discover_profile.md) | Wave207AcctexportExamplesTest | E; F2 resolved |
+| 48 | 07 | `examples/ari_discover_review.bas` | `examples.AriDiscoverReview` | [ari_discover_review.md](../specs/ari_discover_review.md) | Wave207AcctexportExamplesTest | E; F3 resolved; FAIL F7 |
 | 49 | 07 | `stdlib/ari_advisor.bas` | `stdlib.AriAdvisor` | [ari_advisor.md](../specs/ari_advisor.md) | AriAdvisorTest | L |
 | 50 | 07 | `stdlib/deposits.bas` | `stdlib.Deposits` | [deposits.md](../specs/deposits.md) | DepositsTest | L |
 | 51 | 07 | `stdlib/lending.bas` | `stdlib.Lending` | [lending.md](../specs/lending.md) | LendingTest | L |
 | 52 | 08 | `examples/automation_lab/01_sales_decline.bas` | `examples.automation_lab.Example01SalesDecline` | [01_sales_decline.md](../specs/01_sales_decline.md) | AutomationLabMigrationTest | G |
-| 53 | 08 | `examples/edgar/monitor_alerts.bas` | `examples.edgar.MonitorAlerts` | [monitor_alerts.md](../specs/monitor_alerts.md) | AutomationLabLibraryTest | L; FAIL F5 |
+| 53 | 08 | `examples/edgar/monitor_alerts.bas` | `examples.edgar.MonitorAlerts` | [monitor_alerts.md](../specs/monitor_alerts.md) | AutomationLabLibraryTest | L; F5 resolved |
 | 54 | 08 | `stdlib/finio_pain001.bas` | `stdlib.FinioPain001` | [finio_pain001.md](../specs/finio_pain001.md) | AutomationLabLibraryTest, AutomationLabDiagnosticsTest | L |
 | 55 | 08 | `stdlib/scoring.bas` | `stdlib.Scoring` | [scoring.md](../specs/scoring.md) | AutomationLabLibraryTest, AutomationLabDiagnosticsTest | L |
 | 56 | 08 | `stdlib/decision.bas` | `stdlib.Decision` | [decision.md](../specs/decision.md) | AutomationLabLibraryTest, AutomationLabDiagnosticsTest | L |
