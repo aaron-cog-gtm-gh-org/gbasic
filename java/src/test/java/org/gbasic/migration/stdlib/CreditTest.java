@@ -406,6 +406,93 @@ class CreditTest {
                 () -> Credit.observe(List.of(GbNumber.integer(42)), List.of(D1), "mba"));
         assertDiag(1003, 532, 13, "for in expects an array, a file, an sql block or a csv source",
                 () -> Credit.observe(List.of(Map.of("id", "L1", "loan", lOk)), "bad", "mba"));
+
+        // Credit.observe loan / periods_per_year / unknown / nothing / events / dates matrix (native verified)
+        assertDiag(1003, 524, 29, "field access expects a record",
+                () -> Credit.observe(List.of(Map.of("id", "L1", "loan", "bad")), List.of(D1), "mba"));
+        assertDiag(1003, 524, 29, "field access expects a record",
+                () -> Credit.observe(List.of(Map.of("id", "L1", "loan", GbPrint.Missing.NOTHING)), List.of(D1), "mba"));
+        assertDiag(1003, 524, 32, "unknown record field: periods_per_year",
+                () -> Credit.observe(List.of(Map.of("id", "L1", "loan", Map.of())), List.of(D1), "mba"));
+        assertDiag(1002, 524, 29, "division by zero",
+                () -> Credit.observe(List.of(Map.of("id", "L1", "loan", Map.of("periods_per_year", GbNumber.integer(0)))),
+                        List.of(D1), "mba"));
+        assertDiag(1003, 524, 29, "arithmetic operator '/' expected number but got string",
+                () -> Credit.observe(List.of(Map.of("id", "L1", "loan", Map.of("periods_per_year", "12"))),
+                        List.of(D1), "mba"));
+        assertDiag(1003, 524, 29, "arithmetic operator '/' expected number but got nothing",
+                () -> Credit.observe(List.of(Map.of("id", "L1", "loan", Map.of("periods_per_year", GbPrint.Missing.NOTHING))),
+                        List.of(D1), "mba"));
+        assertDiag(1003, 525, 27, "floor expects a number",
+                () -> Credit.observe(List.of(Map.of("id", "L1", "loan", Map.of("periods_per_year", UNKNOWN))),
+                        List.of(D1), "mba"));
+        assertDiag(2000, 518, 17, "credit.observe: each entry needs an id and a loan",
+                () -> Credit.observe(List.of(Map.of("id", "L1", "loan", UNKNOWN)), List.of(D1), "mba"));
+        assertDiag(2000, 518, 17, "credit.observe: each entry needs an id and a loan",
+                () -> Credit.observe(List.of(Map.of("id", UNKNOWN, "loan", lOk)), List.of(D1), "mba"));
+        assertEquals(1, Credit.observe(List.of(Map.of("id", GbPrint.Missing.NOTHING, "loan", lOk)), List.of(D1), "mba").size());
+        assertEquals(1, Credit.observe(List.of(Map.of("id", "L1", "loan", lOk, "events", UNKNOWN)), List.of(D1), "mba").size());
+        assertDiag(1003, 542, 17, "for in expects an array, a file, an sql block or a csv source",
+                () -> Credit.observe(List.of(Map.of("id", "L1", "loan", lOk, "events", "bad")), List.of(D1), "mba"));
+        assertDiag(1003, 542, 17, "for in expects an array, a file, an sql block or a csv source",
+                () -> Credit.observe(List.of(Map.of("id", "L1", "loan", lOk, "events", GbPrint.Missing.NOTHING)), List.of(D1), "mba"));
+        assertDiag(1003, 538, 28, "date/time comparison requires date/time values",
+                () -> Credit.observe(List.of(Map.of("id", "L1", "loan", lOk)), List.of("2026-02-01"), "mba"));
+        assertDiag(1003, 538, 17, "unknown cannot be used as a condition",
+                () -> Credit.observe(List.of(Map.of("id", "L1", "loan", lOk)), List.of(UNKNOWN), "mba"));
+        assertDiag(1003, 538, 28, "date/time comparison requires date/time values",
+                () -> Credit.observe(List.of(Map.of("id", "L1", "loan", lOk)), List.of(GbPrint.Missing.NOTHING), "mba"));
+
+        // unknown / nothing / money across bucket, check, migration, vintage, losses (native verified)
+        assertDiag(1003, 88, 13, "unknown cannot be used as a condition",
+                () -> Credit.bucket(List.of(D1), UNKNOWN, "mba"));
+        assertDiag(1003, 88, 18, "date/time comparison requires date/time values",
+                () -> Credit.bucket(List.of(D1), GbPrint.Missing.NOTHING, "mba"));
+        assertDiag(1003, 88, 13, "unknown cannot be used as a condition",
+                () -> Credit.bucket(List.of(UNKNOWN), D1, "mba"));
+        assertDiag(1003, 88, 18, "date/time comparison requires date/time values",
+                () -> Credit.bucket(List.of(GbPrint.Missing.NOTHING), D1, "mba"));
+
+        assertEquals("1", GbPrint.format(Credit.check(List.of(
+                Map.of("id", GbPrint.Missing.NOTHING, "opened", D1, "as_of", D2, "status", "current")))));
+        assertDiag(2000, 133, 21, "credit: row 1 has no id",
+                () -> Credit.check(List.of(Map.of("id", UNKNOWN, "opened", D1, "as_of", D2, "status", "current"))));
+        assertDiag(2000, 133, 21, "credit: row 1 has no status",
+                () -> Credit.check(List.of(Map.of("id", "L1", "opened", D1, "as_of", D2, "status", UNKNOWN))));
+        assertDiag(2000, 137, 17,
+                "credit: row 1 has status nothing, which is not a bucket (current, dpd_30, dpd_60, dpd_90, dpd_120_plus, paid_off, charged_off)",
+                () -> Credit.check(List.of(Map.of("id", "L1", "opened", D1, "as_of", D2, "status", GbPrint.Missing.NOTHING))));
+
+        assertDiag(1003, 159, 9, "unknown cannot be used as a condition",
+                () -> Credit.migration(goodTbl, UNKNOWN, D2));
+        assertDiag(1003, 159, 22, "date/time comparison requires date/time values",
+                () -> Credit.migration(goodTbl, GbPrint.Missing.NOTHING, D2));
+
+        assertDiag(2000, 293, 13,
+                "credit.vintage needs a basis: \"original\" divides by the cohort as it was written, \"outstanding\" by what is still on the book, and they are different curves",
+                () -> Credit.vintage(goodTbl, Map.of("basis", UNKNOWN)));
+        assertDiag(2000, 298, 13, "credit.vintage: basis must be \"original\" or \"outstanding\"",
+                () -> Credit.vintage(goodTbl, Map.of("basis", GbPrint.Missing.NOTHING)));
+        assertDiag(1003, 297, 18, "money comparison requires money values",
+                () -> Credit.vintage(goodTbl, Map.of("basis", M100)));
+        assertDiag(1003, 286, 9, "for in expects an array, a file, an sql block or a csv source",
+                () -> Credit.vintage(goodTbl, Map.of("basis", "original", "bad", GbPrint.Missing.NOTHING)));
+        assertDiag(2000, 408, 9, "credit.vintage: cohort_by must be month, quarter or year",
+                () -> Credit.vintage(goodTbl, Map.of("basis", "original", "cohort_by", GbPrint.Missing.NOTHING)));
+        assertDiag(1003, 399, 18, "money comparison requires money values",
+                () -> Credit.vintage(goodTbl, Map.of("basis", "original", "cohort_by", M100)));
+
+        assertDiag(2000, 408, 9, "credit.vintage: cohort_by must be month, quarter or year",
+                () -> Credit.losses(goodTbl, Map.of("cohort_by", GbPrint.Missing.NOTHING)));
+        assertDiag(1003, 399, 18, "money comparison requires money values",
+                () -> Credit.losses(goodTbl, Map.of("cohort_by", M100)));
+        assertEquals("1", GbPrint.format(Credit.losses(List.of(
+                Map.of("id", "L1", "opened", D1, "as_of", D2, "status", "charged_off",
+                        "balance", M1000, "recovery", UNKNOWN)), Map.of()).get("count")));
+        assertDiag(2000, 456, 21, "credit.losses: loan L1 has a recovery that is not money",
+                () -> Credit.losses(List.of(
+                        Map.of("id", "L1", "opened", D1, "as_of", D2, "status", "charged_off",
+                                "balance", M1000, "recovery", GbPrint.Missing.NOTHING)), Map.of()));
     }
 
     private static void assertDiag(int code, int line, int col, String message, Executable call) {

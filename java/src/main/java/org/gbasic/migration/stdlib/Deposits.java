@@ -10,6 +10,7 @@ import org.gbasic.migration.runtime.GbCodec;
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbDuration;
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.Money;
@@ -72,24 +73,24 @@ public final class Deposits {
         return out;
     }
 
-    private record Run(GbDateTime start, GbDateTime finish, Money balance) {}
+    private record Run(GbDateTime start, GbDateTime finish, Object balance) {}
 
     private static List<Run> runs(Map<String, Object> acct, List<?> events, GbDateTime start, GbDateTime finish) {
         List<Run> out = new ArrayList<>();
-        Money balance = (Money) acct.get("balance");
+        Object balance = acct.get("balance");
         GbDateTime at = start;
         for (Object item : events) {
-            Map<?, ?> e = requireIndexedRecord(80, 17, item);
-            GbDateTime on = requireEventDate(80, e.get("on"));
-            if (on.compareTo(finish) > 0) {
+            Object onObj = GbOps.indexField(item, "on", SOURCE, 80, 17);
+            if (GbOps.compareDateTimeCondition(onObj, finish, SOURCE, 80, 13, 24) > 0) {
                 break;
             }
-            if (on.compareTo(start) >= 0) {
-                if (on.compareTo(at) > 0) {
+            if (GbOps.compareDateTimeCondition(onObj, start, SOURCE, 88, 13, 24) >= 0) {
+                GbDateTime on = (GbDateTime) onObj;
+                if (GbOps.compareDateTimeCondition(on, at, SOURCE, 89, 17, 28) > 0) {
                     out.add(new Run(at, on, balance));
                     at = on;
                 }
-                balance = after(balance, e);
+                balance = after(balance, (Map<?, ?>) item);
             }
         }
         if (finish.compareTo(at) > 0) {
@@ -98,19 +99,19 @@ public final class Deposits {
         return out;
     }
 
-    private static Money after(Money balance, Map<?, ?> e) {
-        Object kind = e.get("kind");
-        if ("deposit".equals(kind)) {
-            return balance.add(requireMoneyForAdd(105, 28, e.get("amount")));
+    private static Object after(Object balance, Map<?, ?> e) {
+        Object kind = GbOps.indexField(e, "kind");
+        if (GbOps.equalsCondition(kind, "deposit", SOURCE, 104, 9, 17)) {
+            return GbOps.addMoney(balance, GbOps.indexField(e, "amount"), SOURCE, 105, 28);
         }
-        if ("withdrawal".equals(kind)) {
-            Money amount = requireMoneyForCompare(108, 28, e.get("amount"));
-            if (amount.compareTo(balance) > 0) {
+        if (GbOps.equalsCondition(kind, "withdrawal", SOURCE, 107, 9, 17)) {
+            Object amount = GbOps.indexField(e, "amount");
+            if (GbOps.compareMoneyCondition(amount, balance, SOURCE, 108, 13, 28) > 0) {
                 throw err(109, 17,
                         "deposits: a withdrawal of " + GbPrint.format(amount)
                                 + " exceeds the balance of " + GbPrint.format(balance));
             }
-            return balance.subtract(amount);
+            return GbOps.subtractMoney(balance, amount, SOURCE, 112, 28);
         }
         throw err(114, 9,
                 "deposits: unknown event kind " + GbPrint.format(kind) + " -- use deposit or withdrawal");
@@ -129,29 +130,41 @@ public final class Deposits {
         if ("daily".equals(method)) {
             Money total = zero;
             for (Run r : runList) {
-                total = total.add(Finance.accrue(r.balance(), rate, r.start(), r.finish(), dayCount));
+                total = total.add(accrueLocated(r.balance(), rate, r.start(), r.finish(), dayCount));
             }
             return total;
         }
         if ("minimum".equals(method)) {
-            Money lowest = runList.get(0).balance();
+            Object lowest = runList.get(0).balance();
             for (Run r : runList) {
-                if (r.balance().compareTo(lowest) < 0) {
+                if (GbOps.compareMoneyCondition(r.balance(), lowest, SOURCE, 134, 17, 29) < 0) {
                     lowest = r.balance();
                 }
             }
-            return Finance.accrue(lowest, rate, start, finish, dayCount);
+            return accrueLocated(lowest, rate, start, finish, dayCount);
         }
         int days = Dates.daysBetween(start, finish);
         if (days <= 0) {
             return zero;
         }
-        Money weighted = zero;
+        Object weighted = zero;
         for (Run r : runList) {
             int span = Dates.daysBetween(r.start(), r.finish());
-            weighted = weighted.add(r.balance().multiply(GbNumber.integer(span)));
+            if (!(r.balance() instanceof Money rb)) {
+                throw runtimeErr(148, 36, "arithmetic operator '*' expected number but got " + GbOps.typeName(r.balance()));
+            }
+            weighted = GbOps.addMoney(weighted, rb.multiply(GbNumber.integer(span)), SOURCE, 148, 33);
         }
-        return Finance.accrue(weighted.divide(GbNumber.integer(days)), rate, start, finish, dayCount);
+        Money weightedMoney = (Money) weighted;
+        return accrueLocated(weightedMoney.divide(GbNumber.integer(days)), rate, start, finish, dayCount);
+    }
+
+    private static Money accrueLocated(
+            Object balance, Object annualRate, GbDateTime start, GbDateTime finish, Object convention) {
+        if (!(balance instanceof Money)) {
+            throw new GbRuntimeException(2000, "finance.accrue expects a money balance", "stdlib/finance.bas", 407, 13);
+        }
+        return Finance.accrue(balance, annualRate, start, finish, convention);
     }
 
     public static Map<String, Object> apply(Map<String, Object> acct, Object eventsObj, GbDateTime through) {
@@ -196,10 +209,10 @@ public final class Deposits {
             balance = balance.add(earned);
             credited = credited.add(earned);
             for (Object item : events) {
-                Map<?, ?> e = requireIndexedRecord(185, 25, item);
-                GbDateTime on = requireEventDate(185, e.get("on"));
-                if (on.compareTo(at) > 0 && on.compareTo(finish) <= 0) {
-                    balance = after(balance, e);
+                Object onObj = GbOps.indexField(item, "on", SOURCE, 185, 25);
+                if (GbOps.compareDateTimeCondition(onObj, at, SOURCE, 185, 17, 32) > 0
+                        && GbOps.compareDateTimeCondition(onObj, finish, SOURCE, 185, 17, 45) <= 0) {
+                    balance = (Money) after(balance, (Map<?, ?>) item);
                 }
             }
             at = finish;
@@ -207,18 +220,19 @@ public final class Deposits {
         }
         Map<String, Object> working = workingAccount(acct, at, balance);
         Money pending = periodInterest(working, events, at, through);
+        Object finalBalance = balance;
         for (Object item : events) {
-            Map<?, ?> e = requireIndexedRecord(199, 25, item);
-            GbDateTime on = requireEventDate(199, e.get("on"));
-            if (on.compareTo(at) > 0 && on.compareTo(through) <= 0) {
-                balance = after(balance, e);
+            Object onObj = GbOps.indexField(item, "on", SOURCE, 199, 25);
+            if (GbOps.compareDateTimeCondition(onObj, at, SOURCE, 199, 17, 32) > 0
+                    && GbOps.compareDateTimeCondition(onObj, through, SOURCE, 199, 17, 45) <= 0) {
+                finalBalance = after(finalBalance, (Map<?, ?>) item);
             }
         }
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("balance", balance);
+        out.put("balance", finalBalance);
         out.put("credited", credited);
         out.put("accrued", pending);
-        out.put("available", balance.add(pending));
+        out.put("available", GbOps.addMoney(finalBalance, pending, SOURCE, 204, 34));
         out.put("last_credited", at);
         return out;
     }
