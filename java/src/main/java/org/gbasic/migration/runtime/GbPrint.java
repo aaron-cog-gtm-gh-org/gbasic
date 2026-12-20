@@ -35,6 +35,15 @@ public final class GbPrint {
         return render(value, false);
     }
 
+    public static String quoteScalar(Object value) {
+        if (value instanceof String || value instanceof GbNumber || value instanceof Double
+                || value instanceof Integer || value instanceof Long || value instanceof Boolean
+                || value instanceof Missing) {
+            return quote(format(value));
+        }
+        throw new IllegalArgumentException("quote expects a scalar value");
+    }
+
     private static String render(Object value, boolean nested) {
         if (value instanceof String s) {
             return nested ? quote(s) : s;
