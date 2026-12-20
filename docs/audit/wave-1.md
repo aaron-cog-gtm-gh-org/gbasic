@@ -1,42 +1,52 @@
 # Wave 1 independent parity audit
 
-**Verdict: FAIL (fixes required) at `dc9f5fde`.** The remediation resolves all four earlier findings (F1–F4) for every case I re-ran against native. The fresh probes found two new MEDIUM Finance divergences, neither of which is accepted. Finance crashes with a raw Java `ArithmeticException` when a period count is 2^31 or more (F5). Finance's `nper` prints `inf` and exits 0 where native refuses with a located `division by zero` and exits 1 (F6). There are also two LOW gaps. 8 of 3,065 non-money `fake.lognormal` results differ from native in the last digit (F7). One exact-Money divergence from native's binary64 is in the accepted class but is not recorded in `.migration/progress.md` (F8). There are no regressions: the Java suite is green, all 60 executables match native, and every Wave 1 `.out` golden matches byte for byte.
+**Verdict: FAIL (fixes required) at `721e0a3e`.** The second remediation resolves F5 and F6, and documents F7 and F8 accurately as accepted divergences. Every first-round fix (F1–F4) still holds, and there are no regressions. The new probes found two more MEDIUM Finance refusal mismatches, both at binary64 edges. Native refuses and exits 1; Java returns a Money value and exits 0.
+
+- **F9:** `pmt` at a rate where `1 + r` rounds to 1 (native: `division by zero` at `stdlib/finance.bas:117:59`).
+- **F10:** `sln` or `xnpv` dividing Money by a binary64 factor of 2^63 or more (native: `money value is out of range`).
+
+One LOW gap remains (F11). Four more exact-Money results at tiny rates are in the accepted class but are not recorded beside F8.
 
 | Count | Value |
 | --- | --- |
 | Programs in scope (13 `wave-1-*` batches) | 80 (60 executable examples, 20 stdlib libraries) |
 | Converted with class + spec + test | 80 / 80 (0 deferred) |
-| PASS | 65 |
-| FAIL | 2 (`stdlib/finance.bas`: F5, F6, F8; `stdlib/fake.bas`: F7) |
+| PASS | 66 |
+| FAIL | 1 (`stdlib/finance.bas`: F9, F10, F11) |
 | UNTESTED (live external service) | 1 (`examples/llm/smoke_ask.bas` live provider path) |
 | PASS, suite only (no independent native diff by the auditor beyond the refusal probes below) | 12 |
 | Wave 1 `.out` goldens byte-identical (native and Java) | 58 / 58 |
-| Earlier findings F1–F4 | 4 / 4 resolved |
-| Open findings | 2 MEDIUM (F5, F6), 2 LOW (F7, F8), 2 INFO (I1, I2) |
-| Accepted divergences re-verified | 5 / 5 accurate (not re-flagged) |
-| `cd java && mvn -B verify` | 1117 tests, 0 failures, 0 errors, 0 skipped |
+| Earlier findings | F1–F6 resolved; F7 and F8 accepted and documented |
+| Open findings | 2 MEDIUM (F9, F10), 1 LOW (F11), 2 INFO (I1, I2) |
+| Accepted divergences re-verified | 7 / 7 accurate (not re-flagged) |
+| `cd java && mvn -B verify` | 1122 tests, 0 failures, 0 errors, 0 skipped |
 
 ## Audited revision
 
-The audited revision is `dc9f5fde` (`gbasic-java-migration: remediate Wave 1 numeric and diagnostic parity`), the tip of `origin/devin/1797735878-java-migration`. It descends from `56c99d41` (`Merge PR #46: migrate Wave 1 data analysis programs`), so the branch contains PR #46 and the Stats sources (`tools/migrate_stats.py` and every `Stats*` class). The first version of this report said `2d508baa` does not contain PR #46. That wording was misleading: `2d508baa` is the first parent of the PR #46 merge, and the migration branch, and every revision this audit covers, includes the merge and all Wave 1 PRs #34–#46. The first audit pass ran at `56c99d41`. This pass merged `dc9f5fde` into the audit branch with a normal merge (`2cbbce3d`), and all results below are from that tree.
+The audited revision is `721e0a3e` (`gbasic-java-migration: remediate Wave 1 Finance re-audit findings`), the tip of `origin/devin/1797735878-java-migration`. It descends from `dc9f5fde` (first remediation) and from `56c99d41` (`Merge PR #46: migrate Wave 1 data analysis programs`). So the branch contains PR #46 and the Stats sources (`tools/migrate_stats.py` and every `Stats*` class).
 
-The remediation (`git diff --numstat 56c99d41 dc9f5fde`) touches only `Finance.java`, `Fake.java`, `AriDiscover.java`, `Automation.java` and their four test classes. It does not change `java/src/main/java/org/gbasic/migration/runtime`.
+The first version of this report said `2d508baa` does not contain PR #46. That wording was misleading. `2d508baa` is the first parent of the PR #46 merge, and the migration branch, and every revision this audit covers, includes the merge and all Wave 1 PRs #34–#46.
+
+Audit passes ran at `56c99d41`, `dc9f5fde` (merged here as `2cbbce3d`) and `721e0a3e` (merged here as `fca5543c`). Both merges are normal merges, with no force-push. All results below are from the `fca5543c` tree.
+
+The second remediation (`git diff --stat dc9f5fde 721e0a3e`) touches `Finance.java`, `FinanceTest.java`, `FakeTest.java`, `docs/specs/finance.md`, `docs/specs/fake.md` and `.migration/progress.md`. Neither remediation changes `java/src/main/java/org/gbasic/migration/runtime`.
 
 ## Method
 
-- Native: `make -j8` with `bison libpcre2-dev pkg-config libxml2-dev libcurl4-openssl-dev` installed. `./gbasic --version` reports `gBASIC (Good BASIC) 1.0.0-rc1+2cbbce3d`. The build includes XML, libcurl, SQLite, crypto, XLSX, ZIP, TLS and G-SQL. It leaves out PostgreSQL, ODBC, LDAP, Qt and LLVM, but no Wave 1 program needs any of those. The C library is glibc 2.35 (Ubuntu).
-- Java: OpenJDK 17.0.21.1. `cd java && mvn -B verify` passed with 1117 tests, 0 failures, 0 errors and 0 skipped. Java runs used `java -cp java/target/classes <class>` from the repository root, with `JDK_JAVA_OPTIONS` unset. That variable adds a `NOTE: Picked up JDK_JAVA_OPTIONS` line to stderr, which is environment noise and not program output.
+- Native: `make -j8` with `bison libpcre2-dev pkg-config libxml2-dev libcurl4-openssl-dev` installed. `./gbasic --version` reports `gBASIC (Good BASIC) 1.0.0-rc1+fca5543c`. The build includes XML, libcurl, SQLite, crypto, XLSX, ZIP, TLS and G-SQL. It leaves out PostgreSQL, ODBC, LDAP, Qt and LLVM, but no Wave 1 program needs any of those. The C library is glibc 2.35 (Ubuntu).
+- Java: OpenJDK 17.0.21.1. `cd java && mvn -B verify` passed with 1122 tests, 0 failures, 0 errors and 0 skipped. Java runs used `java -cp java/target/classes <class>` from the repository root, with `JDK_JAVA_OPTIONS` unset. That variable adds a `NOTE: Picked up JDK_JAVA_OPTIONS` line to stderr, which is environment noise and not program output.
 - Executables: I re-ran all 60 examples with their default arguments through native (`GBASIC_PATH=stdlib ./gbasic <src>`) and through Java, and compared each stream with `cmp -s`. stdout, stderr and exit status were identical for all 60. All 58 stdout outputs with a sibling golden also matched the `.out` file byte for byte. I also re-ran `examples/persist_store_test.bas` in its `status`, `dialect`, `roundtrip` and `speed` modes, each in its own temporary directory. Both sides matched `tests/persist/<mode>.out`, with identical stderr and exit 0.
 - Libraries have no executable entry point. For those, I wrote disposable native `.bas` probes and matching hand-written Java callers. These are not committed. I chose the inputs independently, and the expected results come only from native.
   - Refusals ran as one process per case. The Java caller prints a caught `GbError`/`GbRuntimeException` as `runtime error at <source>:<line>:<column>: <message>` and exits 1, which mirrors native's top-level report. Each case compares stdout, stderr and exit status.
   - Inputs covered exact-decimal boundaries (`0.99999999999999999`, `1.00000000000000001`, `0.00000000000000001`), integers above 2^53 (`9007199254740993`), the int32 and int64 limits, and the `[2100]`/`[2112]` warnings.
+  - At `721e0a3e` I re-ran every probe from the earlier passes, plus 28 + 17 + 4 new Finance cases and a new 368-line Fake sweep.
 - Originals: `git diff --name-status 0d3206c3 HEAD -- '*.bas' '*.gb' '*.gbas' '*.out'` lists 5 paths. All 5 are additions of `java/src/test/resources/stats_native_*.bas`. No original source or golden was modified, deleted or renamed.
 
-## Earlier findings — re-verification at `dc9f5fde`
+## First-round findings F1–F4 — re-verified at `dc9f5fde`, still holding at `721e0a3e`
 
 | Finding | Status | Evidence |
 | --- | --- | --- |
-| W1-F1 (MEDIUM) Finance/Fake non-money results were DECIMAL128 | **Resolved** | All 7 original repro calls now print native's binary64 string (table below). In 26 further Finance calls, every non-money value is identical to native. The two exceptions are the `nper` refusal (F6) and one Money value (F8). |
+| W1-F1 (MEDIUM) Finance/Fake non-money results were DECIMAL128 | **Resolved** | All 7 original repro calls now print native's binary64 string (table below). In 26 further Finance calls, every non-money value is identical to native. At `dc9f5fde`, the two exceptions were the `nper` refusal (F6, now resolved) and one Money value (F8, now documented). |
 | W1-F2 (MEDIUM) Fake seed overflow wrapped silently | **Resolved** | The 3 original repros match, as do the `[2112]` warnings at `stdlib/fake.bas:29:19` and `29:33`. A sweep of 13 seeds × 5 indexes × 4 generators covers below the overflow point (`9223344366`), at and above it (`9223344367`, `2^53`, `2^53 + 1`, `±(2^63 − 1)`, `-1`) and index `922337203685477`. Its 260 lines match native, with identical stderr. |
 | W1-F3 (LOW) refusals without `file:line:col` | **Resolved** | 12 refusal subprocesses across Finance, Fake, Automation and AriDiscover match native on stdout, stderr (location included) and exit status 1 (table below). |
 | W1-F4 (LOW) FinanceTest rounded away F1 | **Resolved** | `FinanceTest.assertInexact` checks `GbNumber.Kind.INEXACT` and the exact printed string. The old `rounded(...)` helper is gone. The expected strings match the native outputs I captured independently, for example `nper` `359.99752282078464`, `rate` `0.005000019116536995` and `irr` `0.09999999999999931`. The tests are not tautological. |
@@ -77,67 +87,97 @@ Refusals (one process each; stdout empty on both sides; stderr and exit status i
 
 `finance.nper(0.1, USD 100.00, USD 100.00)` is not a refusal on either side. Both print `-0.9999999999999996` and exit 0.
 
+## Second-round findings F5–F8 — re-verified at `721e0a3e`
+
+| Finding | Status | Evidence |
+| --- | --- | --- |
+| W1-F5 (MEDIUM) period counts of 2^31 or more crashed with `ArithmeticException` | **Resolved** | `Finance.periods` now returns a `Periods` value (exact `BigDecimal` plus binary64), with no int narrowing. All 13 cases below match native on stdout, stderr and exit status, including the located `pmt`/`pv`/`fv`/`schedule` refusals. |
+| W1-F6 (MEDIUM) `nper` printed `inf` instead of refusing | **Resolved** | `nper` at `±0.00000000000000001`, `0.0000000000000001` and with `"begin"` timing refuses at `stdlib/finance.bas:166:35`. `xnpv(-0.9999999999, ...)` refuses at `629:40`, and `xirr` with flows dated 2026/2500/2900 refuses at `487:37`. All match native, with exit 1. `nper(0.0000000000000002, ...)` (`149.99999999999753`), `from_continuous(1000)` and `effective(1000, 1000000)` (both `inf`) match native, with exit 0. |
+| W1-F7 (LOW) last-digit `fake.lognormal` differences | **Accepted, documented accurately** | `.migration/progress.md:664–672` and `docs/specs/fake.md` describe it. The re-run 3,065-draw sweep still shows exactly the 8 documented differences, with identical stderr and exit status. The new 368-line Fake sweep (below) has 0 differences. I did not verify the "287 with `StrictMath.exp`" figure. My own `exp` sweep over different inputs gave 1,145 `StrictMath` differences, which also supports keeping `Math.exp`. |
+| W1-F8 (LOW) `pv` exact-Money divergence undocumented | **Accepted, documented accurately** | `.migration/progress.md:658–662` and `docs/specs/finance.md`. `FinanceTest.java:100` pins `USD 1200` for `pv(0.00000000000000001, 12, USD -100)`, and native still prints `0.00`. Other tiny-rate Money results are not documented (F11). |
+
+F5 cases. The header is `load finance`, `p {USD}= "250000.00"`, `pay {USD}= "-1498.88"`, `k {USD}= "1000.00"`, `b {USD}= "200.00"`, `m {USD}= "-100.00"`, and each case runs as its own process. Native and Java are identical:
+
+| Input | Output / stderr | Exit |
+| --- | --- | --- |
+| `finance.periodic(0.12, 9007199254740993)` | `1.3322676295501878e-17` | 0 |
+| `finance.periodic(0.12, 2147483648)` | `5.587935447692871e-11` | 0 |
+| `finance.periodic(0.12, 2147483647)` | `5.587935450294956e-11` | 0 |
+| `finance.periodic(0.12, 9223372036854775807)` | `1.3010426069826053e-20` | 0 |
+| `finance.effective(0.12, 2147483648)` | `0.12749672254382816` | 0 |
+| `finance.nominal(0.12, 9007199254740993)` | `0` | 0 |
+| `finance.sln(k, b, 2147483648)` | `0.00` | 0 |
+| `finance.ddb(k, b, 2147483648, 1)` | `0.00` | 0 |
+| `finance.rate(2147483648, pay, p)` | `10` | 0 |
+| `finance.pmt(0.005, 2147483648, p)` | `runtime error at stdlib/finance.bas:117:26: money scale factor is not a number` | 1 |
+| `finance.schedule(0.005, 2147483648, p)` | same as `pmt` | 1 |
+| `finance.pv(0.005, 2147483648, m)` | `runtime error at stdlib/finance.bas:127:26: money scale factor is not a number` | 1 |
+| `finance.fv(0.005, 2147483648, m)` | `runtime error at stdlib/finance.bas:141:26: money scale factor is not a number` | 1 |
+
+Other Finance cases that match at `721e0a3e` (outputs and exits identical):
+
+- `ddb(k, b, 5, 6)` gives `0.00`.
+- `sln(k, b, 9007199254740993)`, `sln(k, b, 4611686018427387904)` and `sln(k, b, 1000000000000000)` give `0.00`.
+- `xnpv(0.1, [USD -1000.00, USD 300.00], [2026-01-01, 2300-01-01 or 2400-01-01])` gives `-1000.00`.
+- `npv(0.00000000000000001, [USD -1000.00, USD 300.00, USD 800.00])` and `xnpv` at that rate give `100.00`.
+- `pv(0.005, 10000 or 8000, m)` refuses at `127:26` and `pmt(0.005, 10000, p)` at `117:26`, both `money value is out of range`.
+- All 12 earlier refusals, the F1/F2 repro script and the 26-call Finance script are unchanged. The only stdout difference is the documented F8 `pv`.
+
+New Fake sweep (`p_fake6`), with native and Java identical: 368 lines, exit 0, identical stderr (one `[2112]` warning at `stdlib/fake.bas:29:33`). It covers:
+
+- seeds `9223344360..9223344375` × indexes `0..3`, across `between`, `phone`, `amount` (USD), `date_between` (2020-01-01..2026-12-31) and `lognormal(…, 1.00000000000000001, 0.99999999999999999)`;
+- seeds `-9223344375..-9223344360` at indexes `922337203685477` and `922337203685478` (`index * 10007` crosses int64), with `between` and EUR `amount` at median `0.99999999999999999`.
+
 ## Open findings
 
-### W1-F5 — MEDIUM — Finance period counts of 2^31 or more crash with a raw `ArithmeticException`
+### W1-F9 — MEDIUM — `finance.pmt` returns a payment where native refuses `division by zero`
 
-`Finance.java:54–57` (`periods`) returns `n.intValueExact()`. Every count argument goes through it: `Finance.java:121` (`pmt`/`pv`/`fv` via `solveMoney`), `:198` (`rate`), `:219` (`periodic`), `:225`/`:232` (`effective`/`nominal`), `:423` (`schedule`), `:451` (`sln`) and `:458`/`:467` (`ddb`). Native `_check_periods` (`stdlib/finance.bas:43–48`) accepts any positive whole number and carries on in gBASIC arithmetic. So for counts from 2^31 upwards, native returns a value or a located refusal, and Java dies with an uncaught `java.lang.ArithmeticException: Overflow` stack trace, which is not a gBASIC diagnostic.
+`Finance.java:195–203`: `solveMoney` computes native's binary annuity factor `nativeAnnuity` but checks it only with `requireMoneyFactor`, which tests `Double.isFinite` (`:146–148`). It then divides by the exact decimal factor `af`. When `1 + r` rounds to `1.0` in binary64, native's factor `((pow(1 + r, n) - 1) / r)` (`stdlib/finance.bas:93–97`) is `0`. Native then refuses the Money division at `stdlib/finance.bas:117:59`. This is the same edge F6 fixed for `nper`.
 
-Repro (`load finance`, `p {USD}= "250000.00"`, `k {USD}= "1000.00"`, `b {USD}= "200.00"`; one process per line):
+| Input (`p {USD}= "250000.00"`) | Native stdout / stderr / exit | Java stdout / stderr / exit |
+| --- | --- | --- |
+| `print finance.pmt(0.00000000000000001, 12, p)` | empty / `runtime error at stdlib/finance.bas:117:59: division by zero` / 1 | `-20833.33` / empty / 0 |
+| `print finance.pmt(-0.00000000000000001, 12, p)` | same refusal / 1 | `-20833.33` / empty / 0 |
+| `print finance.pmt(0.0000000000000001, 12, p)` | same refusal / 1 | `-20833.33` / empty / 0 |
+| `print finance.pmt(0.00000000000000001, 12, p, 0, "begin")` | same refusal / 1 | `-20833.33` / empty / 0 |
+
+Fix owner: `program-convert`. Raise the located `division by zero` (`117:59`) when `nativeAnnuity == 0`, and add the cases to `FinanceTest` and FIN-V06. `pv` and `fv` multiply rather than divide by the factor, so they return values on both sides (F11).
+
+### W1-F10 — MEDIUM — Money divided by a binary64 factor of 2^63 or more: native refuses, Java returns a value
+
+Native refuses any Money division whose binary64 divisor is 2^63 or more. A bare `m {USD}= "300.00"` shows this:
+
+- `print m / 9223372036854775807` (the divisor rounds to 2^63 in binary64) fails with `runtime error at <file>:2:9: money value is out of range` and exit 1.
+- `print m / 1e19` fails the same way.
+- `m / 4611686018427387904` and `m / 1e18` print `0.00`.
+
+`Finance.sln` (`Finance.java:540–545`, native `stdlib/finance.bas:692`) and `Finance.xnpv` (`:429–441`, native `:629`) call `requireMoneyFactor`, which only rejects non-finite factors, and then divide by the exact decimal. So they return a value:
 
 | Input | Native stdout / stderr / exit | Java stdout / stderr / exit |
 | --- | --- | --- |
-| `print finance.periodic(0.12, 9007199254740993)` | `1.3322676295501878e-17` / empty / 0 | empty / `Exception in thread "main" java.lang.ArithmeticException: Overflow` `at java.base/java.math.BigDecimal.intValueExact(BigDecimal.java:3702)` … / 1 |
-| `print finance.periodic(0.12, 2147483648)` | `5.587935447692871e-11` / empty / 0 | same exception / 1 |
-| `print finance.effective(0.12, 2147483648)` | `0.12749672254382816` / empty / 0 | same exception / 1 |
-| `print finance.sln(k, b, 2147483648)` | `0.00` / empty / 0 | same exception / 1 |
-| `print finance.pmt(0.005, 2147483648, p)` | empty / `runtime error at stdlib/finance.bas:117:26: money scale factor is not a number` / 1 | same exception / 1 |
-| `print finance.ddb(k, b, 5, 2147483648)` | did not finish in about 3 minutes (killed, exit 143) | same exception / 1 |
-| `print finance.periodic(0.12, 2147483647)` (control) | `5.587935450294956e-11` / empty / 0 | identical |
+| `print finance.sln(k, b, 9223372036854775806)` | empty / `runtime error at stdlib/finance.bas:692:33: money value is out of range` / 1 | `0.00` / empty / 0 |
+| `print finance.sln(k, b, 9223372036854775807)` | empty / same refusal / 1 | `0.00` / empty / 0 |
+| `print finance.xnpv(0.1, [f0, f1], [e0, y2])` with `f0 {USD}= "-1000.00"`, `f1 {USD}= "300.00"`, `e0 {date}= "2026-01-01"`, `y2 {date}= "2500-01-01"` (`1.1^474 ≈ 4e19`) | empty / `runtime error at stdlib/finance.bas:629:40: money value is out of range` / 1 | `-1000.00` / empty / 0 |
+| `print finance.xnpv(0.1, [f0, f1, f2], [e0, 2500-01-01, 2900-01-01])` | empty / same `629:40` refusal / 1 | `-1000.00` / empty / 0 |
 
-Fix owner: `program-convert`. Carry period counts as `long`/`BigDecimal` (or `GbNumber`) and follow native's arithmetic and refusals. The `pmt` refusal location is `stdlib/finance.bas:117:26`. Add these inputs to `FinanceTest` and `docs/specs/finance.md`.
+Related location mismatch: `print finance.fv(0.005, 10000, m)` refuses with `money value is out of range` on both sides, with exit 1. Native reports it at `stdlib/finance.bas:141:26` (the `present * _growth` product, which refuses for the huge factor even though `present` is 0). Java reports `141:58`, because the exact `0 * g` product succeeds.
 
-### W1-F6 — MEDIUM — `finance.nper` returns `inf` where native refuses with a located division by zero
+The shared runtime has a related boundary difference, outside Wave 1 scope, which I did not report as a finding. `Money.of("USD", "300.00").divide(GbNumber.parse("9223372036854775807"))` returns `0.00`, while native refuses it. At `9223372036854775808` and `1e19`, both refuse. The Java runtime refusal is an unlocated `ArithmeticException`, but the direct runtime API has no source location.
 
-`Finance.java:191` returns `Math.log(numerator / denominator) / Math.log(onePlus(rate, r))`. When `1 + rate` rounds to `1.0` in binary64 (any rate whose magnitude is below about 1.1e-16), the denominator is `0.0`, and Java's floating division yields `Infinity`. Native evaluates the same expression at `stdlib/finance.bas:166` (`return log(numer / denom) / log(1 + rate)`) and refuses gBASIC's division by zero at column 35.
+Fix owner: `program-convert`. Mirror native's Money-division range check on the binary64 divisor (2^63 or more) at `692:33` and `629:40`, and evaluate `fv`'s factors in native order. Add the cases to `FinanceTest` and the spec.
 
-```basic
-load finance
-p {USD}= "250000.00"
-pay {USD}= "-1498.88"
-print finance.nper(0.00000000000000001, pay, p)
-```
+### W1-F11 — LOW — More tiny-rate exact-Money divergences are not recorded beside F8
 
-| | Native | Java |
+These are in the accepted class "exact Money results where native goes through binary64", so they are not failures. But `.migration/progress.md:658–662` and `docs/specs/finance.md` list only `pv(0.00000000000000001, 12, USD -100.00)`. Both sides exit 0 with empty stderr.
+
+| Input (`m {USD}= "-100.00"`, `p {USD}= "250000.00"`) | Native | Java |
 | --- | --- | --- |
-| stdout | empty | `inf` |
-| stderr | `runtime error at stdlib/finance.bas:166:35: division by zero` | empty |
-| exit | 1 | 0 |
+| `finance.fv(0.00000000000000001, 12, m)` | `0.00` | `1200.00` |
+| `finance.fv(0.0000000000000001, 12, m)` | `0.00` | `1200.00` |
+| `finance.pv(0.0000000000000002, 12, m)` | `1332.27` | `1200.00` |
+| `finance.pmt(0.0000000000000002, 12, p)` | `-18765.00` | `-20833.33` |
 
-Fix owner: `program-convert`. Raise the located `division by zero` when the binary `log(1 + rate)` is zero, and add the case to `FinanceTest` and the spec.
-
-### W1-F7 — LOW — `fake.lognormal` differs from native in the last digit for about 0.3% of draws
-
-`Fake.java:143` computes `m.doubleValue() * Math.exp((total - 6) * sigma)`. Native computes `median * exp(_normal(base, i, 4) * sigma)` (`stdlib/fake.bas:98`) through the C library's `exp`. The order of operations is the same, but Java's `Math.exp` and glibc's `exp` do not always round the same way. In a sweep of `fake.lognormal(b, i, 250, 1.25)` for `b = 1..300` and `i = 0..9` (3,000 draws), plus 65 draws at `(100, 0.5)` over the overflow-edge seeds, 8 values differ by one unit in the last printed digit. Stderr and exit status are identical, and every Money result (`fake.amount` in USD and EUR, including median `0.99999999999999999`) matches.
-
-| Call | Native | Java |
-| --- | --- | --- |
-| `fake.lognormal(14, 0, 250, 1.25)` | `579.1674954986305` | `579.1674954986304` |
-| `fake.lognormal(47, 1, 250, 1.25)` | `156.76278898646754` | `156.76278898646757` |
-| `fake.lognormal(53, 8, 250, 1.25)` | `560.6597049605426` | `560.6597049605427` |
-| `fake.lognormal(54, 2, 250, 1.25)` | `333.27890073721073` | `333.2789007372108` |
-| `fake.lognormal(161, 5, 250, 1.25)` | `260.3243153403782` | `260.32431534037823` |
-| `fake.lognormal(167, 2, 250, 1.25)` | `68.47507920529493` | `68.47507920529492` |
-| `fake.lognormal(230, 0, 250, 1.25)` | `548.6710933009168` | `548.6710933009169` |
-| `fake.lognormal(261, 6, 250, 1.25)` | `96.5829386777076` | `96.58293867770759` |
-
-Supporting evidence (my inference, not proof of the cause in each case): with identical binary64 inputs `x = -3 + k * 0.000137` for `k = 0..20000`, native `exp(x)` and Java `Math.exp(x)` differed in 37 of 20,001 results, and `log` and `pow` differed in 15 and 14. Two runs of the same Java program gave 25 and 37 `exp` differences. That is consistent with the JVM's interpreted and JIT-compiled `Math.exp` paths not always rounding the same way. `StrictMath.exp` differed in 1,145 results, so switching to it would make things worse. Finance's `rate`, `nper`, `effective`, `nominal`, `continuous`, `irr` and `xirr` use the same `Math.log`/`Math.pow`/`Math.exp`, so they carry the same last-digit risk, although none of the Finance values I probed differed.
-
-Fix owner: the orchestrator. Either record "last-ulp binary64 transcendental differences (glibc libm vs `java.lang.Math`)" as an accepted divergence in `.migration/progress.md` and the Fake/Finance specs, or port a libm that matches glibc's rounding.
-
-### W1-F8 — LOW — An exact-Money Finance divergence is not recorded in `.migration/progress.md`
-
-`finance.pv(0.00000000000000001, 12, USD -100.00)` prints native `0.00` and Java `1200.00`. Native computes the annuity factor `((pow(1 + r, n) - 1) / r)` (`stdlib/finance.bas:93–97`) through binary64. There `1 + 1e-17` is `1.0`, so the factor collapses to 0. Java keeps exact decimal arithmetic and returns the mathematically correct present value. This falls in the accepted class "exact Money/decimal results where native goes through binary64", so it is not a failure. But `.migration/progress.md:651–656` and `docs/specs/finance.md:27` document only the `fv` guard-digit case. Fix owner: the orchestrator. Add this input to the accepted-divergence list and the spec. Both sides exit 0, and stderr is empty.
+Fix owner: the orchestrator. Generalise the F8 entry to "`pmt`/`pv`/`fv` at rates where binary64 `1 + r` loses the rate", or list these inputs.
 
 ### W1-I1 — INFO — Stats generator output is reproducible and tested against native, not against itself
 
@@ -162,6 +202,8 @@ Fix owner: the orchestrator. Either record "last-ulp binary64 transcendental dif
 | --- | --- |
 | W0-01 exact Money × scalar | Still accurate. For `USD` values `9223372036854.775807` (prints `9223372036854.78`), `9223372036854.78`, `9223372036854.77`, `9007199254740.99`, `9007199254.740993`, `0.99999999999999999` and `1.00000000000000001`, native and Java gave the same value, `m + m` and `m * 3` results, and the same `money value is out of range` / `USD stores 6` refusal messages. |
 | Finance FV guard digit | Accurate. `finance.fv(r, 1, 0, USD 0.000001) * 1000000` returns native `-2.00, -2.00, -2.00` and Java `-1.00, -2.00, -2.00` for `r` = `0.49999999999999999, 0.5, 0.50000000000000001`. |
+| W1-F7 last-ulp `fake.lognormal` (`Math.exp` vs glibc) | Accurate. The 3,065-draw sweep has exactly 8 last-digit differences, including the quoted `fake.lognormal(14, 0, 250, 1.25)` (`579.1674954986305` native, `579.1674954986304` Java). Stderr and exit status are identical. |
+| W1-F8 exact `pv` at rate `0.00000000000000001` | Accurate. Native prints `0.00` and Java `1200.00`, both with exit 0 and empty stderr. F11 lists further inputs in the same class that are not yet recorded. |
 | W1-04-01 Acctexport quantity | Accurate on the native side: `q = 1000000000000.00499949` prints `1000000000000.005`, and `USD 1.00 * q` prints `1000000000000.00`. Java's exact path is pinned by `AcctexportTest.exactBigDecimalQuantityRoundingBoundariesAndXeroDiscount`. |
 | Ownership malformed XML | Accurate. With the 13G fixture replaced by `<edgarSubmission><headerData>\n`, both sides print nothing on stdout and exit 1. Native stderr: `runtime error at examples/../stdlib/ownership.bas:227:9: xml: Premature end of data in tag headerData line 1 (line 2, column 1)`. Java stderr: `runtime error at examples/../stdlib/ownership.bas:227:9: xml: parse error`. |
 | ARI unmapped regex diagnostics | Documented in `docs/aidlc/gbasic-java-migration/evidence-wave-1-10-ari.md:45,51`, and scoped as a known gap. I did not test it further. |
@@ -176,11 +218,11 @@ Fix owner: the orchestrator. Either record "last-ulp binary64 transcendental dif
   - `AriDiscover.java:1003`, which mirrors native's inexact display.
   - `GbXlsx.java:432`, which produces the cell display value.
   - `Dates` and `PersistJson`, which handle the inexact `GbNumber` kind.
-  - `Fake.java` `randomBits`, which feeds the raw double bits of the (possibly degraded) seed into the PRNG, as native does. The non-money `Fake.lognormal` (`Fake.java:143`) and Finance's rate, period-count and year-fraction results (`Finance.java:166–213, 247–266, 388–409`) are binary64, as native is. `Finance.solveMoney` (`:118`), `npv` (`:320`), `xnpv` (`:344`), `schedule` (`:420`), `sln` (`:449`), `ddb` (`:465`) and `Fake.amount` (via `exactLognormal`, `Fake.java:156`) contain no `double`.
+  - `Fake.java` `randomBits`, which feeds the raw double bits of the (possibly degraded) seed into the PRNG, as native does. The non-money `Fake.lognormal` (`Fake.java:143`) and Finance's rate, period-count and year-fraction results are binary64, as native is. In Finance's Money paths (`solveMoney`, `npv`, `xnpv`, `schedule`, `sln`, `ddb`), `double` is used only to mirror native's binary64 factor checks (`requireMoneyFactor`, `nativeAnnuity`, `approximation`). The Money arithmetic itself stays `BigDecimal`. `Fake.amount` (via `exactLognormal`, `Fake.java:156`) contains no `double`.
   
   No path uses binary arithmetic for Money.
-- **Specs:** All 80 programs have a spec under `docs/specs/`. Each has a source-line-cited rule/branch table and test vectors, including error and refusal rows. I sampled `chart_test`, `Intake`, `forensics`, `FinioOfx`, `persist_store_test` and `dates_lib_test`. `finance.md` does not cover F5, F6 or F8.
-- **Shared runtime is additive:** `git diff --numstat 0d3206c3 56c99d41 -- java/src/main/java/org/gbasic/migration/runtime` shows 153 lines added and 1 changed. The changed line is in `GbPrint.quoteScalar`, which now also accepts the new `ExactDecimal`. The changes are new `GbDecimalMath.exp`, `GbHtml` whitespace trimming for indentation-only children, `GbPrint.ExactDecimal`, located `GbRuntimeException` constructors and `GbXlsx` additions. The three Wave 0 test files that Wave 1 touched (`DatetimeCookbookGoldenTest`, `DatesTest`, `PersistTest`) only gained lines (+48, +25, +31, with 0 deletions). The full suite, including every Wave 0 test, passes, so I saw no Wave 0 regression. The remediation `dc9f5fde` changes no runtime file.
+- **Specs:** All 80 programs have a spec under `docs/specs/`. Each has a source-line-cited rule/branch table and test vectors, including error and refusal rows. I sampled `chart_test`, `Intake`, `forensics`, `FinioOfx`, `persist_store_test` and `dates_lib_test`. `finance.md` now covers F5 and F6 (FIN-V05, FIN-V06) and F8; `fake.md` covers F7. Neither covers F9–F11.
+- **Shared runtime is additive:** `git diff --numstat 0d3206c3 56c99d41 -- java/src/main/java/org/gbasic/migration/runtime` shows 153 lines added and 1 changed. The changed line is in `GbPrint.quoteScalar`, which now also accepts the new `ExactDecimal`. The changes are new `GbDecimalMath.exp`, `GbHtml` whitespace trimming for indentation-only children, `GbPrint.ExactDecimal`, located `GbRuntimeException` constructors and `GbXlsx` additions. The three Wave 0 test files that Wave 1 touched (`DatetimeCookbookGoldenTest`, `DatesTest`, `PersistTest`) only gained lines (+48, +25, +31, with 0 deletions). The full suite, including every Wave 0 test, passes, so I saw no Wave 0 regression. Neither remediation (`dc9f5fde`, `721e0a3e`) changes a runtime file.
 
 ## Per-program results
 
@@ -245,8 +287,8 @@ Key:
 | 50 | 10 | `examples/ari_delinquency_test.bas` | `examples.AriDelinquencyTest` | `ari_delinquency_test.md` | AriFundamentalsExamplesTest | PASS | G, N=J |
 | 51 | 10 | `examples/ari_teller_test.bas` | `examples.AriTellerTest` | `ari_teller_test.md` | AriFundamentalsExamplesTest | PASS | G, N=J |
 | 52 | 10 | `stdlib/ari_discover.bas` | `stdlib.AriDiscover` | `ari_discover.md` | AriDiscoverTest | PASS, suite only | F3 resolved: the `profile_corpus([])` refusal matches native (`ari_discover.bas:951:9`, exit 1). The accepted regex gap applies. |
-| 53 | 10 | `stdlib/finance.bas` | `stdlib.Finance` | `finance.md` | FinanceTest | **FAIL** | F5, F6 (MEDIUM) and F8 (LOW). F1, F3 and F4 are resolved. 33 non-money results, the Money results and 7 refusals match. |
-| 54 | 10 | `stdlib/fake.bas` | `stdlib.Fake` | `fake.md` | FakeTest | **FAIL** | F7 (LOW): 8 of 3,065 `lognormal` draws differ in the last digit. F1, F2 and F3 are resolved. The overflow-edge sweep, `[2112]` locations, Money amounts and refusals match. |
+| 53 | 10 | `stdlib/finance.bas` | `stdlib.Finance` | `finance.md` | FinanceTest | **FAIL** | F9, F10 (MEDIUM), F11 (LOW). F1, F3–F6 resolved; F8 accepted. All F5/F6 cases, 33 non-money results, 12 earlier refusals and the probed Money results match. |
+| 54 | 10 | `stdlib/fake.bas` | `stdlib.Fake` | `fake.md` | FakeTest | PASS | F1–F3 resolved. F7 (8 of 3,065 last-digit `lognormal` differences) is an accepted, documented divergence. The 368-line overflow-edge sweep, `[2112]` locations, Money amounts and refusals match. |
 | 55 | 10 | `stdlib/forensics.bas` | `stdlib.Forensics` | `forensics.md` | ForensicsTest | PASS | Probe: `mscore` with `1.00000000000000001`, `0.99999999999999999`, `9007199254740993` and `1e-17` gives `8034421735228963` on both sides |
 | 56 | 10 | `examples/fundamentals_derived_test.bas` | `examples.FundamentalsDerivedTest` | `fundamentals_derived_test.md` | AriFundamentalsExamplesTest | PASS | G, N=J |
 | 57 | 10 | `examples/fundamentals_series_test.bas` | `examples.FundamentalsSeriesTest` | `fundamentals_series_test.md` | AriFundamentalsExamplesTest | PASS | G, N=J |
@@ -278,7 +320,7 @@ Key:
 
 - I did not run `examples/llm/smoke_ask.bas` against a live LLM provider, because no credentials or local Ollama server were available.
 - 12 libraries got no independent auditor diff of their results: acctexport, finio_bai2, finio_camt, finio_iso20022, finio_nacha, finio_rates, finio_registry, finio_watch, intake, schedule, grid and ari_discover. For ari_discover, only the `profile_corpus([])` refusal was compared. Their verdicts rest on the green Java suite (for several, `Wave104NativeParityTest` and other tests pinned to native outputs) plus static review. They need their own native probes to move from "PASS, suite only" to PASS.
-- I could not compare native `finance.ddb(..., 5, 2147483648)`: native did not finish in about 3 minutes, and I killed it.
-- I did not check F7's cause against libm source. The `exp`/`log`/`pow` comparison is an empirical sweep.
+- I could not compare native `finance.ddb(k, b, 5, 2147483648)`: at `dc9f5fde`, native did not finish in about 3 minutes, and I killed it. I compared `ddb(k, b, 2147483648, 1)` instead, and it matches.
+- I did not check F7's cause against libm source, and I did not reproduce the remediation's "287 `StrictMath.exp` differences" figure. The `exp`/`log`/`pow` comparison is an empirical sweep.
 - I did not exhaustively compare ARI regex diagnostics (accepted gap), and I did not rerun the pre-existing native gate failures.
 - The disposable probe sources and outputs were not committed. Every repro needed to reproduce a finding is inlined above.
