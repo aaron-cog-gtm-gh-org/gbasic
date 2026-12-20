@@ -112,11 +112,43 @@ class XlsxWorkbookTest {
         assertEquals("#DIV/0!",
                 XlsxFormulaEngine.evaluate("0^-1", "Ledger", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().str());
 
-        // Non-integer exponents: refused on money-backed cells, double fallback allowed on non-money values
+        // Non-integer exponents: refused on money-backed cells and derived expressions,
+        // double fallback allowed on non-money values
         assertEquals("#VALUE!",
                 XlsxFormulaEngine.evaluate("B2^0.5", "Ledger", (sh, r) -> moneyCell).value().str());
+        assertEquals("#VALUE!",
+                XlsxFormulaEngine.evaluate("(B2+0)^0.5", "Ledger", (sh, r) -> moneyCell).value().str());
+        assertEquals("#VALUE!",
+                XlsxFormulaEngine.evaluate("SUM(B2:B2)^0.5", "Ledger", (sh, r) -> moneyCell).value().str());
+        assertEquals("#VALUE!",
+                XlsxFormulaEngine.evaluate("(B2*1)^0.5", "Ledger", (sh, r) -> moneyCell).value().str());
+        assertEquals("#VALUE!",
+                XlsxFormulaEngine.evaluate("(B2/1)^0.5", "Ledger", (sh, r) -> moneyCell).value().str());
+        assertEquals("#VALUE!",
+                XlsxFormulaEngine.evaluate("(-B2)^0.5", "Ledger", (sh, r) -> moneyCell).value().str());
+        assertEquals("#VALUE!",
+                XlsxFormulaEngine.evaluate("(B2%)^0.5", "Ledger", (sh, r) -> moneyCell).value().str());
+        assertEquals("#VALUE!",
+                XlsxFormulaEngine.evaluate("AVERAGE(B2:B2)^0.5", "Ledger", (sh, r) -> moneyCell).value().str());
+        assertEquals("#VALUE!",
+                XlsxFormulaEngine.evaluate("MIN(B2:B2)^0.5", "Ledger", (sh, r) -> moneyCell).value().str());
+        assertEquals("#VALUE!",
+                XlsxFormulaEngine.evaluate("MAX(B2:B2)^0.5", "Ledger", (sh, r) -> moneyCell).value().str());
+        assertEquals("#VALUE!",
+                XlsxFormulaEngine.evaluate("ROUND(B2,2)^0.5", "Ledger", (sh, r) -> moneyCell).value().str());
+        assertEquals("#VALUE!",
+                XlsxFormulaEngine.evaluate("ABS(B2)^0.5", "Ledger", (sh, r) -> moneyCell).value().str());
+        assertEquals("#VALUE!",
+                XlsxFormulaEngine.evaluate("INT(B2)^0.5", "Ledger", (sh, r) -> moneyCell).value().str());
+        assertEquals("#VALUE!",
+                XlsxFormulaEngine.evaluate("(B2^1)^0.5", "Ledger", (sh, r) -> moneyCell).value().str());
+
         assertEquals(new BigDecimal("2"),
                 XlsxFormulaEngine.evaluate("4^0.5", "Ledger", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().num());
+        assertEquals(new BigDecimal("2"),
+                XlsxFormulaEngine.evaluate("(4+0)^0.5", "Ledger", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().num());
+        assertEquals(new BigDecimal("2"),
+                XlsxFormulaEngine.evaluate("SUM(4)^0.5", "Ledger", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().num());
 
         // End-to-end through XlsxWorkbook with currency-formatted Ledger!B2
         XlsxWorkbook wb = XlsxWorkbook.open("examples/fixtures/xlsx/basic.xlsx");
