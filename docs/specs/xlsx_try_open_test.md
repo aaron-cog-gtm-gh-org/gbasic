@@ -29,7 +29,7 @@ Sort filenames before the first two passes and the final open pass; directory tr
 
 ## 6. Calls and errors
 
-`xlsx.try_open` returns `{ok, workbook, message}` on file errors via the same path as `xlsx.open` (`src/modules/xlsx.c:6365–6405`); ordinary copy/write/list/create failures are not trapped.
+`xlsx.try_open` returns `{ok, workbook, message}` on file errors via the same path as `xlsx.open` (`src/modules/xlsx.c:6365–6405`); ordinary copy/write/list/create failures are not trapped. The scratch directory must already exist. Otherwise the first copy exits 1 with no stdout and emits `runtime error at examples/xlsx_try_open_test.bas:24:5: could not copy file: examples/fixtures/xlsx/basic.xlsx -> <scratch>/good.xlsx` on stderr.
 
 ## 7. Test vectors
 

@@ -12,6 +12,12 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ClauseProbeTest {
+    @Test
+    void onePreservesUnknown() {
+        assertEquals(org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN,
+                ClauseProbe.one(org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN));
+    }
+
     // examples/libs/clause_probe.bas:7-10; examples/clause_recognition_test.bas:103-105,124-129
     @Test
     void cpV01_kindIgnoresTheValue() {

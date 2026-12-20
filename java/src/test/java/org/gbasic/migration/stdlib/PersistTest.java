@@ -24,6 +24,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PersistTest {
+    @Test
+    void persistReadDoesNotCreateMissingParentDirectory() {
+        String path = root.resolve("not-created/value.json").toString();
+        assertEquals("missing", Persist.readStatus(path).status());
+        assertEquals(false, java.nio.file.Files.exists(root.resolve("not-created")));
+    }
+
     @TempDir Path root;
 
     @Test

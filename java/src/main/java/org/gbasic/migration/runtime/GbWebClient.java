@@ -2,6 +2,9 @@ package org.gbasic.migration.runtime;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.ProtocolException;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -19,7 +22,7 @@ import java.util.Set;
 /**
  * The webclient module (src/eval.c webclient_*): request validation, the
  * response record and its json/json_error fields, over an injectable
- * {@link Transport}. {@link #jdk()} is the java.net.http adapter.
+ * {@link Transport}. {@link #jdk()} uses the JDK HTTP transports.
  */
 public final class GbWebClient {
     public static final double DEFAULT_TIMEOUT_SECONDS = 30.0;
@@ -202,16 +205,71 @@ public final class GbWebClient {
         return true;
     }
 
-    /**
-     * java.net.http over the same request: connect timeout at most 10 s, the
-     * whole request bounded, redirects followed unless declined, the source's
-     * User-Agent, and libcurl's form content type on a POST body that names none.
-     * java.net.http exposes no reason phrase, so reason is "" (as libcurl reports
-     * over HTTP/2).
-     */
     static final class JdkTransport implements Transport {
         @Override
         public Exchange send(Request request) throws IOException {
+            if (request.body() != null && request.method().equals("GET")) {
+                return sendWithoutReason(request);
+            }
+            HttpURLConnection connection = (HttpURLConnection) URI.create(request.url()).toURL().openConnection();
+            try {
+                try {
+                    connection.setRequestMethod(request.method());
+                } catch (ProtocolException unsupportedMethod) {
+                    return sendWithoutReason(request);
+                }
+                long millis = Math.max(1, (long) Math.ceil(request.timeoutSeconds() * 1000.0));
+                connection.setConnectTimeout((int) Math.min(millis, 10_000));
+                connection.setReadTimeout((int) Math.min(millis, Integer.MAX_VALUE));
+                connection.setInstanceFollowRedirects(request.follow());
+                requestHeaders(request).forEach(connection::setRequestProperty);
+                if (request.body() != null || request.method().equals("POST")) {
+                    connection.setDoOutput(true);
+                    try (var out = connection.getOutputStream()) {
+                        if (request.body() != null) out.write(request.body().getBytes(StandardCharsets.UTF_8));
+                    }
+                }
+                int status = connection.getResponseCode();
+                if (status < 0) throw new IOException("invalid HTTP response");
+                String reason = connection.getResponseMessage();
+                List<Map.Entry<String, String>> headers = new ArrayList<>();
+                for (int i = 1; connection.getHeaderFieldKey(i) != null; i++) {
+                    headers.add(Map.entry(connection.getHeaderFieldKey(i), connection.getHeaderField(i)));
+                }
+                InputStream body = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
+                return new Exchange(status, reason == null ? "" : reason, headers, readBody(body));
+            } catch (SocketTimeoutException e) {
+                throw new IOException("Timeout was reached", e);
+            } finally {
+                connection.disconnect();
+            }
+        }
+
+        private static Map<String, String> requestHeaders(Request request) {
+            Map<String, String> headers = new LinkedHashMap<>(request.headers());
+            if (headers.keySet().stream().noneMatch("User-Agent"::equalsIgnoreCase)) {
+                headers.put("User-Agent", USER_AGENT);
+            }
+            boolean sendsBody = request.method().equals("POST") || request.body() != null;
+            if (sendsBody && !request.method().equals("GET") && !request.method().equals("HEAD")
+                    && headers.keySet().stream().noneMatch("Content-Type"::equalsIgnoreCase)) {
+                headers.put("Content-Type", "application/x-www-form-urlencoded");
+            }
+            return headers;
+        }
+
+        private static byte[] readBody(InputStream body) throws IOException {
+            if (body == null) return new byte[0];
+            try (body) {
+                byte[] bytes = body.readNBytes(MAX_RESPONSE_BYTES + 1);
+                if (bytes.length > MAX_RESPONSE_BYTES) {
+                    throw new GbError("webclient response exceeds the 32 MiB limit");
+                }
+                return bytes;
+            }
+        }
+
+        private static Exchange sendWithoutReason(Request request) throws IOException {
             long millis = Math.max(1, (long) Math.ceil(request.timeoutSeconds() * 1000.0));
             HttpClient client = HttpClient.newBuilder()
                     .connectTimeout(Duration.ofMillis(Math.min(millis, 10_000)))
@@ -219,20 +277,7 @@ public final class GbWebClient {
                     .build();
             HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(request.url()))
                     .timeout(Duration.ofMillis(millis));
-            boolean agent = false;
-            boolean contentType = false;
-            for (Map.Entry<String, String> h : request.headers().entrySet()) {
-                builder.header(h.getKey(), h.getValue());
-                agent |= h.getKey().equalsIgnoreCase("User-Agent");
-                contentType |= h.getKey().equalsIgnoreCase("Content-Type");
-            }
-            if (!agent) {
-                builder.header("User-Agent", USER_AGENT);
-            }
-            boolean sendsBody = request.method().equals("POST") || request.body() != null;
-            if (sendsBody && !contentType && !request.method().equals("GET") && !request.method().equals("HEAD")) {
-                builder.header("Content-Type", "application/x-www-form-urlencoded");
-            }
+            requestHeaders(request).forEach(builder::header);
             HttpRequest.BodyPublisher publisher = request.body() == null
                     ? (request.method().equals("POST") ? HttpRequest.BodyPublishers.ofString("")
                             : HttpRequest.BodyPublishers.noBody())
@@ -241,13 +286,7 @@ public final class GbWebClient {
             try {
                 HttpResponse<InputStream> response = client.send(builder.build(),
                         HttpResponse.BodyHandlers.ofInputStream());
-                byte[] body;
-                try (InputStream in = response.body()) {
-                    body = in.readNBytes(MAX_RESPONSE_BYTES + 1);
-                }
-                if (body.length > MAX_RESPONSE_BYTES) {
-                    throw new GbError("webclient response exceeds the 32 MiB limit");
-                }
+                byte[] body = readBody(response.body());
                 List<Map.Entry<String, String>> headers = new ArrayList<>();
                 response.headers().map().forEach((name, values) -> {
                     if (!name.startsWith(":")) {

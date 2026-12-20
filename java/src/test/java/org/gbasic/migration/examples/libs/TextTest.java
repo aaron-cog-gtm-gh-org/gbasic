@@ -7,6 +7,11 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TextTest {
+    @Test
+    void shoutPreservesPunctuationAndSpace() {
+        assertEquals("  CAFÉ!  ", Text.shout("  café!  "));
+    }
+
     // examples/libs/text.bas:1-5
     @Test
     void txV01_shoutTransformsTheAssignedValue() {

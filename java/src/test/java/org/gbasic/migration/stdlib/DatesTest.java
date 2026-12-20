@@ -21,6 +21,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class DatesTest {
+    @Test
+    void civilDayDifferenceAcrossNonLeapFebruary() {
+        assertEquals(1, Dates.daysBetween("2100-02-28", "2100-03-01"));
+    }
+
     private static final Map<String, Object> CAL = Dates.calendar(Map.of());
     private static final Map<String, Object> HOURS = Dates.calendar(Map.of("hours", hours("09:00:00", "17:00:00")));
     private static final List<String> ALL_WEEK = List.of("Monday", "Tuesday", "Wednesday", "Thursday",

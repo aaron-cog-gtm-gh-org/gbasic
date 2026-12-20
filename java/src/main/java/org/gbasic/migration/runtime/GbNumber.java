@@ -48,21 +48,23 @@ public final class GbNumber {
                 return inexact(Double.parseDouble(text));
             }
         }
-        double fallback = Double.parseDouble(text);
-        if (text.indexOf('e') >= 0 || text.indexOf('E') >= 0 || fallback == 0.0) {
-            return inexact(fallback);
+        if (text.indexOf('e') >= 0 || text.indexOf('E') >= 0) {
+            return inexact(Double.parseDouble(text));
         }
         BigDecimal normalized = new BigDecimal(text).stripTrailingZeros();
-        if (normalized.scale() > 18) {
-            return inexact(fallback);
+        if (normalized.signum() == 0 || normalized.scale() > 18) {
+            return inexact(Double.parseDouble(text));
         }
         try {
             BigDecimal value = normalized.setScale(Math.max(1, normalized.scale()));
             long mantissa = value.unscaledValue().longValueExact();
-            return mantissa == Long.MIN_VALUE ? inexact(fallback) : decimal(mantissa, value.scale());
+            if (mantissa != Long.MIN_VALUE) {
+                return decimal(mantissa, value.scale());
+            }
         } catch (ArithmeticException overflow) {
-            return inexact(fallback);
+            return inexact(Double.parseDouble(text));
         }
+        return inexact(Double.parseDouble(text));
     }
 
     private static GbNumber decimal(long mantissa, int scale) {

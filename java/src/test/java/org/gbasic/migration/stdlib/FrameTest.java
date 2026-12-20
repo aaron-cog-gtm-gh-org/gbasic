@@ -22,6 +22,13 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FrameTest {
+    @Test
+    void rowConstructionUsesFirstRowColumnsAndPreservesMissingCells() {
+        var frame = Frame.fromRows(List.of(Map.of("first", 1), Map.of("later", 2)));
+        assertEquals(List.of("first"), frame.columns());
+        assertEquals(List.of(1, org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN), frame.values().get("first"));
+    }
+
     @TempDir Path directory;
 
     @Test

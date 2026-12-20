@@ -23,6 +23,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NlqTest {
+    @Test
+    void termsAreDeduplicatedAfterSingularization() {
+        assertEquals(List.of("account", "client"), Nlq.terms("accounts account client clients accounts"));
+    }
+
     private static final String ACCOUNT_QUESTION = "How many accounts are active?";
     private static final String SQL = "SELECT COUNT(*) FROM retail_banking.account";
 

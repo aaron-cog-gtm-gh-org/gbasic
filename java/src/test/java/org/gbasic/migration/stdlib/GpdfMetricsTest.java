@@ -21,6 +21,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GpdfMetricsTest {
     @Test
+    void unknownFontNameDoesNotFallBackToHelvetica() {
+        assertEquals(UNKNOWN, GpdfMetrics.widths("Helvetica Neue"));
+    }
+
+    @Test
     void gA_everyWidthAtItsOriginalIndex() throws IOException {
         var fonts = List.of("Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique",
                 "Times-Roman", "Times-Bold", "Times-Italic", "Times-BoldItalic",

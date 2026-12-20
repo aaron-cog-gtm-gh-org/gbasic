@@ -16,6 +16,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FinioTest {
+    @Test
+    void terminatedFramingRejectsAMultibyteTerminator() {
+        assertThrows(IllegalArgumentException.class,
+                () -> Finio.openText(new Finio.Raw("aé"), Map.of("framing", "terminated", "record_terminator", "é")));
+    }
+
     @TempDir Path dir;
 
     @Test

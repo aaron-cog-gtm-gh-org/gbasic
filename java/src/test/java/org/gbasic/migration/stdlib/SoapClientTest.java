@@ -17,6 +17,11 @@ import org.junit.jupiter.api.Test;
 
 /** tests/soap/soap_test.bas, line for line, against the native run's stdout (fixtures/soap/soap_test.out). */
 class SoapClientTest {
+    @Test
+    void soapEscapeEncodesAttributeAndTextMetacharacters() {
+        assertEquals("&lt;&amp;&quot;&apos;&gt;", Soap.escape("<&\"'>"));
+    }
+
     private final List<String> out = new ArrayList<>();
     private int checks;
     private int mismatches;

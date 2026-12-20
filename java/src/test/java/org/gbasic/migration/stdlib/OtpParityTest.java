@@ -10,6 +10,11 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class OtpParityTest {
+    @Test
+    void defaultOtpOptions() {
+        assertEquals(Map.of("digits", 6, "period", 30, "algorithm", "sha1", "skew", 1, "t0", 0), Otp.defaults());
+    }
+
     private static final String KEY = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 
     @Test

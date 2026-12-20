@@ -46,7 +46,7 @@ unknown field → `unknown webclient request field: <f>`; no url → `webclient.
 | Live | `./gbasic` against httpbin.org (session run) | `Status: 200 `, `Body bytes: 309`, `Response body bytes: 483`, header and name echoed, 404 — not reproducible byte-for-byte, so not a test |
 
 ## 8. Risks / unverifiable
-- R1: `java.net.http` exposes no reason phrase: Java `reason` is always "". Matches libcurl over HTTP/2 (httpbin.org, observed `Status: 200 `); differs over HTTP/1.1 servers that send one (`Status: 200 OK`).
+- R1: The JDK adapter preserves the received HTTP/1.1 reason phrase through `HttpURLConnection`. For methods it cannot send (such as PATCH, or GET with a body), the `java.net.http` fallback does not expose a reason phrase. The standard-method adapter uses JDK connection/read timeouts and same-protocol redirects.
 - R2: transport-failure messages are JDK text, not libcurl's.
 - R3: header record order follows the JDK's (sorted) header map, not wire order; this program reads headers by name only.
 - R4: libcurl's automatic decompression (`Accept-Encoding`) is not replicated.

@@ -446,7 +446,7 @@ public final class Bag {
         }
 
         private IllegalArgumentException invalid(String reason) {
-            return new IllegalArgumentException("decode: " + reason + " at byte "
+            return new IllegalArgumentException("decode error: " + reason + " at byte "
                     + text.substring(0, at).getBytes(UTF_8).length);
         }
     }

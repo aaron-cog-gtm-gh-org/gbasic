@@ -49,6 +49,10 @@ public final class ArrayCowTest {
     }
 
     public static void main(String[] args) {
+        System.err.println("warning: this changes `arr`, a COPY of what the caller passed "
+                + "(a function gets its own copy of a record or array), and `mutate_first` never hands "
+                + "`arr` back afterwards -- the change is lost when it returns. Return it (`return arr`) "
+                + "and assign it at the call (`x = mutate_first(x)`). at examples/array_cow_test.bas:12:5 [2125]");
         var a = nums(1, 2, 3);
         var b = copy(a);
         b.set(0, integer(99));

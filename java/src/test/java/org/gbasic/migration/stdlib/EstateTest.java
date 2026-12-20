@@ -13,6 +13,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class EstateTest {
     @Test
+    void postgresDdlStartsWithIdempotentSchemaCreation() {
+        assertEquals("create schema if not exists trading", Estate.ddl(Estate.spec(), "postgres").get(0));
+    }
+
+    @Test
     void v01_declarationTruthAndCatalog() {
         // stdlib/estate.bas:39–307,390–399
         var spec = Estate.spec();

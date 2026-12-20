@@ -14761,3 +14761,9 @@ fumble"), so each mistake below is a finding about where a newcomer trips.
 - **Severity:** medium
 - **What:** `llm.canonical_request` renders `"é😀"` as `s2:é😀`: `len` counts characters, but `byte_at` in `_fnv1a` reads bytes. As a result the existing fingerprint loop stops at the character count, before the end of the UTF-8 bytes. Also, an array volatile segment like `a.nope` raises at `number(seg)` rather than returning unknown.
 - **Workaround:** The Java port follows the measured behavior to preserve fixture filenames and path refusals; existing fixture comparison uses full canonical text when present.
+
+## 2026-12-20 — Codex — while: remediating the Wave 0 money parity audit
+- **Type:** bug
+- **Severity:** low
+- **What:** With `m{USD}= "0.000001"`, native `money.text(m * 9007199254740993)` returns `9007199254.740992`. Multiplication takes the scalar's cached binary64 value despite its exact tag.
+- **Workaround:** The standalone Java port retains exact fixed-point multiplication and deliberately returns `9007199254.740993`. The migration conventions document and the Java tests pin that divergence.

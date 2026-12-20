@@ -569,3 +569,29 @@ lane has a passing stamp.
 Before the final PR to `master`, provision the native dependencies, investigate
 the stale exemptions, and pass both full native lanes on the final rollup
 commit (`./tests/run_all.sh`, then `GBASIC_COMPILE=all ./tests/run_all.sh`).
+
+## Wave 0 independent audit follow-up (PR #33)
+
+- **W0-01 (intentional divergence):** Run `GBASIC_PATH=stdlib ./gbasic <probe.bas>`
+  with `m{USD}= "0.000001"` and `print money.text(m * 9007199254740993)`.
+  Native prints `9007199254.740992`; Java
+  `Money.of("USD", "0.000001").multiply(GbNumber.parse("9007199254740993")).text()`
+  returns `9007199254.740993`. Both return `0.000003` for scalar `3`.
+  Keep Java exact per [CONVENTIONS](../CONVENTIONS.md);
+  `RuntimeValuesTest.moneyMultiplicationKeepsExactScalarAboveTwoToThe53rd` pins it.
+- **27 library cases:** PR #33's UNTESTED library rows had Java API tests
+  but no standalone native CLI invocation. Added a branch case in the mapped
+  suite for each: `crypto`, `otp`, `accounting`, `ari`, `estate`,
+  `fundamentals`, `market`, `ownership`, `clause_probe`, `heartbeat`,
+  `text`, `tools`, `filetree`, `gpdf_metrics`, `llm`, `nlq`,
+  `notation`, `persist`, `reasoning`, `rules`, `dates`, `chart`,
+  `frame`, `matrix`, `finio`, `mail`, and `soap`. This is Java
+  behavior coverage, not an independent native library audit.
+- **Live WebClient/httpbin:** Not a standalone deterministic parity case.
+  It requires a public third-party service: availability, TLS/protocol
+  negotiation, and echoed headers/response bodies are outside the program's
+  control. The loopback fixture exercises the HTTP client without a public
+  endpoint, including the HTTP/1.1 status reason.
+- The two crypto program deferrals above are unchanged. Audit findings
+  W0-04 (GOTO shadowing note) and W0-05 (native XLSX ampersand diagnostic)
+  were nonblocking and outside this fix list; they were not changed.

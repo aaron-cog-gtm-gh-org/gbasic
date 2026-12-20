@@ -17,6 +17,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class OwnershipTest {
     @Test
+    void missingStakeFieldsRemainUnknownInTheFrame() {
+        var frame = Ownership.stakes(List.of(Map.of("filer", "Example")));
+        assertEquals(List.of("Example"), frame.get("filer"));
+        assertEquals(List.of(org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN), frame.get("cusip"));
+    }
+
+    @Test
     void v01_trackedStakesGolden() throws IOException {
         GoldenTestSupport.assertStdout("examples/ownership_stakes_test.bas", args -> {
             Path fixtures = Path.of(System.getProperty("gbasic.repo.root"), "examples/fixtures/edgar");

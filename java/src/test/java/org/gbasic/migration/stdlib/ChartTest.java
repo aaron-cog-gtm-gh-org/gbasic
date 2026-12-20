@@ -14,6 +14,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ChartTest {
     @Test
+    void barChartRefusesAnXyLengthMismatch() {
+        assertThrows(IllegalArgumentException.class, () -> Chart.barXy(List.of("A", "B"), List.of(1)));
+    }
+
+    @Test
     void gappedLineUsesSeparateMovesAndPreservesMarkKeys() {
         var spec = Chart.y(Chart.x(Chart.spec("line",
                 Map.of("x", List.of(0, 1, 2), "y", List.of(1, UNKNOWN, 3))), "x"), "y");

@@ -25,6 +25,11 @@ import static org.gbasic.migration.stdlib.Rules.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RulesTest {
+    @Test
+    void nonRecordStackIsRejectedByTheValidator() {
+        assertEquals(false, validate("not a stack").get("ok"));
+    }
+
     private static final Map<String, Object> EMPTY = Map.of();
     private static final Money.Unit USD = Money.Unit.iso("USD");
 

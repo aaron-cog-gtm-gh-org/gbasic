@@ -13,6 +13,11 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ToolsTest {
+    @Test
+    void doubleKeepsAnExactIntegerPastBinary64Precision() {
+        assertNumber("9007199254740994", GbNumber.Kind.INTEGER, Tools.doubleValue(GbNumber.integer(4503599627370497L)));
+    }
+
     // examples/libs/tools.bas:1-9; examples/load_from_test.out:1-2; examples/use_from_test.out:1-2
     @Test
     void toV01_exportsMatchTheirCallerFixtures() {

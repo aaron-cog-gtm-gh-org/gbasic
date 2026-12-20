@@ -15,6 +15,12 @@ import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FundamentalsTest {
+    @Test
+    void unknownConceptDoesNotProduceAnEmptyNumericSeries() {
+        assertEquals(UNKNOWN, Fundamentals.series(Map.of(), "not_a_concept"));
+        assertEquals(UNKNOWN, Fundamentals.seriesAsFiled(Map.of(), "not_a_concept"));
+    }
+
     private static final Fundamentals CALCULATOR = new Fundamentals(code -> fail("unexpected warning " + code));
     private static final String END = "2024-12-31";
 
