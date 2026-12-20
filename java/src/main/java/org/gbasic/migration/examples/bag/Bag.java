@@ -6,7 +6,9 @@ import org.gbasic.migration.examples.bag.GeneratedAdventure.Project;
 import org.gbasic.migration.examples.bag.GeneratedAdventure.Trigger;
 import org.gbasic.migration.runtime.GbConsole;
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbRuntimeException;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -25,6 +27,7 @@ import java.util.regex.Pattern;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 public final class Bag {
+    private static final String SOURCE = "examples/bag/bag.bas";
     private static final String GENERATED_PATH = "examples/bag/generated_adventure.bas";
     private final GbConsole console;
     private final Path directory;
@@ -39,15 +42,19 @@ public final class Bag {
     }
 
     public static void main(String[] args) {
-        run(System.in, System.out, Path.of(""));
+        GbConsole.launch(() -> run(System.in, System.out, Path.of("")));
     }
 
     public static void run(InputStream input, PrintStream output, Path directory) {
-        new Bag(new GbConsole(input, output), directory).menu();
+        try {
+            new Bag(new GbConsole(input, output), directory).menu();
+        } catch (GbRuntimeException error) {
+            throw error.addCallerFrame(frame("(top level)", 505, 1));
+        }
     }
 
     private void menu() {
-        if (yes(ask("Load tiny demo project? y/n: "))) {
+        if (yes(ask("Load tiny demo project? y/n: ", 436, 5, "main"))) {
             replace(GeneratedAdventure.demo());
         }
         while (true) {
@@ -65,12 +72,12 @@ public final class Bag {
                     8. Quit
                     9. Save project
                     10. Load project""");
-            switch (ask("Choice: ")) {
-                case "1" -> addArea();
+            switch (ask("Choice: ", 448, 9, "main")) {
+                case "1" -> fromMenu(452, this::addArea);
                 case "2" -> listAreas();
-                case "3" -> addItem();
+                case "3" -> fromMenu(456, this::addItem);
                 case "4" -> listItems();
-                case "5" -> addTrigger();
+                case "5" -> fromMenu(460, this::addTrigger);
                 case "6" -> listTriggers();
                 case "7" -> generate();
                 case "8" -> {
@@ -84,15 +91,31 @@ public final class Bag {
         }
     }
 
-    private String ask(String prompt) {
-        return GbConsole.trim(console.input(prompt));
+    private static GbRuntimeException.Frame frame(String name, int line, int column) {
+        return new GbRuntimeException.Frame(name, null, SOURCE, line, column);
     }
 
-    private GbNumber number(String prompt) {
+    private void fromMenu(int line, Runnable action) {
         try {
-            return GbNumber.parse(ask(prompt));
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("number modifier expects a valid number string", e);
+            action.run();
+        } catch (GbRuntimeException error) {
+            throw error.addFrame(frame("main", line, 13));
+        }
+    }
+
+    private String ask(String prompt, int line, int column, String function) {
+        try {
+            return console.trimmedInput(prompt, new GbOps.Site(SOURCE, line, column));
+        } catch (GbRuntimeException error) {
+            throw error.addFrame(frame(function, line, column));
+        }
+    }
+
+    private GbNumber number(String prompt, int line, String function) {
+        try {
+            return console.numberInput(prompt, new GbOps.Site(SOURCE, line, 5));
+        } catch (GbRuntimeException error) {
+            throw error.addFrame(frame(function, line, 5));
         }
     }
 
@@ -104,11 +127,12 @@ public final class Bag {
     private void addArea() {
         GbNumber id = GbNumber.integer(areas.size() + 1);
         console.print("Adding area " + id);
-        String name = ask("Name: ");
-        String description = ask("Description: ");
+        String name = ask("Name: ", 176, 5, "add_area");
+        String description = ask("Description: ", 177, 5, "add_area");
         var exits = new ArrayList<GbNumber>();
+        int line = 178;
         for (String direction : List.of("North", "South", "East", "West", "Up", "Down")) {
-            exits.add(number(direction + " area id, 0 for none: "));
+            exits.add(number(direction + " area id, 0 for none: ", line++, "add_area"));
         }
         areas.add(new Area(id, name, description, exits));
         console.print("Area added.");
@@ -130,9 +154,9 @@ public final class Bag {
     private void addItem() {
         GbNumber id = GbNumber.integer(items.size() + 1);
         console.print("Adding item " + id);
-        items.add(new Item(id, ask("Name: "), ask("Room description: "),
-                number("Starting area id, 0 for nowhere: "), yes(ask("Portable? y/n: ")),
-                ask("Examine text: "), ask("Use text: ")));
+        items.add(new Item(id, ask("Name: ", 193, 5, "add_item"), ask("Room description: ", 194, 5, "add_item"),
+                number("Starting area id, 0 for nowhere: ", 195, "add_item"), yes(ask("Portable? y/n: ", 196, 5, "add_item")),
+                ask("Examine text: ", 202, 5, "add_item"), ask("Use text: ", 203, 5, "add_item")));
         console.print("Item added.");
     }
 
@@ -148,10 +172,10 @@ public final class Bag {
 
     private void addTrigger() {
         console.print("Adding trigger");
-        triggers.add(new Trigger(number("Item id used: "), number("Area id where used: "),
-                GbConsole.lower(ask("Action, open or close: ")), number("Exit from area id: "),
-                GbConsole.lower(ask("Direction opened/closed: ")), number("Destination area id, 0 for closed: "),
-                ask("Message: ")));
+        triggers.add(new Trigger(number("Item id used: ", 211, "add_trigger"), number("Area id where used: ", 212, "add_trigger"),
+                GbConsole.lower(ask("Action, open or close: ", 213, 5, "add_trigger")), number("Exit from area id: ", 215, "add_trigger"),
+                GbConsole.lower(ask("Direction opened/closed: ", 216, 5, "add_trigger")),
+                number("Destination area id, 0 for closed: ", 218, "add_trigger"), ask("Message: ", 219, 5, "add_trigger")));
         console.print("Trigger added.");
     }
 
@@ -219,7 +243,12 @@ public final class Bag {
     }
 
     private void save() {
-        String file = ask("Save filename (.bag suggested): ");
+        String file;
+        try {
+            file = console.trimmedInput("Save filename (.bag suggested): ", new GbOps.Site(SOURCE, 328, 5));
+        } catch (GbRuntimeException error) {
+            return;
+        }
         if (file.isEmpty()) {
             console.print("Save cancelled.");
             return;
@@ -251,7 +280,12 @@ public final class Bag {
     }
 
     private void load() {
-        String file = ask("Load filename (.bag suggested): ");
+        String file;
+        try {
+            file = console.trimmedInput("Load filename (.bag suggested): ", new GbOps.Site(SOURCE, 361, 5));
+        } catch (GbRuntimeException error) {
+            return;
+        }
         if (file.isEmpty()) {
             console.print("Load cancelled.");
             return;

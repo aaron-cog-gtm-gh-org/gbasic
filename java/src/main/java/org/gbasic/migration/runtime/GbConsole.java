@@ -1,10 +1,7 @@
 package org.gbasic.migration.runtime;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
@@ -17,28 +14,27 @@ public final class GbConsole {
         this.out = out;
     }
 
-    public String input(String prompt) {
-        byte[] label = prompt.getBytes(StandardCharsets.UTF_8);
-        out.write(label, 0, label.length);
-        out.flush();
-        var bytes = new ByteArrayOutputStream();
+    public String trimmedInput(String prompt, GbOps.Site site) {
+        byte[] line = GbInput.readLine(in, out, prompt)
+                .orElseThrow(() -> site.error(1003, "trim expects a string"));
+        return new String(GbInput.trim(line), StandardCharsets.UTF_8);
+    }
+
+    public GbNumber numberInput(String prompt, GbOps.Site site) {
         try {
-            int next;
-            while ((next = in.read()) != -1 && next != '\n') {
-                bytes.write(next);
-            }
-            if (next == -1 && bytes.size() == 0) {
-                throw new IllegalArgumentException("trim expects a string");
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            return GbInput.numberModifier(GbInput.readLine(in, out, prompt));
+        } catch (NumberFormatException error) {
+            throw site.error(1003, error.getMessage());
         }
-        byte[] line = bytes.toByteArray();
-        int length = line.length;
-        if (length > 0 && line[length - 1] == '\r') {
-            length--;
+    }
+
+    public static void launch(Runnable program) {
+        try {
+            program.run();
+        } catch (GbRuntimeException error) {
+            System.err.println(error.diagnostic());
+            System.exit(1);
         }
-        return new String(line, 0, length, StandardCharsets.UTF_8);
     }
 
     public static String trim(String value) {

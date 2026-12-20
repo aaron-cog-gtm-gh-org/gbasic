@@ -1,6 +1,8 @@
 package org.gbasic.migration.examples.adventure;
 
 import org.gbasic.migration.runtime.GbConsole;
+import org.gbasic.migration.runtime.GbOps;
+import org.gbasic.migration.runtime.GbRuntimeException;
 
 import java.io.InputStream;
 import java.io.PrintStream;
@@ -11,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 
 public final class Adventure {
+    private static final String SOURCE = "examples/adventure/adventure.bas";
     private static final Set<String> DIRECTIONS = Set.of("north", "south", "east", "west");
     private static final Map<String, Room> ROOMS = Map.of(
             "cellar", new Room("The cellar is cold and low. Stone steps lead north.", "", Map.of("north", "hall")),
@@ -50,11 +53,16 @@ public final class Adventure {
     }
 
     public static void main(String[] args) {
-        play(System.in, System.out);
+        GbConsole.launch(() -> play(System.in, System.out));
     }
 
     public static void play(InputStream input, PrintStream output) {
-        new Adventure(new GbConsole(input, output)).play();
+        try {
+            new Adventure(new GbConsole(input, output)).play();
+        } catch (GbRuntimeException error) {
+            throw error.addFrame(new GbRuntimeException.Frame("play", null, SOURCE, error.line(), error.column()))
+                    .addCallerFrame(new GbRuntimeException.Frame("(top level)", null, SOURCE, 380, 1));
+        }
     }
 
     private void play() {
@@ -62,7 +70,7 @@ public final class Adventure {
         console.print("");
         describe();
         while (true) {
-            String command = GbConsole.lower(GbConsole.trim(console.input(">")));
+            String command = GbConsole.lower(console.trimmedInput(">", new GbOps.Site(SOURCE, 316, 9)));
             if (command.isEmpty()) {
                 continue;
             }

@@ -2,6 +2,8 @@ package org.gbasic.migration.examples.bag;
 
 import org.gbasic.migration.runtime.GbConsole;
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbOps;
+import org.gbasic.migration.runtime.GbRuntimeException;
 
 import java.io.InputStream;
 import java.io.PrintStream;
@@ -10,6 +12,7 @@ import java.util.List;
 import java.util.StringJoiner;
 
 public final class GeneratedAdventure {
+    private static final String SOURCE = "examples/bag/generated_adventure.bas";
     static final List<String> DIRECTIONS = List.of("north", "south", "east", "west", "up", "down");
     static final GbNumber ZERO = GbNumber.integer(0);
 
@@ -67,11 +70,16 @@ public final class GeneratedAdventure {
     }
 
     public static void main(String[] args) {
-        play(demo(), System.in, System.out);
+        GbConsole.launch(() -> play(demo(), System.in, System.out));
     }
 
     public static void play(Project project, InputStream input, PrintStream output) {
-        new GeneratedAdventure(project, new GbConsole(input, output)).play();
+        try {
+            new GeneratedAdventure(project, new GbConsole(input, output)).play();
+        } catch (GbRuntimeException error) {
+            throw error.addFrame(new GbRuntimeException.Frame("play", null, SOURCE, error.line(), error.column()))
+                    .addCallerFrame(new GbRuntimeException.Frame("(top level)", null, SOURCE, 324, 1));
+        }
     }
 
     public static Project demo() {
@@ -92,7 +100,7 @@ public final class GeneratedAdventure {
         console.print("");
         describe();
         while (true) {
-            String command = GbConsole.lower(GbConsole.trim(console.input(">")));
+            String command = GbConsole.lower(console.trimmedInput(">", new GbOps.Site(SOURCE, 166, 9)));
             if (command.isEmpty()) {
                 continue;
             }

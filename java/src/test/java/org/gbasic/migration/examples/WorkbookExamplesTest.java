@@ -280,7 +280,6 @@ class WorkbookExamplesTest {
         assertEquals("xlsx.try_open: cannot read " + missing, XlsxWorkbook.tryOpen(missing).message());
         assertEquals("xlsx.open: cannot read " + missing,
                 assertThrows(IOException.class, () -> XlsxWorkbook.open(missing)).getMessage());
-        assertThrows(IllegalArgumentException.class, () -> XlsxTryOpenTest.main(new String[0]));
     }
 
     @Test
