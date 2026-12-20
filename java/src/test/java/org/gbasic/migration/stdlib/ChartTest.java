@@ -1,5 +1,6 @@
 package org.gbasic.migration.stdlib;
 
+import org.gbasic.migration.runtime.Money;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -46,6 +47,20 @@ class ChartTest {
     }
 
     @Test
+    void stackedMoneyUsesExactTotalsForTicksAndSegmentEndpoints() {
+        var spec = Chart.y(Chart.x(Chart.spec("bar", Map.of("category", List.of("A"),
+                "first", List.of(Money.of("USD", "0.10")), "second", List.of(Money.of("USD", "0.20")),
+                "third", List.of(Money.of("USD", "0.30")))), "category"), List.of("first", "second", "third"));
+        String svg = Chart.render(Chart.options(spec, Map.of("stacked", true, "legend", false, "mark_keys", true,
+                "width", 100, "height", 60, "margin_left", 0, "margin_right", 0, "margin_top", 0, "margin_bottom", 0)));
+        assertTrue(svg.contains("y=\"50\" width=\"80\" height=\"10\" fill=\"#000000\" data-series=\"first\""));
+        assertTrue(svg.contains("y=\"30\" width=\"80\" height=\"20\" fill=\"#E69F00\" data-series=\"second\""));
+        assertTrue(svg.contains("y=\"0\" width=\"80\" height=\"30\" fill=\"#56B4E9\" data-series=\"third\""));
+        assertTrue(svg.contains(">0.1</text>"));
+        assertFalse(svg.contains(">0.8</text>"));
+    }
+
+    @Test
     void histogramIncludesMaximumAndPieUsesWholeCircleBranch() {
         var s = Chart.x(Chart.spec("histogram", Map.of("v", List.of(0, 1, 2))), "v");
         String hist = Chart.render(Chart.options(s, Map.of("bins", 2, "mark_keys", true)));
@@ -55,6 +70,14 @@ class ChartTest {
         assertTrue(pie.contains("<circle "));
         assertTrue(pie.contains(">A 100%</text>"));
         assertTrue(pie.contains(">B 0%</text>"));
+    }
+
+    @Test
+    void pieUsesTheFullMoneyAmountInsteadOfRoundedDisplayText() {
+        String pie = Chart.pie(Map.of("x", List.of("A", "B"),
+                "y", List.of(Money.of("USD", "0.001"), Money.of("USD", "0.003"))), "x", "y");
+        assertTrue(pie.contains(">A 25%</text>"));
+        assertTrue(pie.contains(">B 75%</text>"));
     }
 
     @Test

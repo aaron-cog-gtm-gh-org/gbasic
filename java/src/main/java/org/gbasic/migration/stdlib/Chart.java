@@ -5,6 +5,9 @@ import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.Money;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,6 +18,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
 
+import static java.math.BigDecimal.ONE;
+import static java.math.BigDecimal.ZERO;
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 
 public final class Chart {
@@ -104,10 +109,37 @@ public final class Chart {
     }
 
     private static String display(Object value) { return GbPrint.format(value); }
-    private static double plottable(Object value) {
-        double d = value instanceof GbNumber || value instanceof Number ? decimal(value)
-                : value instanceof Money m ? Double.parseDouble(m.toString()) : Double.NaN;
-        return Double.isFinite(d) ? d : Double.NaN;
+    private static BigDecimal plottable(Object value) {
+        if (value instanceof Money money) return money.amount();
+        if (value instanceof GbNumber n && n.kind() != GbNumber.Kind.INEXACT) return n.exactValue();
+        if (value instanceof Number n && !(n instanceof Double || n instanceof Float)) {
+            return new BigDecimal(n.toString());
+        }
+        if (!(value instanceof GbNumber || value instanceof Number)) return null;
+        double d = decimal(value);
+        return Double.isFinite(d) ? BigDecimal.valueOf(d) : null;
+    }
+
+    private static BigDecimal option(Opt o, String key, BigDecimal fallback) {
+        if (!o.has(key)) return fallback;
+        Object value = o.get(key);
+        BigDecimal number = plottable(value);
+        return number == null ? new BigDecimal(display(value)) : number;
+    }
+
+    private static BigDecimal ratio(BigDecimal numerator, BigDecimal denominator) {
+        return numerator.divide(denominator, MathContext.DECIMAL128);
+    }
+
+    private static String fmt(BigDecimal value, int digits, boolean separators, boolean keep) {
+        BigDecimal rounded = value.setScale(digits, RoundingMode.HALF_UP);
+        String text = (keep ? rounded : rounded.stripTrailingZeros()).toPlainString();
+        if (!separators) return text;
+        int end = text.indexOf('.');
+        if (end < 0) end = text.length();
+        var grouped = new StringBuilder(text);
+        for (int i = end - 3; i > (text.startsWith("-") ? 1 : 0); i -= 3) grouped.insert(i, ',');
+        return grouped.toString();
     }
 
     private static double round(double n) { return Math.copySign(Math.floor(Math.abs(n) + 0.5), n); }
@@ -136,8 +168,8 @@ public final class Chart {
         return (o.has(axis + "_prefix") ? o.text(axis + "_prefix") : "") + value
                 + (o.has(axis + "_suffix") ? o.text(axis + "_suffix") : "");
     }
-    private static String label(double v, int places, String axis, Opt o) {
-        return label(fmt(v * o.number(axis + "_scale", 1), (int) o.number(axis + "_decimals", places),
+    private static String label(BigDecimal v, int places, String axis, Opt o) {
+        return label(fmt(v.multiply(option(o, axis + "_scale", ONE)), (int) o.number(axis + "_decimals", places),
                 true, o.has(axis + "_decimals")), axis, o);
     }
 
@@ -170,36 +202,45 @@ public final class Chart {
                 .append('>').append(xml(value)).append("</text>");
     }
 
-    private record Ticks(double lo, double hi, List<Double> points, int places) {}
+    private record Ticks(BigDecimal lo, BigDecimal hi, List<BigDecimal> points, int places) {
+        BigDecimal fraction(BigDecimal value) { return ratio(value.subtract(lo), hi.subtract(lo)); }
+    }
 
-    private static Ticks ticks(double lo, double hi, double maximum, boolean whole) {
-        if (lo == hi) { lo--; hi++; }
+    private static Ticks ticks(BigDecimal lo, BigDecimal hi, double maximum, boolean whole) {
+        if (lo.compareTo(hi) == 0) { lo = lo.subtract(ONE); hi = hi.add(ONE); }
         if (maximum == 0) throw new ArithmeticException("division by zero");
-        double raw = (hi - lo) / maximum;
-        double mag = Math.pow(10, Math.floor(Math.log10(raw)));
-        double norm = raw / mag;
-        double step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag;
-        if (whole && step < 1) step = 1;
-        double low = Math.floor(lo / step) * step;
-        double high = Math.ceil(hi / step) * step;
-        double count = round((high - low) / step) + 1;
-        double keep = count > maximum + 1 ? Math.ceil(count / (maximum + 1)) : 1;
-        var points = new ArrayList<Double>();
-        for (double i = 0; i < count && keep > 0; i += keep) points.add(low + i * step);
-        int digits = step == Math.floor(step) ? 0 : step * 10 == Math.floor(step * 10) ? 1 : 2;
+        BigDecimal range = hi.subtract(lo), limit = BigDecimal.valueOf(maximum);
+        if (range.signum() < 0 || maximum < 0) return new Ticks(lo, hi, List.of(), 0);
+        int exponent = range.precision() - range.scale() - limit.precision() + limit.scale();
+        BigDecimal step = ONE.scaleByPowerOfTen(exponent);
+        if (range.compareTo(step.multiply(limit)) < 0) step = step.scaleByPowerOfTen(-1);
+        BigDecimal magnitude = step;
+        for (String candidate : List.of("1", "2", "2.5", "5", "10")) {
+            step = magnitude.multiply(new BigDecimal(candidate));
+            if (range.compareTo(step.multiply(limit)) <= 0) break;
+        }
+        if (whole) step = step.max(ONE);
+        BigDecimal low = lo.divide(step, 0, RoundingMode.FLOOR).multiply(step);
+        BigDecimal high = hi.divide(step, 0, RoundingMode.CEILING).multiply(step);
+        BigDecimal count = high.subtract(low).divide(step).add(ONE);
+        BigDecimal maxCount = limit.add(ONE);
+        BigDecimal keep = count.compareTo(maxCount) > 0 ? count.divide(maxCount, 0, RoundingMode.CEILING) : ONE;
+        var points = new ArrayList<BigDecimal>();
+        for (BigDecimal i = ZERO; i.compareTo(count) < 0; i = i.add(keep)) points.add(low.add(step.multiply(i)));
+        int digits = Math.max(0, Math.min(2, step.stripTrailingZeros().scale()));
         return new Ticks(low, high, points, digits);
     }
 
     private static Ticks bands(int count, double max) {
         double step = count > max + 1 ? Math.ceil(count / (max + 1)) : 1;
-        var labels = new ArrayList<Double>();
-        for (double i = 0; i < count && step > 0; i += step) labels.add(i);
-        return new Ticks(-0.5, count - 0.5, labels, 0);
+        var labels = new ArrayList<BigDecimal>();
+        for (double i = 0; i < count && step > 0; i += step) labels.add(BigDecimal.valueOf(i));
+        return new Ticks(BigDecimal.valueOf(-0.5), BigDecimal.valueOf(count - 0.5), labels, 0);
     }
 
     private record Box(double x0, double x1, double y0, double y1) {
-        double x(double v, Ticks tx) { return x0 + (v - tx.lo) * (x1 - x0) / (tx.hi - tx.lo); }
-        double y(double v, Ticks ty) { return y1 - (v - ty.lo) * (y1 - y0) / (ty.hi - ty.lo); }
+        double x(BigDecimal v, Ticks tx) { return x0 + tx.fraction(v).doubleValue() * (x1 - x0); }
+        double y(BigDecimal v, Ticks ty) { return y1 - ty.fraction(v).doubleValue() * (y1 - y0); }
     }
     private static double titleSpace(Opt o) { return o.has("title") ? round(o.font() * 1.5) + 6 : 0; }
     private static Box box(Opt o, List<String> labels, boolean legend) {
@@ -213,7 +254,7 @@ public final class Chart {
         tag(b, "line", "", "x1", coord(x1), "y1", coord(y1), "x2", coord(x2), "y2", coord(y2), "stroke", color);
     }
     private static void axes(StringBuilder b, Opt o, Box box, Ticks tx, Ticks ty, List<String> xl, List<String> yl) {
-        if (o.flag("grid")) for (double t : ty.points) line(b, box.x0, box.y(t, ty), box.x1, box.y(t, ty), "#dddddd");
+        if (o.flag("grid")) for (BigDecimal t : ty.points) line(b, box.x0, box.y(t, ty), box.x1, box.y(t, ty), "#dddddd");
         line(b, box.x0, box.y1, box.x1, box.y1, "#333333");
         line(b, box.x0, box.y0, box.x0, box.y1, "#333333");
         for (int i = 0; i < yl.size(); i++) {
@@ -278,12 +319,12 @@ public final class Chart {
     private static boolean numeric(Object v) {
         return v instanceof GbNumber || v instanceof Number || v instanceof Money;
     }
-    private static double[] yValues(Spec s, String name, int size, boolean stacked) {
+    private static BigDecimal[] yValues(Spec s, String name, int size, boolean stacked) {
         var values = column(s, name);
         if (values.size() != size) {
             throw fail("column '" + name + "' has " + values.size() + " rows; the x column has " + size);
         }
-        double[] out = new double[size];
+        BigDecimal[] out = new BigDecimal[size];
         for (int i = 0; i < size; i++) {
             Object value = values.get(i);
             if (value != UNKNOWN && !numeric(value)) {
@@ -291,20 +332,25 @@ public final class Chart {
                         + " values; charts plot numbers (categories belong on a bar chart's x axis)");
             }
             out[i] = plottable(value);
-            if (stacked && out[i] < 0) throw fail("stacked bars with negative values are refused (a naive stack overlaps); use grouped bars");
+            if (stacked && out[i] != null && out[i].signum() < 0) throw fail("stacked bars with negative values are refused (a naive stack overlaps); use grouped bars");
         }
         return out;
     }
     private static final class Domain {
-        double lo = 0, hi = 1;
+        BigDecimal lo = ZERO, hi = ONE;
         boolean seen;
-        void add(double n) {
+        void add(BigDecimal n) {
             if (!seen) { lo = hi = n; seen = true; }
-            else { lo = Math.min(lo, n); hi = Math.max(hi, n); }
+            else { lo = lo.min(n); hi = hi.max(n); }
         }
-        void widen() { if (lo == hi) { lo -= 0.5; hi += 0.5; } }
+        void widen() {
+            if (lo.compareTo(hi) == 0) {
+                lo = lo.subtract(BigDecimal.valueOf(0.5));
+                hi = hi.add(BigDecimal.valueOf(0.5));
+            }
+        }
     }
-    private static boolean present(double v) { return !Double.isNaN(v); }
+    private static boolean present(BigDecimal v) { return v != null; }
     private static boolean legendEnabled(Spec s, Opt o) { return o.has("legend") ? o.flag("legend") : s.y.size() > 1; }
     private static List<String> numericLabels(Ticks t, String axis, Opt o) {
         return t.points.stream().map(n -> label(n, t.places, axis, o)).toList();
@@ -325,39 +371,40 @@ public final class Chart {
         }
         if (date != null && (ordinal || numeric)) throw fail("column '" + s.x + "' mixes dates with other values");
         if (ordinal && numeric) throw fail("column '" + s.x + "' mixes categories and numbers; an axis cannot be both");
-        double[] xx = new double[original.size()];
+        BigDecimal[] xx = new BigDecimal[original.size()];
         for (int i = 0; i < xx.length; i++) {
             Object v = original.get(i);
-            xx[i] = v == UNKNOWN ? Double.NaN : date != null
-                    ? ChronoUnit.SECONDS.between(date.value(), ((GbDateTime) v).value()) / 86400.0
-                    : ordinal ? cats.get(display(v)) : plottable(v);
+            xx[i] = v == UNKNOWN ? null : date != null
+                    ? ratio(BigDecimal.valueOf(ChronoUnit.SECONDS.between(date.value(), ((GbDateTime) v).value())),
+                            BigDecimal.valueOf(86400))
+                    : ordinal ? BigDecimal.valueOf(cats.get(display(v))) : plottable(v);
         }
-        var ys = new ArrayList<double[]>();
+        var ys = new ArrayList<BigDecimal[]>();
         var dx = new Domain();
         var dy = new Domain();
         for (String name : s.y) {
-            double[] yy = yValues(s, name, xx.length, false);
+            BigDecimal[] yy = yValues(s, name, xx.length, false);
             ys.add(yy);
             for (int i = 0; i < xx.length; i++) if (present(xx[i]) && present(yy[i])) {
                 dx.add(xx[i]); dy.add(yy[i]);
             }
         }
-        if (s.kind.equals("area")) { dy.lo = Math.min(dy.lo, 0); dy.hi = Math.max(dy.hi, 0); }
+        if (s.kind.equals("area")) { dy.lo = dy.lo.min(ZERO); dy.hi = dy.hi.max(ZERO); }
         if (ordinal && (o.has("x_min") || o.has("x_max"))) {
             throw fail("x_min/x_max are numeric bounds and column '" + s.x + "' is categorical; drop the rows you do not want");
         }
         Ticks tx = ordinal ? bands(cats.size(), o.number("max_ticks_x"))
-                : ticks(o.number("x_min", dx.lo), o.number("x_max", dx.hi), o.number("max_ticks_x"), date != null);
-        Ticks ty = ticks(o.number("y_min", dy.lo), o.number("y_max", dy.hi), o.number("max_ticks_y"), false);
+                : ticks(option(o, "x_min", dx.lo), option(o, "x_max", dx.hi), o.number("max_ticks_x"), date != null);
+        Ticks ty = ticks(option(o, "y_min", dy.lo), option(o, "y_max", dy.hi), o.number("max_ticks_y"), false);
         if ((ordinal || date != null) && (o.has("x_decimals") || o.has("x_scale"))) {
             throw fail("x_decimals/x_scale format numbers and this x axis is not numeric");
         }
         List<String> xl = new ArrayList<>();
         var categories = new ArrayList<>(cats.keySet());
-        for (double t : tx.points) {
-            String v = date != null ? label(new GbDateTime(date.value().plusDays((long) round(t)),
+        for (BigDecimal t : tx.points) {
+            String v = date != null ? label(new GbDateTime(date.value().plusDays(t.setScale(0, RoundingMode.HALF_UP).longValue()),
                     date.precision(), date.timeOnly()).toString(), "x", o)
-                    : ordinal ? label(categories.get((int) t), "x", o) : label(t, tx.places, "x", o);
+                    : ordinal ? label(categories.get(t.intValue()), "x", o) : label(t, tx.places, "x", o);
             xl.add(v);
         }
         var yl = numericLabels(ty, "y", o);
@@ -368,12 +415,12 @@ public final class Chart {
         axes(b, o, box, tx, ty, xl, yl);
         if (!dy.seen) noData(b, box);
         for (int j = 0; dy.seen && j < ys.size(); j++) {
-            double[] yy = ys.get(j);
+            BigDecimal[] yy = ys.get(j);
             String name = s.y.get(j), color = o.color(j);
             var run = new ArrayList<String>();
             var path = new StringJoiner(" ");
             String startX = "", endX = "";
-            String baseline = coord(box.y(0, ty));
+            String baseline = coord(box.y(ZERO, ty));
             for (int i = 0; i <= xx.length; i++) {
                 if (i == xx.length || !present(xx[i]) || !present(yy[i])) {
                     if (s.kind.equals("area") && run.size() >= 2) {
@@ -428,20 +475,20 @@ public final class Chart {
         List<String> cats = categories(s, column(s, s.x), "bar");
         int n = cats.size(), count = s.y.size();
         boolean stacked = o.flag("stacked");
-        var ys = new ArrayList<double[]>();
+        var ys = new ArrayList<BigDecimal[]>();
         for (String name : s.y) ys.add(yValues(s, name, n, stacked));
-        double lo = 0, hi = 0;
+        BigDecimal lo = ZERO, hi = ZERO;
         for (int i = 0; i < n; i++) {
-            double sum = 0;
-            for (double[] series : ys) if (present(series[i])) {
-                if (stacked) sum += series[i];
-                else { lo = Math.min(lo, series[i]); hi = Math.max(hi, series[i]); }
+            BigDecimal sum = ZERO;
+            for (BigDecimal[] series : ys) if (present(series[i])) {
+                if (stacked) sum = sum.add(series[i]);
+                else { lo = lo.min(series[i]); hi = hi.max(series[i]); }
             }
-            if (stacked) hi = Math.max(hi, sum);
+            if (stacked) hi = hi.max(sum);
         }
-        lo = o.number("y_min", lo);
-        hi = o.number("y_max", hi);
-        if (lo == hi) hi = lo + 1;
+        lo = option(o, "y_min", lo);
+        hi = option(o, "y_max", hi);
+        if (lo.compareTo(hi) == 0) hi = lo.add(ONE);
         Ticks ty = ticks(lo, hi, o.number("max_ticks_y"), false), tx = bands(n, o.number("max_ticks_x"));
         var yl = numericLabels(ty, "y", o);
         boolean legend = legendEnabled(s, o);
@@ -452,15 +499,16 @@ public final class Chart {
         if (n == 0) throw new ArithmeticException("division by zero");
         double band = (box.x1 - box.x0) / n, barWidth = band * 0.8 / (stacked ? 1 : count);
         for (int i = 0; i < n; i++) {
-            double cum = 0;
+            BigDecimal cum = ZERO;
             for (int j = 0; j < count; j++) {
-                double v = ys.get(j)[i];
-                if (!present(v) || v == 0) continue;
+                BigDecimal v = ys.get(j)[i];
+                if (!present(v) || v.signum() == 0) continue;
                 double x = box.x0 + i * band + band * 0.1 + (stacked ? 0 : j * barWidth);
-                double a = roundedCoord(box.y(cum + v, ty)), z = roundedCoord(box.y(cum, ty));
+                BigDecimal end = cum.add(v);
+                double a = roundedCoord(box.y(end, ty)), z = roundedCoord(box.y(cum, ty));
                 tag(b, "rect", mark(o, s.y.get(j), cats.get(i)), "x", coord(x), "y", coord(Math.min(a, z)),
                         "width", coord(barWidth), "height", coord(Math.abs(z - a)), "fill", o.color(j));
-                if (stacked) cum += v;
+                if (stacked) cum = end;
             }
         }
         if (legend) legendSeries(b, o, s.y, box);
@@ -471,29 +519,30 @@ public final class Chart {
     private static double roundedCoord(double n) { return Double.parseDouble(coord(n)); }
 
     private static String hist(Spec s, Opt o) {
-        var vals = new ArrayList<Double>();
+        var vals = new ArrayList<BigDecimal>();
         var domain = new Domain();
         for (Object value : column(s, s.x)) {
             if (value != UNKNOWN && !numeric(value)) {
                 throw fail("column '" + s.x + "' holds " + Frame.type(value) + " values; a histogram bins numbers");
             }
-            double v = plottable(value);
+            BigDecimal v = plottable(value);
             if (present(v)) { domain.add(v); vals.add(v); }
         }
         domain.widen();
         double nbins = Math.max(1, o.number("bins", Math.ceil(Math.sqrt(vals.size()))));
         int[] counts = new int[(int) Math.ceil(nbins)];
-        double width = (domain.hi - domain.lo) / nbins;
+        BigDecimal bins = BigDecimal.valueOf(nbins);
+        BigDecimal range = domain.hi.subtract(domain.lo);
         int max = 1;
-        for (double v : vals) {
-            double index = Math.floor((v - domain.lo) / width);
-            if (index >= nbins) index = nbins - 1;
-            if (index != Math.floor(index)) throw new IllegalArgumentException("array index must be a whole number");
-            int count = ++counts[(int) Math.max(0, index)];
+        for (BigDecimal v : vals) {
+            BigDecimal index = v.subtract(domain.lo).multiply(bins).divide(range, 0, RoundingMode.FLOOR);
+            if (index.compareTo(bins) >= 0) index = bins.subtract(ONE);
+            if (index.stripTrailingZeros().scale() > 0) throw new IllegalArgumentException("array index must be a whole number");
+            int count = ++counts[index.max(ZERO).intValue()];
             max = Math.max(count, max);
         }
         Ticks tx = ticks(domain.lo, domain.hi, o.number("max_ticks_x"), false);
-        Ticks ty = ticks(0, max, o.number("max_ticks_y"), true);
+        Ticks ty = ticks(ZERO, BigDecimal.valueOf(max), o.number("max_ticks_y"), true);
         var yl = numericLabels(ty, "y", o);
         Box box = box(o, yl, false);
         var b = new StringBuilder();
@@ -501,9 +550,10 @@ public final class Chart {
         axes(b, o, box, tx, ty, numericLabels(tx, "x", o), yl);
         if (vals.isEmpty()) noData(b, box);
         for (int i = 0; i < counts.length; i++) if (counts[i] > 0) {
-            double lo = domain.lo + i * width, hi = domain.lo + (i + 1) * width;
+            BigDecimal lo = domain.lo.add(ratio(range.multiply(BigDecimal.valueOf(i)), bins));
+            BigDecimal hi = domain.lo.add(ratio(range.multiply(BigDecimal.valueOf(i + 1)), bins));
             double left = roundedCoord(box.x(lo, tx)), right = roundedCoord(box.x(hi, tx));
-            double top = roundedCoord(box.y(counts[i], ty));
+            double top = roundedCoord(box.y(BigDecimal.valueOf(counts[i]), ty));
             String key = fmt(lo, tx.places, false, false) + ".." + fmt(hi, tx.places, false, false);
             tag(b, "rect", mark(o, s.x, key), "x", coord(left), "y", coord(top), "width", coord(right - left),
                     "height", coord(box.y1 - top), "fill", o.color(0), "stroke", "#ffffff", "stroke-width", 1);
@@ -523,8 +573,8 @@ public final class Chart {
         }
         demandPalette(n, "slices", o);
         var cats = new ArrayList<String>();
-        double[] vs = new double[n];
-        double total = 0;
+        BigDecimal[] vs = new BigDecimal[n];
+        BigDecimal total = ZERO;
         for (int i = 0; i < n; i++) {
             Object label = labels.get(i);
             if (label == UNKNOWN) throw fail("column '" + s.x + "' has an unknown category; a slice needs a name");
@@ -536,32 +586,34 @@ public final class Chart {
                     + " values; charts plot numbers (categories belong on a bar chart's x axis)");
             vs[i] = plottable(value);
             if (!present(vs[i])) throw fail("category '" + key + "' has an unknown value; a pie needs every share (a missing share misstates the others)");
-            if (vs[i] < 0) throw fail("category '" + key + "' is negative; a pie cannot show a negative share");
-            total += vs[i];
+            if (vs[i].signum() < 0) throw fail("category '" + key + "' is negative; a pie cannot show a negative share");
+            total = total.add(vs[i]);
         }
-        if (total <= 0) throw fail("the shares sum to zero; there is nothing to divide");
+        if (total.signum() == 0) throw fail("the shares sum to zero; there is nothing to divide");
         double top = o.number("margin_top", 12 + titleSpace(o) + o.font() + 8);
         double cx = o.w() / 2, cy = top + (o.h() - top - 12) / 2;
         double r = Math.min((o.h() - top - 12) / 2 * 0.85, (o.w() - 24) / 2);
         var b = new StringBuilder();
         svg(b, o, true);
-        double acc = 0;
+        BigDecimal acc = ZERO;
         for (int i = 0; i < n; i++) {
-            double frac = vs[i] / total;
-            if (frac >= 1) tag(b, "circle", "", "cx", coord(cx), "cy", coord(cy), "r", coord(r), "fill", o.color(i));
-            else if (frac > 0) {
-                double a0 = -Math.PI / 2 + acc * 2 * Math.PI, a1 = -Math.PI / 2 + (acc + frac) * 2 * Math.PI;
+            BigDecimal end = acc.add(vs[i]);
+            if (vs[i].compareTo(total) == 0) tag(b, "circle", "", "cx", coord(cx), "cy", coord(cy), "r", coord(r), "fill", o.color(i));
+            else if (vs[i].signum() > 0) {
+                double a0 = -Math.PI / 2 + ratio(acc, total).doubleValue() * 2 * Math.PI;
+                double a1 = -Math.PI / 2 + ratio(end, total).doubleValue() * 2 * Math.PI;
                 String path = "M" + coord(cx) + " " + coord(cy) + " L" + coord(cx + r * sin(a0 + Math.PI / 2))
                         + " " + coord(cy + r * sin(a0)) + " A" + coord(r) + " " + coord(r) + " 0 "
-                        + (frac > 0.5 ? 1 : 0) + " 1 " + coord(cx + r * sin(a1 + Math.PI / 2)) + " "
+                        + (vs[i].add(vs[i]).compareTo(total) > 0 ? 1 : 0) + " 1 " + coord(cx + r * sin(a1 + Math.PI / 2)) + " "
                         + coord(cy + r * sin(a1)) + " Z";
                 tag(b, "path", mark(o, name, cats.get(i)), "d", path, "fill", o.color(i), "stroke", "#ffffff", "stroke-width", 1);
             }
-            acc += frac;
+            acc = end;
         }
         double x = 12;
         for (int i = 0; i < n; i++) {
-            x = legend(b, o, cats.get(i) + " " + fmt(vs[i] / total * 100, 1, false, false) + "%", i, x, top - o.font() + 2);
+            BigDecimal percent = vs[i].scaleByPowerOfTen(2).divide(total, 1, RoundingMode.HALF_UP);
+            x = legend(b, o, cats.get(i) + " " + fmt(percent, 1, false, false) + "%", i, x, top - o.font() + 2);
         }
         title(b, o);
         return b.append("</svg>").toString();
@@ -590,10 +642,10 @@ public final class Chart {
             Object v = ((List<?>) matrix.get(i)).get(j);
             if (v != UNKNOWN && !numeric(v)) throw fail("matrix cell (" + i + "," + j + ") holds "
                     + Frame.type(v) + " values; a heatmap colors numbers");
-            double value = plottable(v);
+            BigDecimal value = plottable(v);
             if (present(value)) d.add(value);
         }
-        d.lo = o.number("heat_min", d.lo); d.hi = o.number("heat_max", d.hi); d.widen();
+        d.lo = option(o, "heat_min", d.lo); d.hi = option(o, "heat_max", d.hi); d.widen();
         double left = o.number("margin_left", rows.stream().map(Chart::display).mapToDouble(o::estimate).max().orElse(0) + 10);
         double top = o.number("margin_top", o.font() + 10 + titleSpace(o));
         if (nc == 0 || nr == 0) throw new ArithmeticException("division by zero");
@@ -606,33 +658,40 @@ public final class Chart {
         for (int i = 0; i < nr; i++) text(b, left - 6, top + i * ch + ch / 2, display(rows.get(i)),
                 "text-anchor", "end", "dominant-baseline", "middle", "fill", "#333333");
         for (int i = 0; i < nr; i++) for (int j = 0; j < nc; j++) {
-            double v = plottable(((List<?>) matrix.get(i)).get(j));
-            double t = Math.max(0, Math.min(1, (v - d.lo) / (d.hi - d.lo)));
+            BigDecimal v = plottable(((List<?>) matrix.get(i)).get(j));
+            BigDecimal t = present(v) ? ratio(v.subtract(d.lo), d.hi.subtract(d.lo)).max(ZERO).min(ONE) : ZERO;
             double x = left + j * cw, y = top + i * ch;
             tag(b, "rect", mark(o, display(cols.get(j)), display(rows.get(i))), "x", coord(x), "y", coord(y),
                     "width", coord(cw), "height", coord(ch), "fill", present(v) ? blend(o, t) : "#eeeeee", "stroke", "#ffffff");
             if (present(v) && o.flag("cell_values")) text(b, x + cw / 2, y + ch / 2, fmt(v, 2, false, false),
-                    "text-anchor", "middle", "dominant-baseline", "middle", "fill", t < .22 || t > .78 ? "#ffffff" : "#111111");
+                    "text-anchor", "middle", "dominant-baseline", "middle", "fill",
+                    t.compareTo(BigDecimal.valueOf(.22)) < 0 || t.compareTo(BigDecimal.valueOf(.78)) > 0 ? "#ffffff" : "#111111");
         }
         title(b, o);
         return b.append("</svg>").toString();
     }
 
-    private static String blend(Opt o, double t) {
+    private static String blend(Opt o, BigDecimal t) {
         var hex = HexFormat.of();
-        byte[] a = hex.parseHex(o.text(t > 0.5 ? "heat_mid" : "heat_lo").replace("#", ""));
-        byte[] b = hex.parseHex(o.text(t > 0.5 ? "heat_hi" : "heat_mid").replace("#", ""));
+        BigDecimal half = BigDecimal.valueOf(0.5);
+        boolean upper = t.compareTo(half) > 0;
+        byte[] a = hex.parseHex(o.text(upper ? "heat_mid" : "heat_lo").replace("#", ""));
+        byte[] b = hex.parseHex(o.text(upper ? "heat_hi" : "heat_mid").replace("#", ""));
         byte[] out = new byte[3];
-        double frac = t > 0.5 ? (t - 0.5) * 2 : t * 2;
-        for (int i = 0; i < 3; i++) out[i] = (byte) round((a[i] & 255) + ((b[i] & 255) - (a[i] & 255)) * frac);
+        BigDecimal offset = upper ? t.subtract(half) : t;
+        for (int i = 0; i < 3; i++) {
+            int start = a[i] & 255, end = b[i] & 255;
+            out[i] = offset.multiply(BigDecimal.valueOf(2L * (end - start))).add(BigDecimal.valueOf(start))
+                    .setScale(0, RoundingMode.HALF_UP).byteValue();
+        }
         return "#" + hex.formatHex(out);
     }
 
     private static String spark(Spec s, Opt o) {
         List<?> values = s.df.get(s.x);
-        double[] vals = (values == null ? List.of() : values).stream().mapToDouble(Chart::plottable).toArray();
+        BigDecimal[] vals = (values == null ? List.of() : values).stream().map(Chart::plottable).toArray(BigDecimal[]::new);
         var d = new Domain();
-        for (double v : vals) if (present(v)) d.add(v);
+        for (BigDecimal v : vals) if (present(v)) d.add(v);
         d.widen();
         var b = new StringBuilder();
         svg(b, o, false);
@@ -643,7 +702,7 @@ public final class Chart {
                 if (!present(vals[i])) pen = false;
                 else {
                     double x = 2 + i * (o.w() - 4) / (vals.length - 1);
-                    double y = o.h() - 2 - (vals[i] - d.lo) * (o.h() - 4) / (d.hi - d.lo);
+                    double y = o.h() - 2 - ratio(vals[i].subtract(d.lo), d.hi.subtract(d.lo)).doubleValue() * (o.h() - 4);
                     path.add((pen ? "L" : "M") + coord(x) + " " + coord(y));
                     pen = true;
                 }
