@@ -2,11 +2,13 @@ package org.gbasic.migration.runtime;
 
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -18,7 +20,7 @@ class XlsxWorkbookTest {
     void formulaEngineCoversOperatorsAndBuiltins() {
         XlsxFormulaEngine.EvalOutcome add = XlsxFormulaEngine.evaluate("=1+2*3", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY);
         assertFalse(add.unsupported());
-        assertEquals(7.0, add.value().num(), 1e-9);
+        assertEquals(new BigDecimal("7"), add.value().num());
 
         XlsxFormulaEngine.EvalOutcome cmp = XlsxFormulaEngine.evaluate("10<>5", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY);
         assertEquals(true, cmp.value().bool());
@@ -29,7 +31,7 @@ class XlsxWorkbookTest {
 
         XlsxFormulaEngine.EvalOutcome math = XlsxFormulaEngine.evaluate(
                 "ABS(-4.2) + INT(3.9) + LEN(\"hello\")", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY);
-        assertEquals(12.2, math.value().num(), 1e-9);
+        assertEquals(new BigDecimal("12.2"), math.value().num());
 
         XlsxFormulaEngine.EvalOutcome err = XlsxFormulaEngine.evaluate(
                 "ISERROR(1/0)", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY);
@@ -52,14 +54,14 @@ class XlsxWorkbookTest {
         XlsxFormulaEngine.EvalOutcome extra = XlsxFormulaEngine.evaluate(
                 "COUNTA(A1:A2, \"a\"\"b\") + (+1e1) - 1", "S",
                 (sh, r) -> "A1".equals(r) ? XlsxFormulaEngine.Val.num(5) : XlsxFormulaEngine.Val.str("hi"));
-        assertEquals(12.0, extra.value().num(), 1e-9);
+        assertEquals(new BigDecimal("12"), extra.value().num());
 
         assertEquals(true, XlsxFormulaEngine.evaluate("1<=1", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().bool());
         assertEquals(true, XlsxFormulaEngine.evaluate("2>=2", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().bool());
         assertEquals(true, XlsxFormulaEngine.evaluate("1<2", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().bool());
         assertEquals(true, XlsxFormulaEngine.evaluate("\"a\"=\"A\"", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().bool());
-        assertEquals(10.0, XlsxFormulaEngine.evaluate("SUM(Sheet2!A1:A2)", "S",
-                (sh, r) -> "Sheet2".equals(sh) ? XlsxFormulaEngine.Val.num(5) : XlsxFormulaEngine.Val.EMPTY).value().num(), 1e-9);
+        assertEquals(new BigDecimal("10"), XlsxFormulaEngine.evaluate("SUM(Sheet2!A1:A2)", "S",
+                (sh, r) -> "Sheet2".equals(sh) ? XlsxFormulaEngine.Val.num(5) : XlsxFormulaEngine.Val.EMPTY).value().num());
         assertEquals("second", XlsxFormulaEngine.evaluate("'Notes & Refs'!A1", "S",
                 (sh, r) -> "Notes & Refs".equals(sh) ? XlsxFormulaEngine.Val.str("second") : XlsxFormulaEngine.Val.EMPTY).value().str());
         assertEquals("#DIV/0!", XlsxFormulaEngine.evaluate("#DIV/0! + 1", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().str());
@@ -68,17 +70,40 @@ class XlsxWorkbookTest {
     }
 
     @Test
-    void setSupportsDateTimeGbNumberAndValidatesRefAndType() {
+    void formulaSumAvoidsDoubleAccumulationDrift() {
+        double doubleSum = 0.0;
+        for (int i = 0; i < 10; i++) {
+            doubleSum += 0.1d;
+        }
+        assertNotEquals(1.0d, doubleSum);
+
+        XlsxFormulaEngine.EvalOutcome tenDimes = XlsxFormulaEngine.evaluate(
+                "SUM(A1:A10)", "Ledger", (sh, r) -> XlsxFormulaEngine.Val.num(new BigDecimal("0.10")));
+        assertEquals(BigDecimal.ONE, tenDimes.value().num());
+
+        XlsxFormulaEngine.EvalOutcome hundredCents = XlsxFormulaEngine.evaluate(
+                "SUM(A1:A100)", "Ledger", (sh, r) -> XlsxFormulaEngine.Val.num(new BigDecimal("0.01")));
+        assertEquals(BigDecimal.ONE, hundredCents.value().num());
+    }
+
+    @Test
+    void setSupportsMoneyBigDecimalDateTimeGbNumberAndValidatesRefAndType() {
         XlsxWorkbook wb = XlsxWorkbook.open("examples/fixtures/xlsx/basic.xlsx");
 
         assertTrue(wb.set("Ledger", "C2", GbNumber.parse("42.5")));
-        assertEquals(42.5, ((Number) wb.cell("Ledger", "C2").value()).doubleValue(), 1e-9);
+        assertEquals(new BigDecimal("42.5"), wb.cell("Ledger", "C2").value());
+
+        assertTrue(wb.set("Ledger", "C6", Money.of("USD", "9999.99")));
+        assertEquals(new BigDecimal("9999.99"), wb.cell("Ledger", "C6").value());
+
+        assertTrue(wb.set("Ledger", "C7", new BigDecimal("12345678901234567.89")));
+        assertEquals(new BigDecimal("12345678901234567.89"), wb.cell("Ledger", "C7").value());
 
         assertTrue(wb.set("Ledger", "C3", GbDateTime.date(LocalDate.of(2023, 3, 15), GbDateTime.Precision.DAY)));
-        assertEquals(45000.0, ((Number) wb.cell("Ledger", "C3").value()).doubleValue(), 1e-9);
+        assertEquals(new BigDecimal("45000"), wb.cell("Ledger", "C3").value());
 
         assertTrue(wb.set("Ledger", "C4", GbDateTime.time(LocalTime.of(12, 0, 0), GbDateTime.Precision.SECOND)));
-        assertEquals(0.5, ((Number) wb.cell("Ledger", "C4").value()).doubleValue(), 1e-9);
+        assertEquals(new BigDecimal("0.5"), wb.cell("Ledger", "C4").value());
 
         assertThrows(XlsxException.class,
                 () -> wb.set("Ledger", "C5", GbDateTime.date(LocalDate.of(1899, 1, 1), GbDateTime.Precision.DAY)));

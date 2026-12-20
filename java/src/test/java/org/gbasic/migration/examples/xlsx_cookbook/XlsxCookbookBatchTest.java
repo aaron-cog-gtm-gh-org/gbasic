@@ -2,12 +2,14 @@ package org.gbasic.migration.examples.xlsx_cookbook;
 
 import org.gbasic.migration.runtime.GbDuration;
 import org.gbasic.migration.runtime.GoldenTestSupport;
+import org.gbasic.migration.runtime.Money;
 import org.gbasic.migration.runtime.XlsxException;
 import org.gbasic.migration.runtime.XlsxWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -75,10 +77,10 @@ class XlsxCookbookBatchTest {
     @Test
     void x03_v02_evaluateComputesLiveWithoutMutatingCache() {
         XlsxWorkbook wb = XlsxWorkbook.open("examples/fixtures/xlsx/basic.xlsx");
-        wb.set("Ledger", "B2", 2000);
-        assertEquals(1900.75, ((Number) wb.evaluate("Ledger", "B5")).doubleValue(), 1e-9);
+        wb.set("Ledger", "B2", Money.of("USD", "2000"));
+        assertEquals(new BigDecimal("1900.75"), wb.evaluate("Ledger", "B5"));
         // Cached value remains stale until recalc
-        assertEquals(1151.25, ((Number) wb.cell("Ledger", "B5").value()).doubleValue(), 1e-9);
+        assertEquals(new BigDecimal("1151.25"), wb.cell("Ledger", "B5").value());
     }
 
     @Test
@@ -95,7 +97,7 @@ class XlsxCookbookBatchTest {
         byte[] origVendor = wb.part("xl/customData/vendor.xml");
         assertNotNull(origVendor);
 
-        wb.set("Ledger", "B2", 9999.99);
+        wb.set("Ledger", "B2", Money.of("USD", "9999.99"));
         wb.set("Ledger", "A1", "Renamed");
         wb.set("Ledger", "B6", false);
 
@@ -108,6 +110,7 @@ class XlsxCookbookBatchTest {
 
         XlsxWorkbook reopened = XlsxWorkbook.open(first);
         assertArrayEquals(origVendor, reopened.part("xl/customData/vendor.xml"));
+        assertEquals(new BigDecimal("9999.99"), reopened.cell("Ledger", "B2").value());
     }
 
     @Test
@@ -135,7 +138,7 @@ class XlsxCookbookBatchTest {
         assertTrue(wb.set("Ledger", "Z99", new GbDuration(0, 0, 0, 1, 12, 0, 0)));
         XlsxWorkbook.Cell z99 = wb.cell("Ledger", "Z99");
         assertNotNull(z99);
-        assertEquals(1.5, ((Number) z99.value()).doubleValue(), 1e-9);
+        assertEquals(new BigDecimal("1.5"), z99.value());
     }
 
     @Test
@@ -184,10 +187,36 @@ class XlsxCookbookBatchTest {
         assertEquals(1, circ.evaluated());
         assertEquals(1, circ.changed());
         assertEquals(2, circ.circular());
-        assertEquals(30.0, ((Number) wb.cell("Circular", "B2").value()).doubleValue(), 1e-9);
+        assertEquals(new BigDecimal("30"), wb.cell("Circular", "B2").value());
 
         XlsxWorkbook.RecalcResult all = wb.recalc();
         assertTrue(all.evaluated() >= 3);
         assertEquals(2, all.circular());
+    }
+
+    @Test
+    void ledgerTotalsStayExactWhereDoubleAccumulationDrifts(@TempDir Path tempDir) {
+        // Control: IEEE 754 double drifts on 0.1 + 0.2 and on 10 * 0.1
+        double driftedPair = 0.1d + 0.2d;
+        assertFalse(driftedPair == 0.3d);
+
+        XlsxWorkbook wb = XlsxWorkbook.open("examples/fixtures/xlsx/basic.xlsx");
+        wb.set("Ledger", "B2", Money.of("USD", "0.10"));
+        wb.set("Ledger", "B3", Money.of("USD", "0.20"));
+
+        XlsxWorkbook.RecalcResult r = wb.recalc("Ledger");
+        assertEquals(2, r.evaluated());
+        assertEquals(2, r.changed());
+        assertEquals(new BigDecimal("0.3"), wb.cell("Ledger", "B5").value());
+        assertEquals(new BigDecimal("0.6"), wb.cell("Ledger", "D7").value());
+
+        // Round-trip through save + open preserves exact decimal text without binary drift
+        Path saved = tempDir.resolve("exact_ledger.xlsx");
+        wb.save(saved);
+        XlsxWorkbook reopened = XlsxWorkbook.open(saved);
+        assertEquals(new BigDecimal("0.1"), reopened.cell("Ledger", "B2").value());
+        assertEquals(new BigDecimal("0.2"), reopened.cell("Ledger", "B3").value());
+        assertEquals(new BigDecimal("0.3"), reopened.cell("Ledger", "B5").value());
+        assertEquals(new BigDecimal("0.6"), reopened.cell("Ledger", "D7").value());
     }
 }

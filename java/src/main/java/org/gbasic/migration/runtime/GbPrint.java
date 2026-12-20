@@ -70,6 +70,9 @@ public final class GbPrint {
         if (value instanceof Double number) {
             return formatDouble(number);
         }
+        if (value instanceof BigDecimal decimal) {
+            return formatBigDecimal(decimal);
+        }
         if (value instanceof GbNumber || value instanceof Money || value instanceof GbDateTime
                 || value instanceof GbDuration || value instanceof Integer || value instanceof Long
                 || value instanceof Boolean || value instanceof Missing || value instanceof GbFunction) {
@@ -124,5 +127,16 @@ public final class GbPrint {
             }
         }
         throw new AssertionError("17 significant digits must round-trip binary64");
+    }
+
+    public static String formatBigDecimal(BigDecimal value) {
+        if (value.compareTo(BigDecimal.ZERO) == 0) {
+            return "0";
+        }
+        BigDecimal stripped = value.stripTrailingZeros();
+        if (stripped.scale() < 0) {
+            stripped = stripped.setScale(0);
+        }
+        return stripped.toPlainString();
     }
 }

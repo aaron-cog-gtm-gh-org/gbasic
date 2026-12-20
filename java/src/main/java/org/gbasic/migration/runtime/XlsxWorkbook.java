@@ -14,6 +14,9 @@ import javax.xml.parsers.ParserConfigurationException;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,12 +44,14 @@ import java.util.zip.ZipInputStream;
 public final class XlsxWorkbook {
     private static final String MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private static final String REL_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private static final BigDecimal SECONDS_PER_DAY = BigDecimal.valueOf(86400);
+    private static final BigDecimal CHECK_TOLERANCE = new BigDecimal("1e-9");
 
     public record Dims(int firstRow, int lastRow, int firstCol, int lastCol) {}
 
     public record PartInfo(String name, int bytes, boolean modelled) {}
 
-    public record Cell(String ref, String kind, Object value, String formula, Double serial, String format) {}
+    public record Cell(String ref, String kind, Object value, String formula, BigDecimal serial, String format) {}
 
     public record CheckNote(String ref, String verdict, String formula, String computed, String cached, String blockedBy) {}
 
@@ -361,17 +366,18 @@ public final class XlsxWorkbook {
         int targetRow = parsedRef[1];
 
         // Validate value before mutating DOM so refusals leave no partial edits
-        Double serial = null;
+        BigDecimal serial = null;
         if (value instanceof GbDuration dur) {
             if (dur.years() != 0 || dur.months() != 0) {
                 throw new XlsxException("xlsx.set: a duration of months or years has no length in days, so no cell can hold it");
             }
-            serial = dur.totalSeconds() / 86400.0;
+            serial = BigDecimal.valueOf(dur.totalSeconds()).divide(SECONDS_PER_DAY, MathContext.DECIMAL128);
         } else if (value instanceof GbDateTime dt) {
             ensureStylesLoaded();
             if (dt.timeOnly()) {
                 var lt = dt.value().toLocalTime();
-                serial = (lt.getHour() * 3600.0 + lt.getMinute() * 60.0 + lt.getSecond()) / 86400.0;
+                long secs = lt.getHour() * 3600L + lt.getMinute() * 60L + lt.getSecond();
+                serial = BigDecimal.valueOf(secs).divide(SECONDS_PER_DAY, MathContext.DECIMAL128);
             } else {
                 long days = dt.value().toLocalDate().toEpochDay();
                 long s;
@@ -387,9 +393,10 @@ public final class XlsxWorkbook {
                         throw new XlsxException("xlsx.set: a spreadsheet holds no date before 1900-01-01");
                     }
                 }
-                serial = (double) s;
+                serial = BigDecimal.valueOf(s);
             }
-        } else if (!(value instanceof Number || value instanceof GbNumber || value instanceof Boolean || value instanceof String)) {
+        } else if (!(value instanceof BigDecimal || value instanceof Money || value instanceof GbNumber
+                || value instanceof Number || value instanceof Boolean || value instanceof String)) {
             throw new XlsxException("xlsx.set: value must be a number, boolean, text, date, datetime, time, duration or money");
         }
 
@@ -408,17 +415,34 @@ public final class XlsxWorkbook {
         if (serial != null) {
             cellEl.removeAttribute("t");
             Element v = doc.createElementNS(MAIN_NS, "v");
-            v.setTextContent(GbPrint.formatDouble(serial));
+            v.setTextContent(GbPrint.formatBigDecimal(serial));
             cellEl.appendChild(v);
-        } else if (value instanceof Number num) {
+        } else if (value instanceof BigDecimal bd) {
             cellEl.removeAttribute("t");
             Element v = doc.createElementNS(MAIN_NS, "v");
-            v.setTextContent(GbPrint.formatDouble(num.doubleValue()));
+            v.setTextContent(GbPrint.formatBigDecimal(bd));
+            cellEl.appendChild(v);
+        } else if (value instanceof Money money) {
+            cellEl.removeAttribute("t");
+            Element v = doc.createElementNS(MAIN_NS, "v");
+            v.setTextContent(GbPrint.formatBigDecimal(money.amount()));
             cellEl.appendChild(v);
         } else if (value instanceof GbNumber num) {
             cellEl.removeAttribute("t");
             Element v = doc.createElementNS(MAIN_NS, "v");
-            v.setTextContent(GbPrint.formatDouble(num.doubleValue()));
+            v.setTextContent(num.kind() == GbNumber.Kind.INEXACT
+                    ? GbPrint.formatDouble(num.doubleValue())
+                    : GbPrint.formatBigDecimal(num.exactValue()));
+            cellEl.appendChild(v);
+        } else if (value instanceof Integer || value instanceof Long) {
+            cellEl.removeAttribute("t");
+            Element v = doc.createElementNS(MAIN_NS, "v");
+            v.setTextContent(Long.toString(((Number) value).longValue()));
+            cellEl.appendChild(v);
+        } else if (value instanceof Number num) {
+            cellEl.removeAttribute("t");
+            Element v = doc.createElementNS(MAIN_NS, "v");
+            v.setTextContent(GbPrint.formatBigDecimal(BigDecimal.valueOf(num.doubleValue())));
             cellEl.appendChild(v);
         } else if (value instanceof Boolean b) {
             cellEl.setAttribute("t", "b");
@@ -637,7 +661,7 @@ public final class XlsxWorkbook {
         switch (val.kind()) {
             case NUMBER -> {
                 cellEl.removeAttribute("t");
-                v.setTextContent(GbPrint.formatDouble(val.num()));
+                v.setTextContent(GbPrint.formatBigDecimal(val.num()));
             }
             case BOOLEAN -> {
                 cellEl.setAttribute("t", "b");
@@ -675,9 +699,9 @@ public final class XlsxWorkbook {
 
     private static XlsxFormulaEngine.Val cellToVal(Cell c) {
         return switch (c.kind()) {
-            case "number" -> XlsxFormulaEngine.Val.num(((Number) c.value()).doubleValue());
+            case "number" -> XlsxFormulaEngine.Val.num((BigDecimal) c.value());
             case "date", "datetime", "time", "duration" ->
-                    XlsxFormulaEngine.Val.num(c.serial() != null ? c.serial() : 0.0);
+                    XlsxFormulaEngine.Val.num(c.serial() != null ? c.serial() : BigDecimal.ZERO);
             case "boolean" -> XlsxFormulaEngine.Val.bool((Boolean) c.value());
             case "text" -> XlsxFormulaEngine.Val.str((String) c.value());
             case "error" -> XlsxFormulaEngine.Val.err((String) c.value());
@@ -691,9 +715,10 @@ public final class XlsxWorkbook {
         }
         return switch (a.kind()) {
             case NUMBER -> {
-                double diff = Math.abs(a.num() - b.num());
-                double scale = Math.max(Math.abs(a.num()), Math.abs(b.num()));
-                yield diff <= (scale > 0.0 ? scale * 1e-9 : 0.0) || diff <= 1e-9;
+                BigDecimal diff = a.num().subtract(b.num()).abs();
+                BigDecimal scale = a.num().abs().max(b.num().abs());
+                yield diff.compareTo(scale.multiply(CHECK_TOLERANCE)) <= 0
+                        || diff.compareTo(CHECK_TOLERANCE) <= 0;
             }
             case BOOLEAN -> a.bool() == b.bool();
             case STRING, ERROR -> a.str().equals(b.str());
@@ -736,7 +761,7 @@ public final class XlsxWorkbook {
         if (vText == null || vText.isEmpty()) {
             return new Cell(ref, "empty", GbPrint.Missing.UNKNOWN, formula, null, null);
         }
-        double num = Double.parseDouble(vText.trim());
+        BigDecimal num = XlsxFormulaEngine.normalize(new BigDecimal(vText.trim()));
         String fmtCode = resolveFormatCode(sAttr);
         int numFmtId = resolveNumFmtId(sAttr);
         if (isDateFormat(numFmtId, fmtCode)) {
@@ -797,8 +822,8 @@ public final class XlsxWorkbook {
         return sb.toString();
     }
 
-    private static LocalDate serialToLocalDate(double serial, boolean is1904) {
-        long wholeDays = (long) Math.floor(serial);
+    private static LocalDate serialToLocalDate(BigDecimal serial, boolean is1904) {
+        long wholeDays = serial.setScale(0, RoundingMode.FLOOR).longValueExact();
         if (is1904) {
             return LocalDate.of(1904, 1, 1).plusDays(wholeDays);
         }

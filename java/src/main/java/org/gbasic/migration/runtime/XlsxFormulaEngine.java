@@ -1,6 +1,7 @@
 package org.gbasic.migration.runtime;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -10,33 +11,41 @@ import java.util.Set;
 import java.util.function.BiFunction;
 
 /**
- * Excel formula lexer, parser, dependency extractor, and evaluator matching gBASIC's xlsx module.
+ * Excel formula lexer, parser, dependency extractor, and exact {@link BigDecimal} evaluator
+ * matching gBASIC's xlsx module.
  */
 final class XlsxFormulaEngine {
+    private static final MathContext DIV_CONTEXT = MathContext.DECIMAL128;
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+
     enum Kind {
         EMPTY, NUMBER, BOOLEAN, STRING, ERROR
     }
 
-    record Val(Kind kind, double num, boolean bool, String str) {
-        static final Val EMPTY = new Val(Kind.EMPTY, 0.0, false, "");
+    record Val(Kind kind, BigDecimal num, boolean bool, String str) {
+        static final Val EMPTY = new Val(Kind.EMPTY, BigDecimal.ZERO, false, "");
 
-        static Val num(double d) {
-            if (!Double.isFinite(d)) {
+        static Val num(BigDecimal d) {
+            if (d == null) {
                 return err("#NUM!");
             }
-            return new Val(Kind.NUMBER, d == 0.0 ? 0.0 : d, false, "");
+            return new Val(Kind.NUMBER, normalize(d), false, "");
+        }
+
+        static Val num(long n) {
+            return new Val(Kind.NUMBER, BigDecimal.valueOf(n), false, "");
         }
 
         static Val bool(boolean b) {
-            return new Val(Kind.BOOLEAN, b ? 1.0 : 0.0, b, "");
+            return new Val(Kind.BOOLEAN, b ? BigDecimal.ONE : BigDecimal.ZERO, b, "");
         }
 
         static Val str(String s) {
-            return new Val(Kind.STRING, 0.0, false, s == null ? "" : s);
+            return new Val(Kind.STRING, BigDecimal.ZERO, false, s == null ? "" : s);
         }
 
         static Val err(String code) {
-            return new Val(Kind.ERROR, 0.0, false, code);
+            return new Val(Kind.ERROR, BigDecimal.ZERO, false, code);
         }
 
         Object toJavaValue() {
@@ -51,7 +60,7 @@ final class XlsxFormulaEngine {
         String toText() {
             return switch (kind) {
                 case EMPTY -> "";
-                case NUMBER -> GbPrint.formatDouble(num);
+                case NUMBER -> GbPrint.formatBigDecimal(num);
                 case BOOLEAN -> bool ? "TRUE" : "FALSE";
                 case STRING, ERROR -> str;
             };
@@ -65,6 +74,14 @@ final class XlsxFormulaEngine {
     private static final Set<String> VOLATILE_FUNCTIONS = Set.of("NOW", "TODAY", "RAND", "RANDBETWEEN");
 
     private XlsxFormulaEngine() {}
+
+    static BigDecimal normalize(BigDecimal value) {
+        if (value.compareTo(BigDecimal.ZERO) == 0) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal stripped = value.stripTrailingZeros();
+        return stripped.scale() < 0 ? stripped.setScale(0) : stripped;
+    }
 
     static boolean isVolatileFormula(String formula) {
         if (formula == null || formula.isEmpty()) {
@@ -444,7 +461,7 @@ final class XlsxFormulaEngine {
                 if (a.kind == Kind.ERROR) return a;
                 Val b = toNumber(right);
                 if (b.kind == Kind.ERROR) return b;
-                left = Val.num(op == TokType.PLUS ? a.num + b.num : a.num - b.num);
+                left = Val.num(op == TokType.PLUS ? a.num.add(b.num) : a.num.subtract(b.num));
             }
             return left;
         }
@@ -461,12 +478,12 @@ final class XlsxFormulaEngine {
                 Val b = toNumber(right);
                 if (b.kind == Kind.ERROR) return b;
                 if (op == TokType.STAR) {
-                    left = Val.num(a.num * b.num);
+                    left = Val.num(a.num.multiply(b.num));
                 } else {
-                    if (b.num == 0.0) {
+                    if (b.num.compareTo(BigDecimal.ZERO) == 0) {
                         left = Val.err("#DIV/0!");
                     } else {
-                        left = Val.num(a.num / b.num);
+                        left = Val.num(a.num.divide(b.num, DIV_CONTEXT));
                     }
                 }
             }
@@ -484,9 +501,25 @@ final class XlsxFormulaEngine {
                 if (a.kind == Kind.ERROR) return a;
                 Val b = toNumber(right);
                 if (b.kind == Kind.ERROR) return b;
-                left = Val.num(Math.pow(a.num, b.num));
+                left = powDecimal(a.num, b.num);
             }
             return left;
+        }
+
+        private static Val powDecimal(BigDecimal base, BigDecimal exp) {
+            try {
+                int intExp = exp.intValueExact();
+                if (intExp >= 0 && intExp <= 1000) {
+                    return Val.num(base.pow(intExp));
+                }
+            } catch (ArithmeticException ignored) {
+                // Non-integer exponent handled below
+            }
+            double r = Math.pow(base.doubleValue(), exp.doubleValue());
+            if (!Double.isFinite(r)) {
+                return Val.err("#NUM!");
+            }
+            return Val.num(BigDecimal.valueOf(r));
         }
 
         private Val parseUnary() {
@@ -500,7 +533,7 @@ final class XlsxFormulaEngine {
                 if (v.kind == Kind.ERROR) return v;
                 Val n = toNumber(v);
                 if (n.kind == Kind.ERROR) return n;
-                return Val.num(-n.num);
+                return Val.num(n.num.negate());
             }
             return parsePostfix();
         }
@@ -512,7 +545,7 @@ final class XlsxFormulaEngine {
                 if (v.kind == Kind.ERROR) return v;
                 Val n = toNumber(v);
                 if (n.kind == Kind.ERROR) return n;
-                v = Val.num(n.num / 100.0);
+                v = Val.num(n.num.divide(HUNDRED, DIV_CONTEXT));
             }
             return v;
         }
@@ -521,7 +554,7 @@ final class XlsxFormulaEngine {
             Token t = peek();
             if (t.type == TokType.NUMBER) {
                 next();
-                return Val.num(Double.parseDouble(t.text));
+                return Val.num(new BigDecimal(t.text));
             }
             if (t.type == TokType.STRING) {
                 next();
@@ -593,7 +626,6 @@ final class XlsxFormulaEngine {
         }
 
         private Arg parseArg() {
-            // Check for Sheet!A1:B2 or A1:B2 range
             int saved = pos;
             String sheet = currentSheet;
             if ((peek().type == TokType.IDENT || peek().type == TokType.QUOTED_SHEET)
@@ -637,31 +669,31 @@ final class XlsxFormulaEngine {
         private Val evalFunction(String fn, List<Arg> args) {
             switch (fn) {
                 case "SUM" -> {
-                    double sum = 0.0;
+                    BigDecimal sum = BigDecimal.ZERO;
                     for (Arg a : args) {
                         if (a.isRange) {
                             for (Val v : a.rangeVals) {
                                 if (v.kind == Kind.ERROR) return v;
-                                if (v.kind == Kind.NUMBER) sum += v.num;
+                                if (v.kind == Kind.NUMBER) sum = sum.add(v.num);
                             }
                         } else {
                             if (a.scalarVal.kind == Kind.ERROR) return a.scalarVal;
                             Val n = toNumber(a.scalarVal);
                             if (n.kind == Kind.ERROR) return n;
-                            sum += n.num;
+                            sum = sum.add(n.num);
                         }
                     }
                     return Val.num(sum);
                 }
                 case "AVERAGE" -> {
-                    double sum = 0.0;
+                    BigDecimal sum = BigDecimal.ZERO;
                     long count = 0;
                     for (Arg a : args) {
                         if (a.isRange) {
                             for (Val v : a.rangeVals) {
                                 if (v.kind == Kind.ERROR) return v;
                                 if (v.kind == Kind.NUMBER) {
-                                    sum += v.num;
+                                    sum = sum.add(v.num);
                                     count++;
                                 }
                             }
@@ -669,55 +701,49 @@ final class XlsxFormulaEngine {
                             if (a.scalarVal.kind == Kind.ERROR) return a.scalarVal;
                             Val n = toNumber(a.scalarVal);
                             if (n.kind == Kind.ERROR) return n;
-                            sum += n.num;
+                            sum = sum.add(n.num);
                             count++;
                         }
                     }
-                    return count == 0 ? Val.err("#DIV/0!") : Val.num(sum / count);
+                    return count == 0 ? Val.err("#DIV/0!") : Val.num(sum.divide(BigDecimal.valueOf(count), DIV_CONTEXT));
                 }
                 case "MIN" -> {
-                    double best = Double.POSITIVE_INFINITY;
-                    boolean found = false;
+                    BigDecimal best = null;
                     for (Arg a : args) {
                         if (a.isRange) {
                             for (Val v : a.rangeVals) {
                                 if (v.kind == Kind.ERROR) return v;
                                 if (v.kind == Kind.NUMBER) {
-                                    if (!found || v.num < best) best = v.num;
-                                    found = true;
+                                    if (best == null || v.num.compareTo(best) < 0) best = v.num;
                                 }
                             }
                         } else {
                             if (a.scalarVal.kind == Kind.ERROR) return a.scalarVal;
                             Val n = toNumber(a.scalarVal);
                             if (n.kind == Kind.ERROR) return n;
-                            if (!found || n.num < best) best = n.num;
-                            found = true;
+                            if (best == null || n.num.compareTo(best) < 0) best = n.num;
                         }
                     }
-                    return Val.num(found ? best : 0.0);
+                    return Val.num(best != null ? best : BigDecimal.ZERO);
                 }
                 case "MAX" -> {
-                    double best = Double.NEGATIVE_INFINITY;
-                    boolean found = false;
+                    BigDecimal best = null;
                     for (Arg a : args) {
                         if (a.isRange) {
                             for (Val v : a.rangeVals) {
                                 if (v.kind == Kind.ERROR) return v;
                                 if (v.kind == Kind.NUMBER) {
-                                    if (!found || v.num > best) best = v.num;
-                                    found = true;
+                                    if (best == null || v.num.compareTo(best) > 0) best = v.num;
                                 }
                             }
                         } else {
                             if (a.scalarVal.kind == Kind.ERROR) return a.scalarVal;
                             Val n = toNumber(a.scalarVal);
                             if (n.kind == Kind.ERROR) return n;
-                            if (!found || n.num > best) best = n.num;
-                            found = true;
+                            if (best == null || n.num.compareTo(best) > 0) best = n.num;
                         }
                     }
-                    return Val.num(found ? best : 0.0);
+                    return Val.num(best != null ? best : BigDecimal.ZERO);
                 }
                 case "COUNT" -> {
                     long count = 0;
@@ -751,7 +777,7 @@ final class XlsxFormulaEngine {
                     if (cond.kind == Kind.ERROR) return cond;
                     boolean truth = switch (cond.kind) {
                         case BOOLEAN -> cond.bool;
-                        case NUMBER -> cond.num != 0.0;
+                        case NUMBER -> cond.num.compareTo(BigDecimal.ZERO) != 0;
                         case EMPTY -> false;
                         default -> false;
                     };
@@ -775,19 +801,18 @@ final class XlsxFormulaEngine {
                     Val nd = toNumber(d);
                     if (nv.kind == Kind.ERROR) return nv;
                     if (nd.kind == Kind.ERROR) return nd;
-                    int digits = (int) nd.num;
-                    BigDecimal bd = BigDecimal.valueOf(nv.num).setScale(digits, RoundingMode.HALF_UP);
-                    return Val.num(bd.doubleValue());
+                    int digits = nd.num.intValue();
+                    return Val.num(nv.num.setScale(digits, RoundingMode.HALF_UP));
                 }
                 case "ABS" -> {
                     if (args.isEmpty()) return Val.err("#VALUE!");
                     Val v = toNumber(args.get(0).scalarVal);
-                    return v.kind == Kind.ERROR ? v : Val.num(Math.abs(v.num));
+                    return v.kind == Kind.ERROR ? v : Val.num(v.num.abs());
                 }
                 case "INT" -> {
                     if (args.isEmpty()) return Val.err("#VALUE!");
                     Val v = toNumber(args.get(0).scalarVal);
-                    return v.kind == Kind.ERROR ? v : Val.num(Math.floor(v.num));
+                    return v.kind == Kind.ERROR ? v : Val.num(v.num.setScale(0, RoundingMode.FLOOR));
                 }
                 case "AND" -> {
                     boolean result = true;
@@ -796,13 +821,13 @@ final class XlsxFormulaEngine {
                             for (Val v : a.rangeVals) {
                                 if (v.kind == Kind.ERROR) return v;
                                 if (v.kind == Kind.BOOLEAN) result &= v.bool;
-                                else if (v.kind == Kind.NUMBER) result &= (v.num != 0.0);
+                                else if (v.kind == Kind.NUMBER) result &= (v.num.compareTo(BigDecimal.ZERO) != 0);
                             }
                         } else {
                             Val v = a.scalarVal;
                             if (v.kind == Kind.ERROR) return v;
                             if (v.kind == Kind.BOOLEAN) result &= v.bool;
-                            else if (v.kind == Kind.NUMBER) result &= (v.num != 0.0);
+                            else if (v.kind == Kind.NUMBER) result &= (v.num.compareTo(BigDecimal.ZERO) != 0);
                         }
                     }
                     return Val.bool(result);
@@ -814,13 +839,13 @@ final class XlsxFormulaEngine {
                             for (Val v : a.rangeVals) {
                                 if (v.kind == Kind.ERROR) return v;
                                 if (v.kind == Kind.BOOLEAN) result |= v.bool;
-                                else if (v.kind == Kind.NUMBER) result |= (v.num != 0.0);
+                                else if (v.kind == Kind.NUMBER) result |= (v.num.compareTo(BigDecimal.ZERO) != 0);
                             }
                         } else {
                             Val v = a.scalarVal;
                             if (v.kind == Kind.ERROR) return v;
                             if (v.kind == Kind.BOOLEAN) result |= v.bool;
-                            else if (v.kind == Kind.NUMBER) result |= (v.num != 0.0);
+                            else if (v.kind == Kind.NUMBER) result |= (v.num.compareTo(BigDecimal.ZERO) != 0);
                         }
                     }
                     return Val.bool(result);
@@ -829,7 +854,7 @@ final class XlsxFormulaEngine {
                     if (args.isEmpty()) return Val.err("#VALUE!");
                     Val v = args.get(0).scalarVal;
                     if (v.kind == Kind.ERROR) return v;
-                    boolean b = v.kind == Kind.BOOLEAN ? v.bool : (v.kind == Kind.NUMBER && v.num != 0.0);
+                    boolean b = v.kind == Kind.BOOLEAN ? v.bool : (v.kind == Kind.NUMBER && v.num.compareTo(BigDecimal.ZERO) != 0);
                     return Val.bool(!b);
                 }
                 case "LEN" -> {
@@ -859,11 +884,11 @@ final class XlsxFormulaEngine {
         private static Val toNumber(Val v) {
             return switch (v.kind) {
                 case NUMBER -> v;
-                case EMPTY -> Val.num(0.0);
-                case BOOLEAN -> Val.num(v.bool ? 1.0 : 0.0);
+                case EMPTY -> Val.num(BigDecimal.ZERO);
+                case BOOLEAN -> Val.num(v.bool ? BigDecimal.ONE : BigDecimal.ZERO);
                 case STRING -> {
                     try {
-                        yield Val.num(Double.parseDouble(v.str.trim()));
+                        yield Val.num(new BigDecimal(v.str.trim()));
                     } catch (NumberFormatException e) {
                         yield Val.err("#VALUE!");
                     }
@@ -875,17 +900,17 @@ final class XlsxFormulaEngine {
         private static int compareVals(Val a, Val b) {
             if (a.kind == Kind.EMPTY && b.kind == Kind.EMPTY) return 0;
             if (a.kind == Kind.EMPTY) {
-                if (b.kind == Kind.NUMBER) return Double.compare(0.0, b.num);
+                if (b.kind == Kind.NUMBER) return BigDecimal.ZERO.compareTo(b.num);
                 if (b.kind == Kind.STRING) return "".compareToIgnoreCase(b.str);
                 if (b.kind == Kind.BOOLEAN) return Boolean.compare(false, b.bool);
             }
             if (b.kind == Kind.EMPTY) {
-                if (a.kind == Kind.NUMBER) return Double.compare(a.num, 0.0);
+                if (a.kind == Kind.NUMBER) return a.num.compareTo(BigDecimal.ZERO);
                 if (a.kind == Kind.STRING) return a.str.compareToIgnoreCase("");
                 if (a.kind == Kind.BOOLEAN) return Boolean.compare(a.bool, false);
             }
             if (a.kind == Kind.NUMBER && b.kind == Kind.NUMBER) {
-                return Double.compare(a.num, b.num);
+                return a.num.compareTo(b.num);
             }
             if (a.kind == Kind.STRING && b.kind == Kind.STRING) {
                 return a.str.compareToIgnoreCase(b.str);

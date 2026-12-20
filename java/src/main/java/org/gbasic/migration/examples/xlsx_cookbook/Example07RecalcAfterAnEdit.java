@@ -1,6 +1,7 @@
 package org.gbasic.migration.examples.xlsx_cookbook;
 
 import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.Money;
 import org.gbasic.migration.runtime.XlsxWorkbook;
 
 /**
@@ -17,7 +18,7 @@ public final class Example07RecalcAfterAnEdit {
                 + " B5=" + GbPrint.format(wb.cell("Ledger", "B5").value())
                 + " D7=" + GbPrint.format(wb.cell("Ledger", "D7").value()));
 
-        wb.set("Ledger", "B2", 1000);
+        wb.set("Ledger", "B2", Money.of("USD", "1000"));
 
         XlsxWorkbook.RecalcResult r = wb.recalc("Ledger");
         GbPrint.print("");
