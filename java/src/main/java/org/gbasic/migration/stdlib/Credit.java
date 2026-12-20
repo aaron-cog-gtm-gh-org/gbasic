@@ -409,20 +409,20 @@ public final class Credit {
 
     private static String cohortLabel(Object dateObj, Object grainObj) {
         if (condCmp(EQ, grainObj, "year", 399, 9, 18)) {
-            return GbPrint.format(dot(dateObj, "year", 400, 13, 29));
+            return GbPrint.format(dot(dateObj, "year", 400, 13, 28));
         }
         if (condCmp(EQ, grainObj, "quarter", 402, 9, 18)) {
-            Object year = dot(dateObj, "year", 403, 35, 29);
-            Object month = dot(dateObj, "month", 403, 75, 69);
-            Object offset = GbOps.arithmetic(SUBTRACT, month, GbNumber.integer(1), site(403, 77));
+            Object year = dot(dateObj, "year", 403, 35, 28);
+            Object month = dot(dateObj, "month", 403, 75, 59);
+            Object offset = GbOps.arithmetic(SUBTRACT, month, GbNumber.integer(1), site(403, 66));
             Object quotient = GbOps.arithmetic(DIVIDE, offset, GbNumber.integer(3), site(403, 82));
-            Object quarter = GbOps.arithmetic(ADD, GbOps.floor(quotient, site(403, 62)),
+            Object quarter = GbOps.arithmetic(ADD, GbOps.floor(quotient, site(403, 76)),
                     GbNumber.integer(1), site(403, 87));
             return GbPrint.format(year) + "-Q" + GbPrint.format(quarter);
         }
         if (condCmp(EQ, grainObj, "month", 405, 9, 18)) {
             Object year = dot(dateObj, "year", 406, 35, 28);
-            Object month = dot(dateObj, "month", 406, 35, 47);
+            Object month = dot(dateObj, "month", 406, 35, 50);
             return GbPrint.format(year) + "-" + pad2(month);
         }
         // Native credit.bas:408 shares _cohort_label with losses() and keeps the credit.vintage message.
