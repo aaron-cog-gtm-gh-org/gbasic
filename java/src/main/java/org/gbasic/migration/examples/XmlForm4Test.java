@@ -48,7 +48,7 @@ public final class XmlForm4Test {
             String code = textAt(transaction, "transactionCoding/transactionCode");
             String shares = textAt(transaction, "transactionAmounts/transactionShares/value");
             Object priceNode = GbXml.find(transaction, "transactionAmounts/transactionPricePerShare/value");
-            String price = priceNode == GbPrint.Missing.UNKNOWN ? "" : GbXml.text(priceNode);
+            String price = GbXml.isUnknown(priceNode) ? "" : GbXml.text(priceNode);
             GbPrint.print(out, "  txn" + i + " security=" + security + " code=" + code
                     + " shares=" + shares + " price=[" + price + "]");
         }
@@ -61,10 +61,10 @@ public final class XmlForm4Test {
     static void printAbsences(PrintStream out, Object doc) {
         var record = GbXml.parse("<rec id='42' kind='sale'><n>x</n></rec>");
         GbPrint.print(out, "attr_id=" + GbXml.attr(record, "id") + " attr_kind=" + GbXml.attr(record, "kind"));
-        GbPrint.print(out, "attr_missing_unknown=" + (GbXml.attr(record, "absent") == GbPrint.Missing.UNKNOWN));
+        GbPrint.print(out, "attr_missing_unknown=" + GbXml.isUnknown(GbXml.attr(record, "absent")));
         GbPrint.print(out, "attr_default=" + GbXml.attr(record, "absent", "none"));
 
-        GbPrint.print(out, "find_miss_unknown=" + (GbXml.find(doc, "no/such/path") == GbPrint.Missing.UNKNOWN));
+        GbPrint.print(out, "find_miss_unknown=" + GbXml.isUnknown(GbXml.find(doc, "no/such/path")));
         GbPrint.print(out, "find_all_miss_empty=" + GbXml.findAll(doc, "no/such/path").size());
         String message = "";
         try {

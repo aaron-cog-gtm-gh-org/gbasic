@@ -2,6 +2,7 @@ package org.gbasic.migration.runtime;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,31 +32,19 @@ public final class GbXml {
 
     private GbXml() {}
 
-    static LinkedHashMap<String, Object> element(String name, String qname, String ns,
-            LinkedHashMap<String, Object> attrs, List<Object> children) {
-        LinkedHashMap<String, Object> element = new LinkedHashMap<>();
-        element.put("name", name);
-        element.put("qname", qname);
-        element.put("ns", ns == null ? GbPrint.Missing.NOTHING : ns);
-        element.put("attrs", attrs);
-        element.put("children", children);
-        return element;
-    }
-
     public static LinkedHashMap<String, Object> parseHtml(String html) {
         return GbHtml.parse(html);
     }
-    static boolean isWhitespace(char ch) {
-        return ch == ' ' || ch >= '\t' && ch <= '\r';
-    }
 
-    static boolean isWhitespace(String text) {
-        for (int i = 0; i < text.length(); i++) {
-            if (!isWhitespace(text.charAt(i))) {
-                return false;
-            }
-        }
-        return true;
+    static LinkedHashMap<String, Object> element(String name, String qname, String ns,
+            Map<String, Object> attrs, List<Object> children) {
+        var record = new LinkedHashMap<String, Object>();
+        record.put("name", name);
+        record.put("qname", qname);
+        record.put("ns", (ns != null && !ns.isEmpty()) ? ns : GbPrint.Missing.NOTHING);
+        record.put("attrs", attrs);
+        record.put("children", children);
+        return record;
     }
 
     static void appendText(List<Object> children, String text) {
@@ -171,11 +160,15 @@ public final class GbXml {
     static boolean isAllWhitespace(String s) {
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-            if (c != ' ' && c != '\t' && c != '\n' && c != '\r' && c != '\f' && c != 0x0B) {
+            if (!isWhitespace(c)) {
                 return false;
             }
         }
         return true;
+    }
+
+    static boolean isWhitespace(char ch) {
+        return ch == ' ' || ch >= '\t' && ch <= '\r';
     }
 
     public static Map<String, Object> parse(String text) {
@@ -364,12 +357,7 @@ public final class GbXml {
             }
         }
 
-        Map<String, Object> rec = new LinkedHashMap<>();
-        rec.put("name", local);
-        rec.put("qname", qname);
-        rec.put("ns", (nsUri != null && !nsUri.isEmpty()) ? nsUri : GbPrint.Missing.NOTHING);
-        rec.put("attrs", attrs);
-        rec.put("children", children);
+        Map<String, Object> rec = element(local, qname, nsUri, attrs, children);
 
         if (wantPos) {
             rec.put("line", GbNumber.integer(libxml2Line(line)));
@@ -568,9 +556,6 @@ public final class GbXml {
     }
 
     private static List<String> splitPath(String verb, String path) {
-        if (path == null) {
-            throw new GbXmlException("xml." + verb + " path must be a string");
-        }
         int nul = path.indexOf(0);
         if (nul >= 0) {
             path = path.substring(0, nul);
@@ -638,6 +623,9 @@ public final class GbXml {
     }
 
     public static Object find(Object node, String path) {
+        if (path == null) {
+            throw new GbXmlException("xml.find path must be a string");
+        }
         if (!isElement(node)) {
             return GbPrint.Missing.UNKNOWN;
         }
@@ -653,6 +641,9 @@ public final class GbXml {
     }
 
     public static List<Map<String, Object>> findAll(Object node, String path) {
+        if (path == null) {
+            throw new GbXmlException("xml.find_all path must be a string");
+        }
         if (!isElement(node)) {
             return new ArrayList<>();
         }
@@ -666,7 +657,7 @@ public final class GbXml {
     }
 
     public static String text(Object node) {
-        if (node == GbPrint.Missing.UNKNOWN) {
+        if (node == null || isUnknown(node)) {
             throw new GbXmlException(
                     "xml.text was given unknown, which is what xml.find answers when nothing matched "
                             + "(a path is a chain of child names from the element it starts at); "
@@ -774,7 +765,7 @@ public final class GbXml {
         if (attrsObj instanceof Map<?, ?> attrs) {
             for (Map.Entry<?, ?> entry : attrs.entrySet()) {
                 sb.append(' ').append(entry.getKey()).append("=\"");
-                appendEscaped(sb, GbPrint.format(entry.getValue()), true);
+                appendEscaped(sb, attributeText(entry.getValue()), true);
                 sb.append('"');
             }
         }
@@ -814,6 +805,22 @@ public final class GbXml {
             }
         }
         sb.append("</").append(tag).append('>');
+    }
+
+    private static String attributeText(Object value) {
+        if (value == null) {
+            return "nothing";
+        }
+        if (value instanceof Float number) {
+            return GbPrint.formatDouble(number.doubleValue());
+        }
+        if (value instanceof BigDecimal number) {
+            return number.stripTrailingZeros().toPlainString();
+        }
+        if (value instanceof Number && !(value instanceof Double)) {
+            return value.toString();
+        }
+        return GbPrint.format(value);
     }
 
     private static void indent(StringBuilder sb, int depth) {

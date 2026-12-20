@@ -28,7 +28,7 @@ public final class XmlFindPathsTest {
             GbPrint.print(out, "find " + path + ": " + GbXml.text(GbXml.find(doc, path)));
         }
         for (String path : List.of("n", "s/q")) {
-            GbPrint.print(out, "find " + path + " misses: " + (GbXml.find(doc, path) == GbPrint.Missing.UNKNOWN));
+            GbPrint.print(out, "find " + path + " misses: " + GbXml.isUnknown(GbXml.find(doc, path)));
             GbPrint.print(out, "find_all " + path + ": " + GbXml.findAll(doc, path).size());
         }
         GbPrint.print(out, "//s//n//: " + texts(GbXml.findAll(doc, "//s//n//")));
@@ -59,7 +59,7 @@ public final class XmlFindPathsTest {
     static void printLimits(PrintStream out, Object doc) {
         GbPrint.print(out, "65 steps: " + errorMessage(() -> GbXml.find(doc, "s/".repeat(64) + "n")));
         GbPrint.print(out, "1024 bytes: " + errorMessage(() -> GbXml.findAll(doc, "x".repeat(1024))));
-        GbPrint.print(out, "64 steps: " + (GbXml.find(doc, "s/".repeat(63) + "n") == GbPrint.Missing.UNKNOWN));
+        GbPrint.print(out, "64 steps: " + GbXml.isUnknown(GbXml.find(doc, "s/".repeat(63) + "n")));
         GbPrint.print(out, "1023 bytes: " + GbXml.findAll(doc, "x".repeat(1023)).size());
     }
 

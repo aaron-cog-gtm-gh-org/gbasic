@@ -279,12 +279,12 @@ final class GbHtml {
 
     private void text(String text) {
         if (root == null) {
-            if (GbXml.isWhitespace(text)) {
+            if (GbXml.isAllWhitespace(text)) {
                 return;
             }
             openRoot(new LinkedHashMap<>());
         }
-        if (top() == root && !hasBody && !GbXml.isWhitespace(text)) {
+        if (top() == root && !hasBody && !GbXml.isAllWhitespace(text)) {
             openBody();
             add("p", new LinkedHashMap<>(), false);
         }

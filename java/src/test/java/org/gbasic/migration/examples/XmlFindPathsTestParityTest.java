@@ -1,7 +1,5 @@
 package org.gbasic.migration.examples;
 
-import org.gbasic.migration.runtime.GbPrint;
-
 import java.io.IOException;
 import java.util.List;
 
@@ -40,7 +38,7 @@ class XmlFindPathsTestParityTest {
     void pathV03MissesHaveNoNodesOrText() {
         var root = GbXml.parse(XmlFindPathsTest.SOURCE);
         for (String path : List.of("n", "s/q", "", "///")) {
-            assertEquals(GbPrint.Missing.UNKNOWN, GbXml.find(root, path));
+            assertTrue(GbXml.isUnknown(GbXml.find(root, path)));
             assertEquals(List.of(), GbXml.findAll(root, path));
         }
         assertEquals("", XmlFindPathsTest.texts(List.of()));

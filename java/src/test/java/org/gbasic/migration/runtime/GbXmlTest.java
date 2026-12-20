@@ -27,8 +27,8 @@ class GbXmlTest {
         assertEquals("urn:p", first.get("ns"));
         assertEquals(List.of("first", "second"), GbXml.findAll(root, "n").stream()
                 .map(n -> GbXml.attr(n, "id")).toList());
-        assertEquals(GbPrint.Missing.UNKNOWN, GbXml.find(root, "p:n"));
-        assertEquals(GbPrint.Missing.UNKNOWN, GbXml.find(root, "N"));
+        assertTrue(GbXml.isUnknown(GbXml.find(root, "p:n")));
+        assertTrue(GbXml.isUnknown(GbXml.find(root, "N")));
         assertEquals(root, GbXml.parse(GbXml.encode(root)));
     }
 
@@ -69,10 +69,10 @@ class GbXmlTest {
         assertEquals("deep", GbXml.text(GbXml.find(root, "s/g/n")));
         assertEquals("1", GbXml.text(GbXml.find(root, "s/n")));
         for (String miss : List.of("", "///", "n", "s/q")) {
-            assertEquals(GbPrint.Missing.UNKNOWN, GbXml.find(root, miss));
+            assertTrue(GbXml.isUnknown(GbXml.find(root, miss)));
             assertEquals(List.of(), GbXml.findAll(root, miss));
         }
-        assertEquals(GbPrint.Missing.UNKNOWN, GbXml.find(GbPrint.Missing.UNKNOWN, "x".repeat(1024)));
+        assertTrue(GbXml.isUnknown(GbXml.find(GbPrint.Missing.UNKNOWN, "x".repeat(1024))));
         assertEquals(List.of(), GbXml.findAll(null, "x"));
     }
 
@@ -87,7 +87,7 @@ class GbXmlTest {
                 error(() -> GbXml.findAll(root, "é".repeat(512))));
         assertEquals("xml.find: the path is 1096 bytes, and a path may be at most 1023",
                 error(() -> GbXml.find(root, "s/".repeat(64) + "é".repeat(484))));
-        assertEquals(GbPrint.Missing.UNKNOWN, GbXml.find(root, "s/".repeat(63) + "n"));
+        assertTrue(GbXml.isUnknown(GbXml.find(root, "s/".repeat(63) + "n")));
         assertEquals(List.of(), GbXml.findAll(root, "x".repeat(1023)));
     }
 
@@ -98,17 +98,17 @@ class GbXmlTest {
         var txns = GbXml.findAll(root, "nonDerivativeTable/nonDerivativeTransaction");
         assertEquals(2, txns.size());
         String price = "transactionAmounts/transactionPricePerShare/value";
-        assertEquals(GbPrint.Missing.UNKNOWN, GbXml.find(txns.get(0), price));
+        assertTrue(GbXml.isUnknown(GbXml.find(txns.get(0), price)));
         assertEquals("296.42", GbXml.text(GbXml.find(txns.get(1), price)));
         assertEquals("\u00a0x\u00a0", GbXml.text(" \u00a0x\u00a0\t"));
-        assertTrue(error(() -> GbXml.text(GbPrint.Missing.UNKNOWN)).startsWith("xml.text was given unknown"));
+        assertTrue(error(() -> GbXml.text(null)).startsWith("xml.text was given unknown"));
         assertTrue(error(() -> GbXml.text(GbPrint.Missing.UNKNOWN)).startsWith("xml.text was given unknown"));
         assertEquals("xml.text expects an element or a text child, not number", error(() -> GbXml.text(5)));
 
         var rec = GbXml.parse("<rec id='42' empty=''/>");
         assertEquals("42", GbXml.attr(rec, "id", "ignored"));
         assertEquals("", GbXml.attr(rec, "empty", "ignored"));
-        assertEquals(GbPrint.Missing.UNKNOWN, GbXml.attr(rec, "ID"));
+        assertTrue(GbXml.isUnknown(GbXml.attr(rec, "ID")));
         assertEquals("none", GbXml.attr(rec, "missing", "none"));
         assertEquals(0, GbXml.attr(null, "absent", 0));
     }
