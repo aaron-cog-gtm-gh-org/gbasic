@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbRuntimeException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -141,6 +142,11 @@ class AutomationTest {
             assertFailure("automation.assign: holdout_rate must be at least 0 and below 1 -- holding everything back"
                     + " means never acting", () -> Automation.assign("x", invalid));
         }
+        var error = assertThrows(GbRuntimeException.class,
+                () -> Automation.assign("x", GbNumber.parse("1.00000000000000001")));
+        assertEquals("stdlib/automation.bas:176:13: automation.assign: holdout_rate must be at least 0 and below 1"
+                        + " -- holding everything back means never acting",
+                error.source() + ":" + error.line() + ":" + error.column() + ": " + error.getMessage());
     }
 
     @Test
