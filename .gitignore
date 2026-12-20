@@ -72,3 +72,6 @@ editors/kate/syntax/
 src/embed_gen
 src/licenses.h
 src/aot_image_text.h
+
+# Java migration build output
+java/target/
