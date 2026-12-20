@@ -35,6 +35,15 @@ class AriAdvisorTest {
         return AriDiscover.infer(srcs);
     }
 
+    private static GbRuntimeException assertLocatedRefusal(int line, int column, Runnable action) {
+        GbRuntimeException ex = assertThrows(GbRuntimeException.class, action::run);
+        assertEquals(2000, ex.code());
+        assertEquals("stdlib/ari_advisor.bas", ex.source());
+        assertEquals(line, ex.line());
+        assertEquals(column, ex.column());
+        return ex;
+    }
+
     @Test
     void nativeAdvisorSuiteEndToEndWithReplay() throws IOException {
         Map<String, Object> p = inferBranchCorpus();
@@ -103,15 +112,15 @@ class AriAdvisorTest {
         assertTrue(AriAdvisor.nameSystem(o2).contains("The report: a field-service company's monthly call register."));
 
         // Refusals
-        assertTrue(assertThrows(GbRuntimeException.class,
+        assertTrue(assertLocatedRefusal(101, 9,
                 () -> AriAdvisor.evidence(p, Map.of("mode", "sideways")))
                 .getMessage().contains("unknown mode 'sideways'"));
 
-        assertTrue(assertThrows(GbRuntimeException.class,
+        assertTrue(assertLocatedRefusal(95, 13,
                 () -> AriAdvisor.evidence(p, Map.of("redact", Boolean.TRUE)))
                 .getMessage().contains("unknown option 'redact'"));
 
-        assertTrue(assertThrows(GbRuntimeException.class,
+        assertTrue(assertLocatedRefusal(233, 9,
                 () -> AriAdvisor.adviseNames(p, m, Map.of("mode", "off")))
                 .getMessage().contains("mode is off"));
 
@@ -128,7 +137,7 @@ class AriAdvisorTest {
         }
         Map<String, Object> np = AriDiscover.infer(nulls);
         assertEquals(Boolean.FALSE, np.get("ok"));
-        assertTrue(assertThrows(GbRuntimeException.class, () -> AriAdvisor.adviseNames(np, m))
+        assertTrue(assertLocatedRefusal(249, 9, () -> AriAdvisor.adviseNames(np, m))
                 .getMessage().contains("nothing established to name"));
 
         // Control: established proposal is still advised
@@ -153,9 +162,17 @@ class AriAdvisorTest {
         assertEquals("off", offPkg.get("mode"));
 
         assertEquals("ari_advisor: options must be a record",
-                assertThrows(GbRuntimeException.class, () -> AriAdvisor.resolveOptions("bad")).getMessage());
+                assertLocatedRefusal(90, 9, () -> AriAdvisor.resolveOptions("bad")).getMessage());
 
-        assertTrue(assertThrows(GbRuntimeException.class, () -> AriAdvisor.adopt(p, "posted"))
+        Map<String, Object> badDomain = AriAdvisor.defaultOptions();
+        badDomain.put("domain", 123);
+        assertEquals("ari_advisor: domain is a sentence saying what the report is, as text",
+                assertLocatedRefusal(207, 13, () -> AriAdvisor.nameSystem(badDomain)).getMessage());
+
+        assertTrue(assertLocatedRefusal(316, 17, () -> AriAdvisor.adopt(p, "posted"))
                 .getMessage().contains("no advice"));
+
+        assertEquals("ari_advisor.adopt: no field named 'missing'",
+                assertLocatedRefusal(331, 9, () -> AriAdvisor.adopt(p, "missing")).getMessage());
     }
 }

@@ -15,6 +15,7 @@ import org.gbasic.migration.runtime.GbRuntimeException;
  * Port of {@code stdlib/ari_advisor.bas} — optional LLM naming advisor for ARI discovery proposals.
  */
 public final class AriAdvisor {
+    private static final String SOURCE = "stdlib/ari_advisor.bas";
     private static final List<String> MODES = List.of("off", "local", "redacted", "full");
 
     private AriAdvisor() {}
@@ -39,20 +40,20 @@ public final class AriAdvisor {
             return o;
         }
         if (!(given instanceof Map<?, ?> map)) {
-            throw new GbRuntimeException(0, "ari_advisor: options must be a record");
+            throw err(90, 9, "ari_advisor: options must be a record");
         }
         List<String> known = new ArrayList<>(o.keySet());
         for (Map.Entry<?, ?> entry : map.entrySet()) {
             String k = String.valueOf(entry.getKey());
             if (!known.contains(k)) {
-                throw new GbRuntimeException(0, 
+                throw err(95, 13,
                         "ari_advisor: unknown option '" + k + "' (known: " + String.join(", ", known) + ")");
             }
             o.put(k, entry.getValue());
         }
         String mode = GbPrint.format(o.get("mode"));
         if (!MODES.contains(mode)) {
-            throw new GbRuntimeException(0, 
+            throw err(101, 9,
                     "ari_advisor: unknown mode '" + mode + "' (known: " + String.join(", ", MODES) + ")");
         }
         return o;
@@ -161,7 +162,7 @@ public final class AriAdvisor {
         Object domain = o.get("domain");
         if (domain != null && domain != GbPrint.Missing.NOTHING) {
             if (!(domain instanceof String s)) {
-                throw new GbRuntimeException(0, 
+                throw err(207, 13,
                         "ari_advisor: domain is a sentence saying what the report is, as text");
             }
             about = " The report: " + s + ".";
@@ -187,10 +188,10 @@ public final class AriAdvisor {
         Map<String, Object> o = resolveOptions(options);
         String mode = GbPrint.format(o.get("mode"));
         if ("off".equals(mode)) {
-            throw new GbRuntimeException(0, "ari_advisor.advise_names: mode is off; do not call the advisor");
+            throw err(233, 9, "ari_advisor.advise_names: mode is off; do not call the advisor");
         }
         if (proposal.containsKey("ok") && !Boolean.TRUE.equals(proposal.get("ok"))) {
-            throw new GbRuntimeException(0, 
+            throw err(249, 9,
                     "ari_advisor.advise_names: this proposal was refused (ok=false); there is nothing established to name");
         }
 
@@ -262,7 +263,7 @@ public final class AriAdvisor {
             Map<String, Object> f = fields.get(i);
             if (derivedName.equals(f.get("name"))) {
                 if (!f.containsKey("advice") || !(f.get("advice") instanceof Map<?, ?> rawAdvice)) {
-                    throw new GbRuntimeException(0, 
+                    throw err(316, 17,
                             "ari_advisor.adopt: '" + derivedName + "' carries no advice to adopt");
                 }
                 Map<String, Object> fCopy = new LinkedHashMap<>(f);
@@ -279,7 +280,7 @@ public final class AriAdvisor {
             }
         }
         if (!found) {
-            throw new GbRuntimeException(0, "ari_advisor.adopt: no field named '" + derivedName + "'");
+            throw err(331, 9, "ari_advisor.adopt: no field named '" + derivedName + "'");
         }
         out.put("fields", fields);
         if (out.containsKey("spec") && out.get("spec") instanceof String spec) {
@@ -348,5 +349,9 @@ public final class AriAdvisor {
             return n.longValue();
         }
         return 0L;
+    }
+
+    private static GbRuntimeException err(int line, int column, String message) {
+        return new GbRuntimeException(2000, message, SOURCE, line, column);
     }
 }

@@ -17,6 +17,7 @@ import org.gbasic.migration.runtime.Money;
  * Port of {@code stdlib/deposits.bas} — deposit interest, crediting, tiered rates, and certificates.
  */
 public final class Deposits {
+    private static final String SOURCE = "stdlib/deposits.bas";
     private static final GbDuration ONE_DAY = new GbDuration(0, 0, 0, 1, 0, 0, 0);
     private static final List<String> REQUIRED_ACCOUNT_FIELDS = List.of(
             "opened", "balance", "rate", "day_count", "balance_method", "crediting");
@@ -29,28 +30,28 @@ public final class Deposits {
 
     public static Map<String, Object> account(Object specObj) {
         if (!(specObj instanceof Map<?, ?> spec)) {
-            throw err("deposits.account expects a record");
+            throw err(31, 13, "deposits.account expects a record");
         }
         for (String field : REQUIRED_ACCOUNT_FIELDS) {
             if (isMissing(spec, field)) {
-                throw err("deposits.account needs a " + field);
+                throw err(36, 17, "deposits.account needs a " + field);
             }
         }
         Object balanceObj = spec.get("balance");
         if (!(balanceObj instanceof Money balance)) {
-            throw err("deposits.account expects the opening balance as money");
+            throw err(40, 13, "deposits.account expects the opening balance as money");
         }
         GbNumber rate = asNumberOrNull(spec.get("rate"));
         if (rate == null || rate.compare(GbNumber.integer(0)) == GbNumber.Order.LESS) {
-            throw err("deposits.account expects an annual rate as a number, 0 or more");
+            throw err(43, 13, "deposits.account expects an annual rate as a number, 0 or more");
         }
         Object openedObj = spec.get("opened");
         if (!(openedObj instanceof GbDateTime opened)) {
-            throw err("deposits.account expects an opening date");
+            throw err(46, 13, "deposits.account expects an opening date");
         }
         Object methodObj = spec.get("balance_method");
         if (!knownMethod(methodObj)) {
-            throw err(
+            throw err(49, 13,
                     "deposits.account: balance_method must be \"daily\", \"average_daily\" or \"minimum\""
                             + " -- they give different interest on the same activity and none is the default");
         }
@@ -58,7 +59,7 @@ public final class Deposits {
         if (crediting == null
                 || crediting.compare(GbNumber.integer(0)) != GbNumber.Order.GREATER
                 || crediting.compare(floorOf(crediting)) != GbNumber.Order.EQUAL) {
-            throw err("deposits.account expects crediting as a whole number of days");
+            throw err(54, 13, "deposits.account expects crediting as a whole number of days");
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("opened", opened);
@@ -104,13 +105,13 @@ public final class Deposits {
         if ("withdrawal".equals(kind)) {
             Money amount = (Money) e.get("amount");
             if (amount.compareTo(balance) > 0) {
-                throw err(
+                throw err(109, 17,
                         "deposits: a withdrawal of " + GbPrint.format(amount)
                                 + " exceeds the balance of " + GbPrint.format(balance));
             }
             return balance.subtract(amount);
         }
-        throw err(
+        throw err(114, 9,
                 "deposits: unknown event kind " + GbPrint.format(kind) + " -- use deposit or withdrawal");
     }
 
@@ -154,11 +155,11 @@ public final class Deposits {
 
     public static Map<String, Object> apply(Map<String, Object> acct, Object eventsObj, GbDateTime through) {
         if (!(eventsObj instanceof List<?> events)) {
-            throw err("deposits.apply expects an array of events");
+            throw err(163, 13, "deposits.apply expects an array of events");
         }
         GbDateTime opened = (GbDateTime) acct.get("opened");
         if (through.compareTo(opened) < 0) {
-            throw err("deposits.apply: the date is before the account opened");
+            throw err(166, 13, "deposits.apply: the date is before the account opened");
         }
         Money balance = (Money) acct.get("balance");
         Money credited = balance.multiply(GbNumber.integer(0));
@@ -216,10 +217,10 @@ public final class Deposits {
 
     public static GbNumber tieredRate(Object tiersObj, Money balance, String mode) {
         if (!(tiersObj instanceof List<?> tiers) || tiers.isEmpty()) {
-            throw err("deposits.tiered_rate expects a non-empty array of tiers");
+            throw err(220, 13, "deposits.tiered_rate expects a non-empty array of tiers");
         }
         if (!"whole".equals(mode)) {
-            throw err(
+            throw err(223, 13,
                     "deposits.tiered_rate: only the whole-balance mode returns a single rate;"
                             + " use deposits.tiered_interest for portions");
         }
@@ -260,7 +261,7 @@ public final class Deposits {
         Map<?, ?> spec = (Map<?, ?>) specObj;
         for (String field : List.of("term_days", "penalty_days")) {
             if (isMissing(spec, field)) {
-                throw err("deposits.certificate needs a " + field);
+                throw err(262, 17, "deposits.certificate needs a " + field);
             }
         }
         Map<String, Object> out = new LinkedHashMap<>(base);
@@ -278,7 +279,7 @@ public final class Deposits {
     public static Map<String, Object> redeem(Map<String, Object> cert, GbDateTime asOf) {
         GbDateTime opened = (GbDateTime) cert.get("opened");
         if (asOf.compareTo(opened) < 0) {
-            throw err("deposits.redeem: the date is before the certificate opened");
+            throw err(284, 13, "deposits.redeem: the date is before the certificate opened");
         }
         Money balance = (Money) cert.get("balance");
         Object rate = cert.get("rate");
@@ -346,7 +347,7 @@ public final class Deposits {
         return GbNumber.inexact(Math.floor(value.doubleValue()));
     }
 
-    private static GbRuntimeException err(String message) {
-        return new GbRuntimeException(0, message);
+    private static GbRuntimeException err(int line, int column, String message) {
+        return new GbRuntimeException(2000, message, SOURCE, line, column);
     }
 }

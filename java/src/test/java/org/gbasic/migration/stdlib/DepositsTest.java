@@ -138,10 +138,19 @@ class DepositsTest {
         assertEquals(usd("15000.00").add((Money) depState.get("credited")), depState.get("balance"));
     }
 
+    private static GbRuntimeException assertLocatedRefusal(int line, int column, Runnable action) {
+        GbRuntimeException ex = assertThrows(GbRuntimeException.class, action::run);
+        assertEquals(2000, ex.code());
+        assertEquals("stdlib/deposits.bas", ex.source());
+        assertEquals(line, ex.line());
+        assertEquals(column, ex.column());
+        return ex;
+    }
+
     @Test
     void refusalsAndExactBoundaries() {
         assertEquals("deposits.account expects a record",
-                assertThrows(GbRuntimeException.class, () -> Deposits.account("nope")).getMessage());
+                assertLocatedRefusal(31, 13, () -> Deposits.account("nope")).getMessage());
 
         Map<String, Object> missingMethod = new LinkedHashMap<>();
         missingMethod.put("opened", OPENED);
@@ -150,11 +159,23 @@ class DepositsTest {
         missingMethod.put("day_count", "actual/365");
         missingMethod.put("crediting", GbNumber.integer(30));
         assertEquals("deposits.account needs a balance_method",
-                assertThrows(GbRuntimeException.class, () -> Deposits.account(missingMethod)).getMessage());
+                assertLocatedRefusal(36, 17, () -> Deposits.account(missingMethod)).getMessage());
+
+        Map<String, Object> badBal = new LinkedHashMap<>(missingMethod);
+        badBal.put("balance_method", "daily");
+        badBal.put("balance", GbNumber.integer(100));
+        assertEquals("deposits.account expects the opening balance as money",
+                assertLocatedRefusal(40, 13, () -> Deposits.account(badBal)).getMessage());
+
+        Map<String, Object> badOpened = new LinkedHashMap<>(missingMethod);
+        badOpened.put("balance_method", "daily");
+        badOpened.put("opened", "2026-01-01");
+        assertEquals("deposits.account expects an opening date",
+                assertLocatedRefusal(46, 13, () -> Deposits.account(badOpened)).getMessage());
 
         Map<String, Object> badMethod = new LinkedHashMap<>(missingMethod);
         badMethod.put("balance_method", "vibes");
-        assertTrue(assertThrows(GbRuntimeException.class, () -> Deposits.account(badMethod))
+        assertTrue(assertLocatedRefusal(49, 13, () -> Deposits.account(badMethod))
                 .getMessage().contains("none is the default"));
 
         // Exact-decimal boundary: 1.99999999999999999 must NOT round to 2 via double
@@ -162,49 +183,49 @@ class DepositsTest {
         fracCrediting.put("balance_method", "daily");
         fracCrediting.put("crediting", GbNumber.parse("1.99999999999999999"));
         assertEquals("deposits.account expects crediting as a whole number of days",
-                assertThrows(GbRuntimeException.class, () -> Deposits.account(fracCrediting)).getMessage());
+                assertLocatedRefusal(54, 13, () -> Deposits.account(fracCrediting)).getMessage());
 
         Map<String, Object> negRate = new LinkedHashMap<>(missingMethod);
         negRate.put("balance_method", "daily");
         negRate.put("rate", GbNumber.parse("-0.01"));
         assertEquals("deposits.account expects an annual rate as a number, 0 or more",
-                assertThrows(GbRuntimeException.class, () -> Deposits.account(negRate)).getMessage());
+                assertLocatedRefusal(43, 13, () -> Deposits.account(negRate)).getMessage());
 
         List<Map<String, Object>> over = List.of(event(MID, "withdrawal", usd("99999.00")));
-        assertTrue(assertThrows(GbRuntimeException.class, () -> Deposits.apply(mk("daily"), over, EOM))
+        assertTrue(assertLocatedRefusal(109, 17, () -> Deposits.apply(mk("daily"), over, EOM))
                 .getMessage().contains("exceeds the balance"));
 
         List<Map<String, Object>> odd = List.of(event(MID, "transmute", usd("1.00")));
-        assertTrue(assertThrows(GbRuntimeException.class, () -> Deposits.apply(mk("daily"), odd, EOM))
+        assertTrue(assertLocatedRefusal(114, 9, () -> Deposits.apply(mk("daily"), odd, EOM))
                 .getMessage().contains("unknown event kind"));
 
         assertEquals("deposits.apply expects an array of events",
-                assertThrows(GbRuntimeException.class, () -> Deposits.apply(mk("daily"), "bad", EOM)).getMessage());
+                assertLocatedRefusal(163, 13, () -> Deposits.apply(mk("daily"), "bad", EOM)).getMessage());
 
         assertEquals("deposits.apply: the date is before the account opened",
-                assertThrows(GbRuntimeException.class,
+                assertLocatedRefusal(166, 13,
                         () -> Deposits.apply(mk("daily"), List.of(), GbDateTime.parseCivil("2025-12-31")))
                         .getMessage());
 
         assertEquals("deposits.tiered_rate expects a non-empty array of tiers",
-                assertThrows(GbRuntimeException.class, () -> Deposits.tieredRate(List.of(), usd("100.00"), "whole"))
+                assertLocatedRefusal(220, 13, () -> Deposits.tieredRate(List.of(), usd("100.00"), "whole"))
                         .getMessage());
 
-        assertTrue(assertThrows(GbRuntimeException.class,
+        assertTrue(assertLocatedRefusal(223, 13,
                 () -> Deposits.tieredRate(List.of(Map.of("from", usd("0.00"), "rate", GbNumber.parse("0.01"))),
                         usd("100.00"), "portion"))
                 .getMessage().contains("use deposits.tiered_interest"));
 
         Map<String, Object> badCert = new LinkedHashMap<>(mk("daily"));
         assertEquals("deposits.certificate needs a term_days",
-                assertThrows(GbRuntimeException.class, () -> Deposits.certificate(badCert)).getMessage());
+                assertLocatedRefusal(262, 17, () -> Deposits.certificate(badCert)).getMessage());
 
         Map<String, Object> certSpec = new LinkedHashMap<>(mk("daily"));
         certSpec.put("term_days", GbNumber.integer(365));
         certSpec.put("penalty_days", GbNumber.integer(90));
         Map<String, Object> cert = Deposits.certificate(certSpec);
         assertEquals("deposits.redeem: the date is before the certificate opened",
-                assertThrows(GbRuntimeException.class,
+                assertLocatedRefusal(284, 13,
                         () -> Deposits.redeem(cert, GbDateTime.parseCivil("2025-12-31")))
                         .getMessage());
 

@@ -17,6 +17,7 @@ import org.gbasic.migration.runtime.Money;
  * Port of {@code stdlib/lending.bas} — loans, servicing, payoff, underwriting ratios, and accounting entries.
  */
 public final class Lending {
+    private static final String SOURCE = "stdlib/lending.bas";
     private static final GbDuration ONE_DAY = new GbDuration(0, 0, 0, 1, 0, 0, 0);
     private static final GbDateTime PROBE_A = GbDateTime.parseCivil("2026-01-01");
     private static final GbDateTime PROBE_B = GbDateTime.parseCivil("2026-02-01");
@@ -37,40 +38,40 @@ public final class Lending {
 
     public static Map<String, Object> loan(Object specObj) {
         if (!(specObj instanceof Map<?, ?> spec)) {
-            throw err("lending.loan expects a record");
+            throw err(42, 13, "lending.loan expects a record");
         }
         for (String field : REQUIRED_LOAN_FIELDS) {
             if (isMissing(spec, field)) {
-                throw err("lending.loan needs a " + field);
+                throw err(47, 17, "lending.loan needs a " + field);
             }
         }
         Object principalObj = spec.get("principal");
         if (!(principalObj instanceof Money principal)) {
-            throw err("lending.loan expects the principal as money");
+            throw err(51, 13, "lending.loan expects the principal as money");
         }
         GbNumber rate = asNumberOrNull(spec.get("rate"));
         if (rate == null || rate.compare(GbNumber.integer(0)) == GbNumber.Order.LESS) {
-            throw err("lending.loan expects an annual rate as a number, 0 or more");
+            throw err(54, 13, "lending.loan expects an annual rate as a number, 0 or more");
         }
         GbNumber term = asNumberOrNull(spec.get("term"));
         if (term == null
                 || term.compare(GbNumber.integer(0)) != GbNumber.Order.GREATER
                 || term.compare(floorOf(term)) != GbNumber.Order.EQUAL) {
-            throw err("lending.loan expects a whole number of periods");
+            throw err(58, 13, "lending.loan expects a whole number of periods");
         }
         Object openedObj = spec.get("opened");
         if (!(openedObj instanceof GbDateTime opened)) {
-            throw err("lending.loan expects an opening date");
+            throw err(61, 13, "lending.loan expects an opening date");
         }
         Object basis = spec.get("basis");
         if (!knownBasis(basis)) {
-            throw err(
+            throw err(64, 13,
                     "lending.loan: basis must be \"amortized\" or \"daily_simple\""
                             + " -- they are different loans and neither is the default");
         }
         Object waterfall = spec.get("waterfall");
         if (!knownWaterfall(waterfall)) {
-            throw err(
+            throw err(68, 13,
                     "lending.loan: waterfall must be \"fees_interest_principal\""
                             + " or \"interest_principal_fees\"");
         }
@@ -171,7 +172,7 @@ public final class Lending {
         }
 
         if (left.compareTo(z) > 0) {
-            throw err(
+            throw err(208, 13,
                     "lending.apply: payment exceeds what is owed by " + GbPrint.format(left)
                             + " -- an overpayment is a refund, not a negative balance");
         }
@@ -188,7 +189,7 @@ public final class Lending {
 
     public static Map<String, Object> apply(Map<String, Object> l, Object eventsObj, boolean wantHistory) {
         if (!(eventsObj instanceof List<?> events)) {
-            throw err("lending.apply expects an array of events");
+            throw err(232, 13, "lending.apply expects an array of events");
         }
         Money z = zero(l);
         Map<String, Money> st = new LinkedHashMap<>();
@@ -208,10 +209,10 @@ public final class Lending {
             Map<?, ?> e = (Map<?, ?>) events.get(i);
             Object onObj = e.get("on");
             if (!(onObj instanceof GbDateTime on)) {
-                throw err("lending.apply: event " + (i + 1) + " needs a date");
+                throw err(244, 17, "lending.apply: event " + (i + 1) + " needs a date");
             }
             if (on.compareTo(at) < 0) {
-                throw err(
+                throw err(247, 17,
                         "lending.apply: event " + (i + 1)
                                 + " is dated before the previous one; events must be in order");
             }
@@ -224,13 +225,13 @@ public final class Lending {
                 st.put("fees_due", st.get("fees_due").add((Money) e.get("amount")));
             } else if ("rate_change".equals(kind)) {
                 if (on.compareTo(opened) < 0) {
-                    throw err("lending.apply: a rate change cannot predate the loan");
+                    throw err(262, 29, "lending.apply: a rate change cannot predate the loan");
                 }
                 Map<String, Object> nextWorking = new LinkedHashMap<>(working);
                 nextWorking.put("rate", asNumberOrRaw(e.get("amount")));
                 working = nextWorking;
             } else {
-                throw err(
+                throw err(270, 25,
                         "lending.apply: unknown event kind " + GbPrint.format(kind)
                                 + " -- use payment, fee or rate_change");
             }
@@ -264,7 +265,7 @@ public final class Lending {
         Map<String, Object> st = apply(l, eventsObj, false);
         GbDateTime lastAccruedTo = (GbDateTime) st.get("last_accrued_to");
         if (asOf.compareTo(lastAccruedTo) < 0) {
-            throw err("lending.payoff: the date is before the last event");
+            throw err(295, 13, "lending.payoff: the date is before the last event");
         }
         Money balance = (Money) st.get("balance");
         Money accrued = (Money) st.get("accrued");
@@ -316,7 +317,7 @@ public final class Lending {
             Map<String, ?> accounts) {
         for (String role : REQUIRED_ACCOUNT_ROLES) {
             if (isMissing(accounts, role)) {
-                throw err("lending.entries needs an account for " + role);
+                throw err(358, 17, "lending.entries needs an account for " + role);
             }
         }
         List<Accounting.Entry> out = new ArrayList<>();
@@ -425,7 +426,7 @@ public final class Lending {
         return GbNumber.inexact(Math.floor(value.doubleValue()));
     }
 
-    private static GbRuntimeException err(String message) {
-        return new GbRuntimeException(0, message);
+    private static GbRuntimeException err(int line, int column, String message) {
+        return new GbRuntimeException(2000, message, SOURCE, line, column);
     }
 }

@@ -153,10 +153,19 @@ class LendingTest {
         assertEquals("payment", history.get(1).get("kind"));
     }
 
+    private static GbRuntimeException assertLocatedRefusal(int line, int column, Runnable action) {
+        GbRuntimeException ex = assertThrows(GbRuntimeException.class, action::run);
+        assertEquals(2000, ex.code());
+        assertEquals("stdlib/lending.bas", ex.source());
+        assertEquals(line, ex.line());
+        assertEquals(column, ex.column());
+        return ex;
+    }
+
     @Test
     void refusalsAndExactBoundaries() {
         assertEquals("lending.loan expects a record",
-                assertThrows(GbRuntimeException.class, () -> Lending.loan("bad")).getMessage());
+                assertLocatedRefusal(42, 13, () -> Lending.loan("bad")).getMessage());
 
         Map<String, Object> noBasis = new LinkedHashMap<>();
         noBasis.put("principal", usd("100.00"));
@@ -166,7 +175,43 @@ class LendingTest {
         noBasis.put("waterfall", "fees_interest_principal");
         noBasis.put("day_count", "actual/365");
         assertEquals("lending.loan needs a basis",
-                assertThrows(GbRuntimeException.class, () -> Lending.loan(noBasis)).getMessage());
+                assertLocatedRefusal(47, 17, () -> Lending.loan(noBasis)).getMessage());
+
+        Map<String, Object> badPrincipal = new LinkedHashMap<>(noBasis);
+        badPrincipal.put("basis", "amortized");
+        badPrincipal.put("principal", GbNumber.integer(100));
+        assertEquals("lending.loan expects the principal as money",
+                assertLocatedRefusal(51, 13, () -> Lending.loan(badPrincipal)).getMessage());
+
+        Map<String, Object> negRate = new LinkedHashMap<>(noBasis);
+        negRate.put("basis", "amortized");
+        negRate.put("rate", GbNumber.parse("-0.1"));
+        assertEquals("lending.loan expects an annual rate as a number, 0 or more",
+                assertLocatedRefusal(54, 13, () -> Lending.loan(negRate)).getMessage());
+
+        // Exact-decimal boundary: 11.99999999999999999 must NOT round to 12 via double
+        Map<String, Object> fracTerm = new LinkedHashMap<>(noBasis);
+        fracTerm.put("basis", "amortized");
+        fracTerm.put("term", GbNumber.parse("11.99999999999999999"));
+        assertEquals("lending.loan expects a whole number of periods",
+                assertLocatedRefusal(58, 13, () -> Lending.loan(fracTerm)).getMessage());
+
+        Map<String, Object> badOpened = new LinkedHashMap<>(noBasis);
+        badOpened.put("basis", "amortized");
+        badOpened.put("opened", "2026-01-01");
+        assertEquals("lending.loan expects an opening date",
+                assertLocatedRefusal(61, 13, () -> Lending.loan(badOpened)).getMessage());
+
+        Map<String, Object> badBasis = new LinkedHashMap<>(noBasis);
+        badBasis.put("basis", "nope");
+        assertTrue(assertLocatedRefusal(64, 13, () -> Lending.loan(badBasis))
+                .getMessage().contains("neither is the default"));
+
+        Map<String, Object> badWaterfall = new LinkedHashMap<>(noBasis);
+        badWaterfall.put("basis", "amortized");
+        badWaterfall.put("waterfall", "nope");
+        assertTrue(assertLocatedRefusal(68, 13, () -> Lending.loan(badWaterfall))
+                .getMessage().contains("waterfall must be"));
 
         Map<String, Object> badDayCount = new LinkedHashMap<>(noBasis);
         badDayCount.put("basis", "amortized");
@@ -174,41 +219,52 @@ class LendingTest {
         assertTrue(assertThrows(RuntimeException.class, () -> Lending.loan(badDayCount))
                 .getMessage().contains("unknown convention"));
 
-        // Exact-decimal boundary: 11.99999999999999999 must NOT round to 12 via double
-        Map<String, Object> fracTerm = new LinkedHashMap<>(noBasis);
-        fracTerm.put("basis", "amortized");
-        fracTerm.put("term", GbNumber.parse("11.99999999999999999"));
-        assertEquals("lending.loan expects a whole number of periods",
-                assertThrows(GbRuntimeException.class, () -> Lending.loan(fracTerm)).getMessage());
-
         List<Map<String, Object>> big = List.of(event(FEB, "payment", usd("99999.00")));
-        assertTrue(assertThrows(GbRuntimeException.class,
+        assertTrue(assertLocatedRefusal(208, 13,
                 () -> Lending.apply(mk("amortized", "fees_interest_principal"), big, false))
                 .getMessage().contains("an overpayment is a refund"));
+
+        assertEquals("lending.apply expects an array of events",
+                assertLocatedRefusal(232, 13,
+                        () -> Lending.apply(mk("amortized", "fees_interest_principal"), "bad", false))
+                        .getMessage());
+
+        List<Map<String, Object>> noDate = List.of(Map.of("kind", "payment", "amount", usd("10.00")));
+        assertEquals("lending.apply: event 1 needs a date",
+                assertLocatedRefusal(244, 17,
+                        () -> Lending.apply(mk("amortized", "fees_interest_principal"), noDate, false))
+                        .getMessage());
 
         List<Map<String, Object>> back = List.of(
                 event(FEB, "payment", usd("100.00")),
                 event(MID, "payment", usd("100.00")));
-        assertTrue(assertThrows(GbRuntimeException.class,
+        assertTrue(assertLocatedRefusal(247, 17,
                 () -> Lending.apply(mk("amortized", "fees_interest_principal"), back, false))
                 .getMessage().contains("events must be in order"));
 
         List<Map<String, Object>> odd = List.of(event(FEB, "sneeze", usd("1.00")));
-        assertTrue(assertThrows(GbRuntimeException.class,
+        assertTrue(assertLocatedRefusal(270, 25,
                 () -> Lending.apply(mk("amortized", "fees_interest_principal"), odd, false))
                 .getMessage().contains("unknown event kind"));
 
         List<Map<String, Object>> earlyRateChange = List.of(
                 event(GbDateTime.parseCivil("2025-12-31"), "rate_change", GbNumber.parse("0.05")));
         assertEquals("lending.apply: event 1 is dated before the previous one; events must be in order",
-                assertThrows(GbRuntimeException.class,
+                assertLocatedRefusal(247, 17,
                         () -> Lending.apply(mk("amortized", "fees_interest_principal"), earlyRateChange, false))
                         .getMessage());
 
         assertEquals("lending.payoff: the date is before the last event",
-                assertThrows(GbRuntimeException.class,
+                assertLocatedRefusal(295, 13,
                         () -> Lending.payoff(mk("daily_simple", "fees_interest_principal"),
                                 List.of(event(FEB, "payment", usd("100.00"))), MID))
+                        .getMessage());
+
+        Map<String, Accounting.Account> books = Accounting.chart(List.of(
+                Map.of("code", "1200", "name", "AR", "kind", "asset")));
+        assertEquals("lending.entries needs an account for receivable",
+                assertLocatedRefusal(358, 17,
+                        () -> Lending.entries(books, mk("amortized", "fees_interest_principal"), List.of(), Map.of()))
                         .getMessage());
 
         Map<String, Object> okLoan = mk("daily_simple", "interest_principal_fees");
