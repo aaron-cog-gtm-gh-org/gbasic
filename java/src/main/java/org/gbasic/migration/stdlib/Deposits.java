@@ -78,8 +78,8 @@ public final class Deposits {
         Money balance = (Money) acct.get("balance");
         GbDateTime at = start;
         for (Object item : events) {
-            Map<?, ?> e = (Map<?, ?>) item;
-            GbDateTime on = (GbDateTime) e.get("on");
+            Map<?, ?> e = requireIndexedRecord(80, 17, item);
+            GbDateTime on = requireEventDate(80, e.get("on"));
             if (on.compareTo(finish) > 0) {
                 break;
             }
@@ -100,10 +100,10 @@ public final class Deposits {
     private static Money after(Money balance, Map<?, ?> e) {
         Object kind = e.get("kind");
         if ("deposit".equals(kind)) {
-            return balance.add((Money) e.get("amount"));
+            return balance.add(requireMoneyForAdd(105, 28, e.get("amount")));
         }
         if ("withdrawal".equals(kind)) {
-            Money amount = (Money) e.get("amount");
+            Money amount = requireMoneyForCompare(108, 28, e.get("amount"));
             if (amount.compareTo(balance) > 0) {
                 throw err(109, 17,
                         "deposits: a withdrawal of " + GbPrint.format(amount)
@@ -158,6 +158,9 @@ public final class Deposits {
             throw err(163, 13, "deposits.apply expects an array of events");
         }
         GbDateTime opened = (GbDateTime) acct.get("opened");
+        if (through == null) {
+            throw runtimeErr(165, 20, "date/time comparison requires date/time values");
+        }
         if (through.compareTo(opened) < 0) {
             throw err(166, 13, "deposits.apply: the date is before the account opened");
         }
@@ -177,8 +180,8 @@ public final class Deposits {
             balance = balance.add(earned);
             credited = credited.add(earned);
             for (Object item : events) {
-                Map<?, ?> e = (Map<?, ?>) item;
-                GbDateTime on = (GbDateTime) e.get("on");
+                Map<?, ?> e = requireIndexedRecord(185, 25, item);
+                GbDateTime on = requireEventDate(185, e.get("on"));
                 if (on.compareTo(at) > 0 && on.compareTo(finish) <= 0) {
                     balance = after(balance, e);
                 }
@@ -189,8 +192,8 @@ public final class Deposits {
         Map<String, Object> working = workingAccount(acct, at, balance);
         Money pending = periodInterest(working, events, at, through);
         for (Object item : events) {
-            Map<?, ?> e = (Map<?, ?>) item;
-            GbDateTime on = (GbDateTime) e.get("on");
+            Map<?, ?> e = requireIndexedRecord(199, 25, item);
+            GbDateTime on = requireEventDate(199, e.get("on"));
             if (on.compareTo(at) > 0 && on.compareTo(through) <= 0) {
                 balance = after(balance, e);
             }
@@ -224,10 +227,11 @@ public final class Deposits {
                     "deposits.tiered_rate: only the whole-balance mode returns a single rate;"
                             + " use deposits.tiered_interest for portions");
         }
-        GbNumber rate = asNumberOrNull(((Map<?, ?>) tiers.get(0)).get("rate"));
+        Map<?, ?> first = requireFieldRecord(226, 9, tiers.get(0));
+        GbNumber rate = asNumberOrNull(first.get("rate"));
         for (Object item : tiers) {
-            Map<?, ?> t = (Map<?, ?>) item;
-            Money from = (Money) t.get("from");
+            Map<?, ?> t = requireFieldRecord(228, 24, item);
+            Money from = requireMoneyForCompare(228, 24, t.get("from"));
             if (balance.compareTo(from) >= 0) {
                 rate = asNumberOrNull(t.get("rate"));
             }
@@ -236,15 +240,19 @@ public final class Deposits {
     }
 
     public static Money tieredInterest(
-            List<?> tiers, Money balance, GbDateTime start, GbDateTime finish, Object convention) {
+            Object tiersObj, Money balance, GbDateTime start, GbDateTime finish, Object convention) {
+        if (!(tiersObj instanceof List<?> tiers)) {
+            throw indexingError(240, 30, tiersObj);
+        }
         Money total = balance.multiply(GbNumber.integer(0));
         for (int i = 0; i < tiers.size(); i++) {
-            Map<?, ?> tier = (Map<?, ?>) tiers.get(i);
-            Money floorAmt = (Money) tier.get("from");
+            Map<?, ?> tier = requireFieldRecord(240, 13, tiers.get(i));
+            Money floorAmt = requireMoneyForCompare(241, 24, tier.get("from"));
             if (balance.compareTo(floorAmt) > 0) {
                 Money ceilingAmt = balance;
                 if (i + 1 < tiers.size()) {
-                    Money nextFrom = (Money) ((Map<?, ?>) tiers.get(i + 1)).get("from");
+                    Map<?, ?> nextTier = requireFieldRecord(240, 13, tiers.get(i + 1));
+                    Money nextFrom = requireMoneyForCompare(241, 24, nextTier.get("from"));
                     if (nextFrom.compareTo(balance) < 0) {
                         ceilingAmt = nextFrom;
                     }
@@ -349,5 +357,84 @@ public final class Deposits {
 
     private static GbRuntimeException err(int line, int column, String message) {
         return new GbRuntimeException(2000, message, SOURCE, line, column);
+    }
+
+    private static GbRuntimeException runtimeErr(int line, int column, String message) {
+        return new GbRuntimeException(1003, message, SOURCE, line, column);
+    }
+
+    private static Map<?, ?> requireIndexedRecord(int line, int column, Object value) {
+        if (value instanceof Map<?, ?> map) {
+            return map;
+        }
+        throw indexingError(line, column, value);
+    }
+
+    private static Map<?, ?> requireFieldRecord(int line, int column, Object value) {
+        if (value instanceof Map<?, ?> map) {
+            return map;
+        }
+        throw runtimeErr(line, column, "field access expects a record");
+    }
+
+    private static GbRuntimeException indexingError(int line, int column, Object value) {
+        if (value instanceof String) {
+            return runtimeErr(line, column,
+                    "indexing expected array or record but got string; use mid for part of a string");
+        }
+        return runtimeErr(line, column, "indexing expected array or record but got " + typeName(value));
+    }
+
+    private static GbDateTime requireEventDate(int line, Object value) {
+        if (value == null || value == GbPrint.Missing.NOTHING || value == GbPrint.Missing.UNKNOWN) {
+            throw runtimeErr(line, 13, "unknown cannot be used as a condition");
+        }
+        if (value instanceof GbDateTime dt) {
+            return dt;
+        }
+        throw runtimeErr(line, 24, "date/time comparison requires date/time values");
+    }
+
+    private static Money requireMoneyForCompare(int line, int column, Object value) {
+        if (value instanceof Money m) {
+            return m;
+        }
+        throw runtimeErr(line, column, "money comparison requires money values");
+    }
+
+    private static Money requireMoneyForAdd(int line, int column, Object value) {
+        if (value instanceof Money m) {
+            return m;
+        }
+        if (value instanceof GbNumber || value instanceof Number) {
+            throw runtimeErr(line, column,
+                    "cannot use '+' between money and a plain number; money needs a currency -- write {USD}\"0.00\" rather than 0");
+        }
+        throw new GbRuntimeException(2000, "finance.accrue expects a money balance", "stdlib/finance.bas", 407, 13);
+    }
+
+    private static String typeName(Object value) {
+        if (value == null || value == GbPrint.Missing.NOTHING) {
+            return "nothing";
+        }
+        if (value == GbPrint.Missing.UNKNOWN) {
+            return "unknown";
+        }
+        if (value instanceof GbNumber || value instanceof Number) {
+            return "number";
+        }
+        if (value instanceof Boolean) {
+            return "boolean";
+        }
+        if (value instanceof Money) {
+            return "money";
+        }
+        if (value instanceof GbDateTime) {
+            return "date";
+        }
+        if (value instanceof String) {
+            return "string";
+        }
+        return value.getClass().getSimpleName().toLowerCase();
     }
 }

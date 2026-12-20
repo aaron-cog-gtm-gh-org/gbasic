@@ -175,4 +175,35 @@ class AriAdvisorTest {
         assertEquals("ari_advisor.adopt: no field named 'missing'",
                 assertLocatedRefusal(331, 9, () -> AriAdvisor.adopt(p, "missing")).getMessage());
     }
+
+    private static GbRuntimeException assertLocatedRuntimeError(
+            int code, int line, int column, Runnable action) {
+        GbRuntimeException ex = assertThrows(GbRuntimeException.class, action::run);
+        assertEquals(code, ex.code());
+        assertEquals("stdlib/ari_advisor.bas", ex.source());
+        assertEquals(line, ex.line());
+        assertEquals(column, ex.column());
+        return ex;
+    }
+
+    @Test
+    void malformedProposalsAndFieldsMatchNativeDiagnostics() {
+        assertEquals("field access expects a record",
+                assertLocatedRuntimeError(1003, 139, 5, () -> AriAdvisor.evidence("bad")).getMessage());
+        assertEquals("for in expects an array, a file, an sql block or a csv source",
+                assertLocatedRuntimeError(1003, 139, 5,
+                        () -> AriAdvisor.evidence(Map.of("fields", "bad"))).getMessage());
+        assertEquals("has: first argument must be a record",
+                assertLocatedRuntimeError(1003, 144, 30,
+                        () -> AriAdvisor.evidence(Map.of("fields", List.of("bad")))).getMessage());
+
+        assertEquals("field access expects a record",
+                assertLocatedRuntimeError(1003, 310, 5, () -> AriAdvisor.adopt("bad", "x")).getMessage());
+        assertEquals("indexing expected array or record but got string; use mid for part of a string",
+                assertLocatedRuntimeError(1003, 314, 18,
+                        () -> AriAdvisor.adopt(Map.of("fields", "bad"), "x")).getMessage());
+        assertEquals("field access expects a record",
+                assertLocatedRuntimeError(1003, 314, 27,
+                        () -> AriAdvisor.adopt(Map.of("fields", List.of("bad")), "x")).getMessage());
+    }
 }

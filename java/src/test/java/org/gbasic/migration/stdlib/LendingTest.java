@@ -273,4 +273,48 @@ class LendingTest {
                 List.of(event(FEB, "payment", usd("888.49"))), false);
         assertEquals("788.49", GbPrint.format(exact.get("paid_principal")));
     }
+
+    private static GbRuntimeException assertLocatedRuntimeError(
+            int code, int line, int column, Runnable action) {
+        GbRuntimeException ex = assertThrows(GbRuntimeException.class, action::run);
+        assertEquals(code, ex.code());
+        assertEquals("stdlib/lending.bas", ex.source());
+        assertEquals(line, ex.line());
+        assertEquals(column, ex.column());
+        return ex;
+    }
+
+    @Test
+    void malformedRowsAndWrongTypeFieldsMatchNativeDiagnostics() {
+        Map<String, Object> loan = mk("amortized", "fees_interest_principal");
+        assertEquals("indexing expected array or record but got string; use mid for part of a string",
+                assertLocatedRuntimeError(1003, 243, 28,
+                        () -> Lending.apply(loan, List.of("bad event"), false)).getMessage());
+        assertEquals("indexing expected array or record but got number",
+                assertLocatedRuntimeError(1003, 243, 28,
+                        () -> Lending.apply(loan, List.of(GbNumber.integer(123)), false)).getMessage());
+        assertEquals("money comparison requires money values",
+                assertLocatedRuntimeError(1003, 222, 14,
+                        () -> Lending.apply(loan, List.of(Map.of("on", FEB, "kind", "payment", "amount", "bad")), false))
+                        .getMessage());
+        assertEquals("cannot use '+' between money and a plain number; money needs a currency -- write {USD}\"0.00\" rather than 0",
+                assertLocatedRuntimeError(1003, 258, 47,
+                        () -> Lending.apply(loan, List.of(Map.of("on", FEB, "kind", "fee", "amount", GbNumber.integer(123))), false))
+                        .getMessage());
+        assertEquals("date/time comparison requires date/time values",
+                assertLocatedRuntimeError(1003, 294, 18,
+                        () -> Lending.payoff(loan, List.of(), null)).getMessage());
+
+        Map<String, Accounting.Account> books = Accounting.chart(List.of(
+                Map.of("code", "1200", "name", "AR", "kind", "asset"),
+                Map.of("code", "1000", "name", "Cash", "kind", "asset"),
+                Map.of("code", "4100", "name", "Int", "kind", "revenue"),
+                Map.of("code", "4200", "name", "Fee", "kind", "revenue")));
+        Map<String, String> acc = Map.of(
+                "receivable", "1200", "cash", "1000",
+                "interest_income", "4100", "fee_income", "4200");
+        assertEquals("indexing expected array or record but got string; use mid for part of a string",
+                assertLocatedRuntimeError(1003, 243, 28,
+                        () -> Lending.entries(books, loan, List.of("bad event"), acc)).getMessage());
+    }
 }

@@ -76,40 +76,44 @@ public final class AriAdvisor {
         return out.toString();
     }
 
-    public static Map<String, Object> evidence(Map<String, Object> proposal) {
-        return evidence(proposal, GbPrint.Missing.NOTHING);
+    public static Map<String, Object> evidence(Object proposalObj) {
+        return evidence(proposalObj, GbPrint.Missing.NOTHING);
     }
 
-    public static Map<String, Object> evidence(Map<String, Object> proposal, Object options) {
+    public static Map<String, Object> evidence(Object proposalObj, Object options) {
         Map<String, Object> o = resolveOptions(options);
         String mode = GbPrint.format(o.get("mode"));
         long maxFields = toLong(o.get("max_fields"));
 
+        if (!(proposalObj instanceof Map<?, ?> proposal)) {
+            throw runtimeErr(139, 5, "field access expects a record");
+        }
         List<Map<String, Object>> flds = new ArrayList<>();
-        List<?> rawFields = (List<?>) proposal.get("fields");
+        Object rawFieldsObj = proposal.get("fields");
+        if (!(rawFieldsObj instanceof List<?> rawFields)) {
+            throw runtimeErr(139, 5, "for in expects an array, a file, an sql block or a csv source");
+        }
         long n = 0;
-        if (rawFields != null) {
-            for (Object item : rawFields) {
-                if (n >= maxFields) {
-                    break;
-                }
-                Map<String, Object> f = fieldAsMap(item);
-                String ex = "";
-                if (f.containsKey("example") && f.get("example") != GbPrint.Missing.UNKNOWN && f.get("example") != null) {
-                    ex = GbPrint.format(f.get("example"));
-                }
-                if ("redacted".equals(mode)) {
-                    ex = mask(ex);
-                }
-                boolean positional = Boolean.TRUE.equals(f.get("positional"));
-                Map<String, Object> entry = new LinkedHashMap<>();
-                entry.put("derived_name", f.get("name"));
-                entry.put("type", GbPrint.format(f.get("type")));
-                entry.put("anchored", !positional);
-                entry.put("example", ex);
-                flds.add(entry);
-                n++;
+        for (Object item : rawFields) {
+            if (n >= maxFields) {
+                break;
             }
+            Map<String, Object> f = fieldAsMap(item, 144, 30, "has: first argument must be a record");
+            String ex = "";
+            if (f.containsKey("example") && f.get("example") != GbPrint.Missing.UNKNOWN && f.get("example") != null) {
+                ex = GbPrint.format(f.get("example"));
+            }
+            if ("redacted".equals(mode)) {
+                ex = mask(ex);
+            }
+            boolean positional = Boolean.TRUE.equals(f.get("positional"));
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("derived_name", f.get("name"));
+            entry.put("type", GbPrint.format(f.get("type")));
+            entry.put("anchored", !positional);
+            entry.put("example", ex);
+            flds.add(entry);
+            n++;
         }
 
         List<Object> heads = new ArrayList<>();
@@ -254,8 +258,19 @@ public final class AriAdvisor {
         return out;
     }
 
-    public static Map<String, Object> adopt(Map<String, Object> proposal, String derivedName) {
-        Map<String, Object> out = copyProposal(proposal);
+    public static Map<String, Object> adopt(Object proposalObj, String derivedName) {
+        if (!(proposalObj instanceof Map<?, ?> rawProposal)) {
+            throw runtimeErr(310, 5, "field access expects a record");
+        }
+        Object rawFieldsObj = rawProposal.get("fields");
+        if (!(rawFieldsObj instanceof List<?>)) {
+            if (rawFieldsObj instanceof String) {
+                throw runtimeErr(314, 18,
+                        "indexing expected array or record but got string; use mid for part of a string");
+            }
+            throw runtimeErr(314, 18, "indexing expected array or record but got " + typeName(rawFieldsObj));
+        }
+        Map<String, Object> out = copyProposal(rawProposal, 314, 27, "field access expects a record");
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> fields = (List<Map<String, Object>>) out.get("fields");
         boolean found = false;
@@ -296,20 +311,28 @@ public final class AriAdvisor {
         return out;
     }
 
-    private static Map<String, Object> copyProposal(Map<String, Object> proposal) {
-        Map<String, Object> out = new LinkedHashMap<>(proposal);
+    private static Map<String, Object> copyProposal(Map<?, ?> proposal) {
+        return copyProposal(proposal, 144, 30, "has: first argument must be a record");
+    }
+
+    private static Map<String, Object> copyProposal(
+            Map<?, ?> proposal, int fieldLine, int fieldCol, String fieldErrMsg) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (Map.Entry<?, ?> entry : proposal.entrySet()) {
+            out.put(String.valueOf(entry.getKey()), entry.getValue());
+        }
         List<Map<String, Object>> copiedFields = new ArrayList<>();
         Object rawFields = proposal.get("fields");
         if (rawFields instanceof List<?> list) {
             for (Object item : list) {
-                copiedFields.add(fieldAsMap(item));
+                copiedFields.add(fieldAsMap(item, fieldLine, fieldCol, fieldErrMsg));
             }
         }
         out.put("fields", copiedFields);
         return out;
     }
 
-    private static Map<String, Object> fieldAsMap(Object item) {
+    private static Map<String, Object> fieldAsMap(Object item, int line, int col, String errMsg) {
         if (item instanceof AriDiscover.Field f) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("name", f.name());
@@ -324,7 +347,9 @@ public final class AriAdvisor {
             m.put("why", f.why());
             return m;
         }
-        Map<?, ?> raw = (Map<?, ?>) item;
+        if (!(item instanceof Map<?, ?> raw)) {
+            throw runtimeErr(line, col, errMsg);
+        }
         Map<String, Object> copy = new LinkedHashMap<>();
         for (Map.Entry<?, ?> entry : raw.entrySet()) {
             Object val = entry.getValue();
@@ -353,5 +378,28 @@ public final class AriAdvisor {
 
     private static GbRuntimeException err(int line, int column, String message) {
         return new GbRuntimeException(2000, message, SOURCE, line, column);
+    }
+
+    private static GbRuntimeException runtimeErr(int line, int column, String message) {
+        return new GbRuntimeException(1003, message, SOURCE, line, column);
+    }
+
+    private static String typeName(Object value) {
+        if (value == null || value == GbPrint.Missing.NOTHING) {
+            return "nothing";
+        }
+        if (value == GbPrint.Missing.UNKNOWN) {
+            return "unknown";
+        }
+        if (value instanceof GbNumber || value instanceof Number) {
+            return "number";
+        }
+        if (value instanceof Boolean) {
+            return "boolean";
+        }
+        if (value instanceof String) {
+            return "string";
+        }
+        return value.getClass().getSimpleName().toLowerCase();
     }
 }

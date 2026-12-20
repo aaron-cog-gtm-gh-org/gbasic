@@ -206,7 +206,7 @@ public final class Lending {
         Map<String, Object> working = new LinkedHashMap<>(l);
 
         for (int i = 0; i < events.size(); i++) {
-            Map<?, ?> e = (Map<?, ?>) events.get(i);
+            Map<?, ?> e = requireIndexedRecord(243, 28, events.get(i));
             Object onObj = e.get("on");
             if (!(onObj instanceof GbDateTime on)) {
                 throw err(244, 17, "lending.apply: event " + (i + 1) + " needs a date");
@@ -220,9 +220,9 @@ public final class Lending {
             at = on;
             Object kind = e.get("kind");
             if ("payment".equals(kind)) {
-                st = applyPayment(working, st, (Money) e.get("amount"));
+                st = applyPayment(working, st, requireMoneyForCompare(222, 14, e.get("amount")));
             } else if ("fee".equals(kind)) {
-                st.put("fees_due", st.get("fees_due").add((Money) e.get("amount")));
+                st.put("fees_due", st.get("fees_due").add(requireMoneyForFeeAdd(258, 47, e.get("amount"))));
             } else if ("rate_change".equals(kind)) {
                 if (on.compareTo(opened) < 0) {
                     throw err(262, 29, "lending.apply: a rate change cannot predate the loan");
@@ -264,6 +264,9 @@ public final class Lending {
     public static Map<String, Object> payoff(Map<String, Object> l, Object eventsObj, GbDateTime asOf) {
         Map<String, Object> st = apply(l, eventsObj, false);
         GbDateTime lastAccruedTo = (GbDateTime) st.get("last_accrued_to");
+        if (asOf == null) {
+            throw runtimeErr(294, 18, "date/time comparison requires date/time values");
+        }
         if (asOf.compareTo(lastAccruedTo) < 0) {
             throw err(295, 13, "lending.payoff: the date is before the last event");
         }
@@ -343,10 +346,10 @@ public final class Lending {
             Money nowInterest = (Money) now.get("paid_interest");
             Money nowFees = (Money) now.get("paid_fees");
 
-            Map<?, ?> e = (Map<?, ?>) events.get(i);
+            Map<?, ?> e = requireIndexedRecord(243, 28, events.get(i));
             if ("payment".equals(e.get("kind"))) {
                 List<Map<String, Object>> lines = new ArrayList<>();
-                lines.add(debitLine(accounts.get("cash"), (Money) e.get("amount")));
+                lines.add(debitLine(accounts.get("cash"), requireMoneyForCompare(222, 14, e.get("amount"))));
                 Money principalPart = nowPrincipal.subtract(prevPrincipal);
                 Money interestPart = nowInterest.subtract(prevInterest);
                 Money feePart = nowFees.subtract(prevFees);
@@ -428,5 +431,60 @@ public final class Lending {
 
     private static GbRuntimeException err(int line, int column, String message) {
         return new GbRuntimeException(2000, message, SOURCE, line, column);
+    }
+
+    private static GbRuntimeException runtimeErr(int line, int column, String message) {
+        return new GbRuntimeException(1003, message, SOURCE, line, column);
+    }
+
+    private static Map<?, ?> requireIndexedRecord(int line, int column, Object value) {
+        if (value instanceof Map<?, ?> map) {
+            return map;
+        }
+        if (value instanceof String) {
+            throw runtimeErr(line, column,
+                    "indexing expected array or record but got string; use mid for part of a string");
+        }
+        throw runtimeErr(line, column, "indexing expected array or record but got " + typeName(value));
+    }
+
+    private static Money requireMoneyForCompare(int line, int column, Object value) {
+        if (value instanceof Money m) {
+            return m;
+        }
+        throw runtimeErr(line, column, "money comparison requires money values");
+    }
+
+    private static Money requireMoneyForFeeAdd(int line, int column, Object value) {
+        if (value instanceof Money m) {
+            return m;
+        }
+        throw runtimeErr(line, column,
+                "cannot use '+' between money and a plain number; money needs a currency -- write {USD}\"0.00\" rather than 0");
+    }
+
+    private static String typeName(Object value) {
+        if (value == null || value == GbPrint.Missing.NOTHING) {
+            return "nothing";
+        }
+        if (value == GbPrint.Missing.UNKNOWN) {
+            return "unknown";
+        }
+        if (value instanceof GbNumber || value instanceof Number) {
+            return "number";
+        }
+        if (value instanceof Boolean) {
+            return "boolean";
+        }
+        if (value instanceof Money) {
+            return "money";
+        }
+        if (value instanceof GbDateTime) {
+            return "date";
+        }
+        if (value instanceof String) {
+            return "string";
+        }
+        return value.getClass().getSimpleName().toLowerCase();
     }
 }

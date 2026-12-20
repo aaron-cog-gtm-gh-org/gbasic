@@ -235,4 +235,67 @@ class DepositsTest {
         zeroRate.put("rate", GbNumber.integer(0));
         assertFalse(Deposits.account(zeroRate).isEmpty());
     }
+
+    private static GbRuntimeException assertLocatedRuntimeError(
+            int code, String source, int line, int column, Runnable action) {
+        GbRuntimeException ex = assertThrows(GbRuntimeException.class, action::run);
+        assertEquals(code, ex.code());
+        assertEquals(source, ex.source());
+        assertEquals(line, ex.line());
+        assertEquals(column, ex.column());
+        return ex;
+    }
+
+    @Test
+    void malformedRowsAndWrongTypeFieldsMatchNativeDiagnostics() {
+        Map<String, Object> acct = mk("daily");
+        assertEquals("indexing expected array or record but got string; use mid for part of a string",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 80, 17,
+                        () -> Deposits.apply(acct, List.of("bad event"), EOM)).getMessage());
+        assertEquals("indexing expected array or record but got number",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 80, 17,
+                        () -> Deposits.apply(acct, List.of(GbNumber.integer(123)), EOM)).getMessage());
+        assertEquals("unknown cannot be used as a condition",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 80, 13,
+                        () -> Deposits.apply(acct, List.of(Map.of("kind", "deposit", "amount", usd("10.00"))), EOM))
+                        .getMessage());
+        assertEquals("date/time comparison requires date/time values",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 80, 24,
+                        () -> Deposits.apply(acct, List.of(Map.of("on", "2026-01-15", "kind", "deposit", "amount", usd("10.00"))), EOM))
+                        .getMessage());
+        assertEquals("cannot use '+' between money and a plain number; money needs a currency -- write {USD}\"0.00\" rather than 0",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 105, 28,
+                        () -> Deposits.apply(acct, List.of(Map.of("on", MID, "kind", "deposit", "amount", GbNumber.integer(123))), EOM))
+                        .getMessage());
+        assertEquals("finance.accrue expects a money balance",
+                assertLocatedRuntimeError(2000, "stdlib/finance.bas", 407, 13,
+                        () -> Deposits.apply(acct, List.of(Map.of("on", MID, "kind", "deposit", "amount", "bad")), EOM))
+                        .getMessage());
+        assertEquals("money comparison requires money values",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 108, 28,
+                        () -> Deposits.apply(acct, List.of(Map.of("on", MID, "kind", "withdrawal", "amount", "bad")), EOM))
+                        .getMessage());
+        assertEquals("date/time comparison requires date/time values",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 165, 20,
+                        () -> Deposits.apply(acct, List.of(), null)).getMessage());
+
+        assertEquals("field access expects a record",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 226, 9,
+                        () -> Deposits.tieredRate(List.of("bad"), usd("100.00"), "whole")).getMessage());
+        assertEquals("money comparison requires money values",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 228, 24,
+                        () -> Deposits.tieredRate(List.of(Map.of("from", "bad", "rate", GbNumber.parse("0.01"))),
+                                usd("100.00"), "whole")).getMessage());
+
+        assertEquals("indexing expected array or record but got string; use mid for part of a string",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 240, 30,
+                        () -> Deposits.tieredInterest("bad", usd("100.00"), OPENED, EOM, "actual/365")).getMessage());
+        assertEquals("field access expects a record",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 240, 13,
+                        () -> Deposits.tieredInterest(List.of("bad"), usd("100.00"), OPENED, EOM, "actual/365")).getMessage());
+        assertEquals("money comparison requires money values",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 241, 24,
+                        () -> Deposits.tieredInterest(List.of(Map.of("from", "bad", "rate", GbNumber.parse("0.01"))),
+                                usd("100.00"), OPENED, EOM, "actual/365")).getMessage());
+    }
 }
