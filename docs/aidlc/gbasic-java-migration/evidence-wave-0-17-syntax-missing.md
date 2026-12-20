@@ -12,14 +12,14 @@ regressions remain native tool tests, not Java program stdout oracles.
 |---|---|
 | Plan | [Approved migration plan](plan.md), approved 2026-12-20 |
 | Batch | `wave-0-17-syntax-missing` in [batches.json](../../../.migration/batches.json) |
-| Base | `devin/1797735878-java-migration` (`1468b3d1`) |
+| Base | `devin/1797735878-java-migration` (`2bf35764`, merged into the feature branch) |
 | Implementation | `devin/java-migration-wave-0-17-syntax-missing` / `d04f270a778b701d054deb5527893941eb7e1c6d` |
 | Risk | Parent plan: high; this batch adds fixed-input CLI programs and no adapters |
 | Plan deviations | None; the interpreter's source-rewriting tool is not migrated here |
 
 ## Acceptance criteria and source trace
 
-| Program | Java entry point | Source rule/vector tests in `SyntaxMissingParityTest` |
+| Program | Java entry point | Source rule/vector tests in `SyntaxMissingWave17ParityTest` |
 |---|---|---|
 | [add_uses_builtins_test](../../specs/add_uses_builtins_test.md) | `AddUsesBuiltinsTest` | AB-R01–02: `abV01BuiltinsPrintValuesNotRewrittenSource`; AB-R03 remains a native tool check |
 | [add_uses_test](../../specs/add_uses_test.md) | `AddUsesTest` | AU-R01–02: `auV01UndefinedFunctionStopsBeforePrintingOrApplyingModifier`; AU-R03–04 remain native tool checks |
@@ -33,10 +33,10 @@ regressions remain native tool tests, not Java program stdout oracles.
 
 | Check | Result |
 |---|---|
-| Maven | `cd java && mvn -B verify`: 30 tests, 0 failures, 0 errors, 0 skipped; `BUILD SUCCESS` |
-| Coverage | 237/247 changed executable lines (96.0%); target 80% |
+| Maven | `cd java && mvn -B verify`: 335 tests, 0 failures, 0 errors, 0 skipped; `BUILD SUCCESS` |
+| Coverage | 221/231 changed executable lines (95.7%); target 80% |
 | Security | Manual changed-code review completed; no Snyk connector or Snyk, Semgrep, or Gitleaks executable available |
-| Data handling | `data-handling scan: clean (base origin/devin/1797735878-java-migration)` |
+| Data handling | `data-handling scan: clean (base 2bf35764)` |
 | Design system/accessibility | Not applicable: terminal-only fixtures |
 | End-to-end | 7/7 packaged Java entry points match native stdout, stderr and exit status |
 
@@ -45,7 +45,9 @@ regressions remain native tool tests, not Java program stdout oracles.
 The coverage hook reported `. has no .aidlc/config.yml; the aidlc coverage
 gate does not apply.` The plan's fallback 80% was measured directly from
 `java/target/site/jacoco/jacoco.xml` by summing executable line counters for
-the eight added production source files. The `AddUsesTest` refusal check
+the seven added example source files. The batch uses the upstream
+`GbStrings.codepointLength` and `GbText` helpers unchanged. The
+`AddUsesTest` refusal check
 runs in a subprocess, so its three lines are not credited by the agent.
 The first Maven Central request was rate-limited (HTTP 429); the pinned
 artifacts were cached through a Maven Central mirror with strict checksum

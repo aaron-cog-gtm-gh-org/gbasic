@@ -1,201 +1,190 @@
 package org.gbasic.migration.examples;
 
-import org.gbasic.migration.runtime.GbNumber;
-import org.gbasic.migration.runtime.GbStrings;
-import org.gbasic.migration.runtime.GoldenTestSupport;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
-
-import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
-import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
+import java.io.IOException;
+import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 
-import static org.gbasic.migration.examples.ComparisonLensTest.Operator.*;
-import static org.junit.jupiter.api.Assertions.*;
+import org.gbasic.migration.runtime.GbKinds;
+import org.gbasic.migration.runtime.GbKinds.Kind;
+import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbPrint;
+import org.junit.jupiter.api.Test;
+
+import static org.gbasic.migration.runtime.GbPrint.Missing.NOTHING;
+import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
+import static org.gbasic.migration.runtime.GoldenTestSupport.assertStdout;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 class SyntaxMissingParityTest {
     @Test
-    void abV01BuiltinsPrintValuesNotRewrittenSource() throws Exception {
-        // examples/add_uses_builtins_test.bas:1-5
-        Path repo = Path.of(System.getProperty("gbasic.repo.root"));
-        GoldenTestSupport.assertStdoutAgainst(
-                repo.resolve("java/src/test/resources/wave-0-17/add_uses_builtins_runtime.out"),
-                AddUsesBuiltinsTest::main, "ignored");
+    void modifierGolden() throws IOException {
+        assertStdout("examples/modifier_test.gb", ModifierTest::main);
     }
 
     @Test
-    void auV01UndefinedFunctionStopsBeforePrintingOrApplyingModifier() throws Exception {
-        // examples/add_uses_test.bas:1-5
-        var builder = new ProcessBuilder(
-                Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp",
-                Path.of(AddUsesTest.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString(),
-                AddUsesTest.class.getName(), "ignored");
-        builder.environment().keySet().removeAll(List.of("JDK_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS"));
-        var command = builder.start();
-        assertEquals("", new String(command.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
-        assertEquals("runtime error at examples/add_uses_test.bas:2:5: undefined function: add -- "
-                        + "no function, library function or builtin of that name is in scope at this call "
-                        + "(has_builtin(\"add\") asks without raising)\n",
-                new String(command.getErrorStream().readAllBytes(), StandardCharsets.UTF_8));
-        assertEquals(1, command.waitFor());
+    void modifierV01LoweredComparison() {
+        // examples/modifier_test.gb:1-3,13-17
+        assertTrue(ModifierTest.caselessEquals("Joe Barnes", "joe barnes"));
+        assertFalse(ModifierTest.caselessEquals("Joe Barnes", "joe smith"));
     }
 
     @Test
-    void phV01CallsLensAndAssignmentMatchGolden() throws Exception {
-        GoldenTestSupport.assertStdout("examples/comparison_lens_parser_hardening_test.bas",
-                ComparisonLensParserHardeningTest::main);
+    void modifierV02RoundedComparison() {
+        // examples/modifier_test.gb:5-11,19-33
+        GbNumber a = GbNumber.parse("1.234");
+        assertTrue(ModifierTest.roundedEquals(a, GbNumber.parse("1.233"), 2));
+        assertFalse(ModifierTest.roundedEquals(a, GbNumber.parse("1.235"), 2));
+        assertTrue(ModifierTest.roundedToEquals(a, GbNumber.parse("1.233"), 2));
+        assertFalse(ModifierTest.roundedToEquals(a, GbNumber.parse("1.235"), 2));
+        int places = 3;
+        assertFalse(ModifierTest.roundedEquals(a, GbNumber.parse("1.233"), places));
+        assertTrue(ModifierTest.roundedEquals(GbNumber.parse("-1.235"), GbNumber.parse("-1.24"), 2));
+        assertEquals(GbNumber.Kind.INTEGER, GbNumber.parse("-1.5").roundExact(-1).kind());
+        assertEquals("-2", GbPrint.format(GbNumber.parse("-1.5").roundExact(-1)));
+        GbNumber integer = GbNumber.integer(9_007_199_254_740_993L);
+        assertSame(integer, integer.roundExact(2));
     }
 
     @Test
-    void phV02AllFalseBranchesSkipTheirLines() {
-        // examples/comparison_lens_parser_hardening_test.bas:9-27
-        var bytes = new ByteArrayOutputStream();
-        ComparisonLensParserHardeningTest.run(new PrintStream(bytes), "", "17");
-        assertEquals("", bytes.toString(StandardCharsets.UTF_8));
+    void nothingV01Golden() throws IOException {
+        assertStdout("examples/nothing_test.bas", NothingTest::main);
     }
 
     @Test
-    void clV01AllLensesMatchGolden() throws Exception {
-        GoldenTestSupport.assertStdout("examples/comparison_lens_test.bas", ComparisonLensTest::main);
-    }
-
-    @ParameterizedTest
-    @EnumSource(ComparisonLensTest.Operator.class)
-    void clV02OrderAndRounding(ComparisonLensTest.Operator op) {
-        // examples/comparison_lens_test.bas:1-7,17-41
-        var negative = GbNumber.parse("-1.235");
-        var positive = GbNumber.parse("1.235");
-        var roundNegative = GbNumber.parse("-1.24");
-        var roundPositive = GbNumber.parse("1.24");
-        assertEquals(new BigDecimal("-1.24"), ComparisonLensTest.round(negative, 2));
-        assertEquals(new BigDecimal("1.24"), ComparisonLensTest.round(positive, 2));
-        assertEquals(op == NE || op == LT || op == LE || op == NOT_GT,
-                ComparisonLensTest.rounded(negative, roundPositive, 2, op));
-        assertEquals(op == NE || op == GT || op == GE || op == NOT_LT,
-                ComparisonLensTest.rounded(positive, roundNegative, 2, op));
-        assertEquals(op != NE && op != LT && op != GT,
-                ComparisonLensTest.rounded(positive, roundPositive, 2, op));
+    void nothingV01EqualityAndInequality() {
+        // examples/nothing_test.bas:1-22
+        assertTrue(NothingTest.equalsNothing(NOTHING));
+        assertFalse(NothingTest.differsFromNothing(NOTHING));
+        assertFalse(NothingTest.equalsNothing("hello"));
+        assertTrue(NothingTest.differsFromNothing("hello"));
     }
 
     @Test
-    void clV03DistinctTextAndReversedCalendarPairsDoNotMatch() {
-        // examples/comparison_lens_test.bas:9-15,43-65
-        assertFalse(ComparisonLensTest.caseless("Bob", "alice"));
-        assertTrue(ComparisonLensTest.caseless("Bob", "bob"));
-        var later = ComparisonLensTest.date("2027-06-16");
-        var earlier = ComparisonLensTest.date("2026-05-15 14:30:20");
-        assertFalse(ComparisonLensTest.day(later).isBefore(ComparisonLensTest.day(earlier)));
-        assertFalse(ComparisonLensTest.month(later).isBefore(ComparisonLensTest.month(earlier)));
-        assertFalse(ComparisonLensTest.year(later).isBefore(ComparisonLensTest.year(earlier)));
-        assertNotEquals(ComparisonLensTest.day(earlier), ComparisonLensTest.day(later));
-        assertNotEquals(ComparisonLensTest.month(earlier), ComparisonLensTest.month(later));
-        assertNotEquals(ComparisonLensTest.year(earlier), ComparisonLensTest.year(later));
+    void parseGolden() throws IOException {
+        assertStdout("examples/parse_test.gb", ParseTest::main);
     }
 
     @Test
-    void meV01ClauseAndLiteralOutputsMatchGolden() throws Exception {
-        GoldenTestSupport.assertStdout("examples/modifier_escape_test.bas", ModifierEscapeTest::main);
+    void parseV01BuiltinNameComparison() {
+        // examples/parse_test.gb:1-6
+        assertTrue(ParseTest.caselessNameEquals("Joe Barnes", "joe barnes"));
+        assertFalse(ParseTest.caselessNameEquals("Joe Barnes", "joe smith"));
     }
 
     @Test
-    void meV02ByteBoundariesAndUnmatchedReport() {
-        // examples/modifier_escape_test.bas:22-44
-        assertEquals("", ModifierEscapeTest.codes(""));
-        assertEquals("97", ModifierEscapeTest.codes("a"));
-        assertEquals("240,159,152,128", ModifierEscapeTest.codes("😀"));
-        var bytes = new ByteArrayOutputStream();
-        ModifierEscapeTest.report(new PrintStream(bytes), "different", "", "a");
-        assertEquals("different clause=[] literal=[97] identical=false\n",
-                bytes.toString(StandardCharsets.UTF_8));
+    void parseV02NumericFoldAndMedian() {
+        // examples/parse_test.gb:8-12,18-19
+        List<GbNumber> scores = numbers(88, 91, 91, 74, 100);
+        GbNumber sum = ParseTest.sum(scores, code -> fail("unexpected warning " + code));
+        assertEquals(GbNumber.Kind.INTEGER, sum.kind());
+        assertEquals("444", GbPrint.format(sum));
+        GbNumber mean = ParseTest.mean(scores);
+        assertEquals(GbNumber.Kind.INEXACT, mean.kind());
+        assertEquals("88.8", GbPrint.format(mean));
+        assertSame(scores.get(1), ParseTest.median(scores));
+        GbNumber evenMedian = ParseTest.median(numbers(4, 1, 2, 3));
+        assertEquals(GbNumber.Kind.INEXACT, evenMedian.kind());
+        assertEquals("2.5", GbPrint.format(evenMedian));
     }
 
     @Test
-    void meV03RawClauseAndDecodedSeparatorsAreEquivalent() {
-        // examples/modifier_escape_test.bas:51-76,81-100
-        String clause = ModifierEscapeTest.decodeClause("\\\"\\\\\\n\\t\\u{263A}");
-        assertEquals("\"\\\n\t☺", clause);
-        assertEquals(List.of("first", "second"), GbStrings.split("first" + clause + "second", clause));
-        assertEquals(List.of("one", "two", "three"),
-                GbStrings.split("one\ntwo\nthree", ModifierEscapeTest.decodeClause("\\n")));
-        assertEquals("\r\f", ModifierEscapeTest.decodeClause("\\r\\f"));
-        assertThrows(IllegalArgumentException.class, () -> ModifierEscapeTest.decodeClause("\\"));
-        assertThrows(IllegalArgumentException.class, () -> ModifierEscapeTest.decodeClause("\\u{D800}"));
-        assertThrows(IllegalArgumentException.class, () -> ModifierEscapeTest.decodeClause("\\u{no}"));
-        assertEquals("\\x", ModifierEscapeTest.decodeClause("\\x"));
+    void parseV03ListsOfModes() {
+        // examples/parse_test.gb:13-17
+        Object single = ParseTest.mode(numbers(88, 91, 91, 74, 100));
+        assertEquals("[91]", GbPrint.format(single));
+        assertEquals("91", GbPrint.format(ParseTest.firstMode(single)));
+        Object tie = ParseTest.mode(numbers(2, 2, 1, 1));
+        assertEquals("[1,2]", GbPrint.format(tie));
+        assertEquals("1", GbPrint.format(ParseTest.firstMode(tie)));
+        Object noMode = ParseTest.mode(numbers(1, 2, 3));
+        assertSame(UNKNOWN, noMode);
+        assertThrows(IllegalArgumentException.class, () -> ParseTest.firstMode(noMode));
+        assertSame(NOTHING, ParseTest.firstMode(List.of()));
     }
 
     @Test
-    void mlV01LibraryResolutionMatchesGoldenAndWarnings() throws Exception {
-        GoldenTestSupport.assertStdout("examples/modifier_library_regression_test.bas",
-                ModifierLibraryRegressionTest::main);
-        var diagnostics = new ByteArrayOutputStream();
-        ModifierLibraryRegressionTest.run(new PrintStream(new ByteArrayOutputStream()), new PrintStream(diagnostics));
-        assertEquals("warning: local modifier 'marker' overrides modifier from library 'imported_base'"
-                        + " at examples/modifier_library_regression_test.bas:63:5 [2102]\n"
-                        + "warning: modifier 'pick' from library 'second_mods' overrides modifier from library "
-                        + "'first_mods' at examples/modifier_library_regression_test.bas:70:5 [2102]\n",
-                diagnostics.toString(StandardCharsets.UTF_8));
+    void parserHardeningGolden() throws IOException {
+        assertStdout("examples/parser_hardening_test.bas", ParserHardeningTest::main);
     }
 
     @Test
-    void mlV02PrivateFirstLastQualifiedAndLocalAssignmentResolution() {
-        // examples/modifier_library_regression_test.bas:1-29,44-71
-        var diagnostics = new ByteArrayOutputStream();
-        var mods = new ModifierLibraryRegressionTest.Assignments(new PrintStream(diagnostics));
-        mods.load("private_mods", "whisper", false, s -> s.toLowerCase(Locale.ROOT));
-        assertThrows(ModifierLibraryRegressionTest.MissingModifier.class,
-                () -> mods.apply(null, "whisper", "HELLO", 53));
-        mods.load("exported_mods", "shout", true, s -> s.toUpperCase(Locale.ROOT));
-        assertEquals("HELLO", mods.apply(null, "shout", "hello", 60));
-        mods.load("imported_base", "marker", true, s -> s.toUpperCase(Locale.ROOT));
-        mods.load("first_mods", "pick", true, ignored -> "first");
-        assertEquals("first", mods.apply(null, "pick", "ignored", 70));
-        mods.load("second_mods", "pick", true, ignored -> "second");
-        assertEquals("LOCAL", mods.apply("imported_base", "marker", "local", 67));
-        mods.local("marker", s -> s.toLowerCase(Locale.ROOT), 63);
-        assertEquals("local", mods.apply(null, "marker", "LOCAL", 67));
-        assertEquals("first", mods.apply("first_mods", "pick", "ignored", 70));
-        assertEquals("second", mods.apply(null, "pick", "ignored", 70));
-        assertEquals("second", mods.apply(null, "pick", "ignored", 70));
-        assertEquals(2, diagnostics.toString(StandardCharsets.UTF_8).lines().count());
+    void parserHardeningV01FindUsesCodepointIndexes() {
+        // examples/parser_hardening_test.bas:9-16,28-29
+        assertSame(NOTHING, ParserHardeningTest.find("banana", "zz"));
+        assertEquals("2", GbPrint.format(ParserHardeningTest.find("banana", "na")));
+        assertEquals("0", GbPrint.format(ParserHardeningTest.find("banana", "ba")));
+        assertEquals("1", GbPrint.format(ParserHardeningTest.find("🍌na", "na")));
     }
 
     @Test
-    void mlV03LibraryComparisonsAreDistinct() {
-        // examples/modifier_library_regression_test.bas:31-41,73-79
-        assertTrue(ModifierLibraryRegressionTest.matches("text", "Joe", "joe"));
-        assertFalse(ModifierLibraryRegressionTest.matches("stricttext", "Joe", "joe"));
-        assertTrue(ModifierLibraryRegressionTest.matches("stricttext", "Joe", "Joe"));
-        assertFalse(ModifierLibraryRegressionTest.matches("text", "Joe", "Bob"));
+    void parserHardeningV02CompareModifiers() {
+        // examples/parser_hardening_test.bas:1-3,17-26
+        assertTrue(ParseTest.caselessNameEquals("Joe", "joe"));
+        assertFalse(ParseTest.caselessNameEquals("Joe", "Joey"));
+        assertTrue(ModifierTest.roundedEquals(GbNumber.parse("1.234"), GbNumber.parse("1.23"), 2));
+        assertFalse(ModifierTest.roundedEquals(GbNumber.parse("1.234"), GbNumber.parse("1.235"), 2));
     }
 
     @Test
-    void msV01StringHelpersMatchGolden() throws Exception {
-        GoldenTestSupport.assertStdout("examples/modifier_string_helpers_test.bas",
-                ModifierStringHelpersTest::main);
+    void parserHardeningV03AssignmentDoesNotSplit() {
+        // examples/parser_hardening_test.bas:5-7,31-32
+        assertEquals("a,b,c", ParserHardeningTest.split(",", "a,b,c"));
+        assertEquals("a|b", ParserHardeningTest.split("|", "a|b"));
     }
 
     @Test
-    void msV02WhitespaceVersusExplicitSeparatorAndUnicodeLength() {
-        // examples/modifier_string_helpers_test.bas:1-9,14-15
-        assertEquals("x\u0000", GbStrings.trim(" \tx\u0000 "));
-        assertEquals(List.of("apple", "banana"), GbStrings.splitWords(" \tapple  banana\n"));
-        assertEquals(List.of(), GbStrings.splitWords(" \t\n"));
-        assertEquals(List.of("", "a", "", ""), GbStrings.split(",a,,", ","));
-        assertThrows(IllegalArgumentException.class, () -> GbStrings.split("a", ""));
-        assertEquals(1, GbStrings.length("😀"));
+    void typeBuiltinV02Golden() throws IOException {
+        assertStdout("examples/type_builtin_test.bas", TypeBuiltinTest::main);
     }
 
     @Test
-    void msV03JoinOnlyInsertsSeparatorsBetweenElements() {
-        // examples/modifier_string_helpers_test.bas:11-12
-        assertEquals("", GbStrings.join(List.of(), ", "));
-        assertEquals("apple", GbStrings.join(List.of("apple"), ", "));
-        assertEquals("apple, banana", GbStrings.join(List.of("apple", "banana"), ", "));
+    void typeBuiltinV01TypeNames() {
+        // examples/type_builtin_test.bas:1-7
+        List<Object> values = List.of(GbNumber.integer(55), "hello", true, numbers(1, 2),
+                Map.of("x", GbNumber.integer(1)), NOTHING, UNKNOWN, GbNumber.parse("1.25"), GbNumber.inexact(1.25));
+        assertEquals(List.of("number", "string", "boolean", "array", "record", "nothing", "unknown", "number", "number"),
+                values.stream().map(GbKinds::type).toList());
+    }
+
+    @Test
+    void unknownNothingV01Golden() throws IOException {
+        assertStdout("examples/unknown_nothing_distinction_integration_test.bas",
+                UnknownNothingDistinctionIntegrationTest::main);
+    }
+
+    @Test
+    void unknownNothingV01ComparisonAndKinds() {
+        // examples/unknown_nothing_distinction_integration_test.bas:1-7
+        assertSame(UNKNOWN, GbKinds.notEqualsMissing(UNKNOWN, NOTHING));
+        assertSame(UNKNOWN, GbKinds.notEqualsMissing(NOTHING, UNKNOWN));
+        assertTrue(UnknownNothingDistinctionIntegrationTest.containsMissing(List.of(UNKNOWN), UNKNOWN));
+        assertFalse(UnknownNothingDistinctionIntegrationTest.containsMissing(List.of(UNKNOWN), NOTHING));
+        assertTrue(UnknownNothingDistinctionIntegrationTest.distinctKinds(UNKNOWN, NOTHING));
+        assertFalse(UnknownNothingDistinctionIntegrationTest.distinctKinds(NOTHING, UNKNOWN));
+        assertFalse(UnknownNothingDistinctionIntegrationTest.distinctKinds(UNKNOWN, UNKNOWN));
+    }
+
+    @Test
+    void unknownV01Golden() throws IOException {
+        assertStdout("examples/unknown_test.bas", UnknownTest::main);
+    }
+
+    @Test
+    void unknownV01KindPredicatesAndPropagation() {
+        // examples/unknown_test.bas:1-23
+        assertTrue(GbKinds.is(UNKNOWN, Kind.UNKNOWN));
+        assertFalse(GbKinds.is(NOTHING, Kind.UNKNOWN));
+        assertFalse(GbKinds.is("hello", Kind.UNKNOWN));
+        assertSame(UNKNOWN, GbKinds.notEqualsMissing(UNKNOWN, UNKNOWN));
+    }
+
+    private static List<GbNumber> numbers(long... values) {
+        return Arrays.stream(values).mapToObj(GbNumber::integer).toList();
     }
 }

@@ -2,6 +2,7 @@ package org.gbasic.migration.examples;
 
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbStrings;
+import org.gbasic.migration.runtime.GbText;
 
 import java.util.List;
 
@@ -9,20 +10,20 @@ public final class ModifierStringHelpersTest {
     private ModifierStringHelpersTest() {}
 
     public static void main(String[] args) {
-        String name = GbStrings.trim("  joe jones  ");
+        String name = GbText.trim("  joe jones  ");
         GbPrint.print(name);
 
-        List<String> words = GbStrings.splitWords("apple banana orange");
+        List<String> words = GbText.split("apple banana orange");
         GbPrint.print(words.size());
         GbPrint.print(words.get(1));
 
-        List<String> csv = GbStrings.split("apple,banana,orange", ",");
+        List<String> csv = GbText.split("apple,banana,orange", ",");
         GbPrint.print(csv.get(2));
 
-        String line = GbStrings.join(words, ", ");
+        String line = GbText.join(words, ", ");
         GbPrint.print(line);
 
-        int n = GbStrings.length("abcdef");
+        long n = GbStrings.codepointLength("abcdef");
         GbPrint.print(n);
     }
 }

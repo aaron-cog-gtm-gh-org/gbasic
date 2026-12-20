@@ -21,7 +21,7 @@ public final class ComparisonLensParserHardeningTest {
         if (atLeast(GbNumber.parse(ageText), minimumAge)) {
             GbPrint.print(out, "number call");
         }
-        if (GbStrings.length(name) > 0) {
+        if (GbStrings.codepointLength(name) > 0) {
             GbPrint.print(out, "len call");
         }
         if (ComparisonLensTest.caseless(name, "bob")) {
