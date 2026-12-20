@@ -14,6 +14,7 @@ import static org.gbasic.migration.examples.ForensicsDistressTest.Fixtures;
 import static org.gbasic.migration.examples.ForensicsDistressTest.at;
 import static org.gbasic.migration.examples.ForensicsDistressTest.launch;
 import static org.gbasic.migration.examples.ForensicsDistressTest.member;
+import static org.gbasic.migration.examples.ForensicsDistressTest.model;
 import static org.gbasic.migration.examples.ForensicsDistressTest.record;
 import static org.gbasic.migration.examples.ForensicsDistressTest.round;
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
@@ -31,7 +32,8 @@ public final class ForensicsBeneishTest {
 
     private static void run(Path root, PrintStream out) {
         var fixtures = new Fixtures(root, SOURCE);
-        var frame = Forensics.beneish(fixtures.facts(BOEING, 11, 0, 12));
+        var facts = fixtures.facts(BOEING, 11, 0, 12);
+        var frame = model(SOURCE, 12, () -> Forensics.beneish(facts));
         GbPrint.print(out, "== Boeing FY2023 (published reference) ==");
         GbPrint.print(out, concat("period ", at(frame, "prior_end", 0, SOURCE, 14, 37), " -> ", frame.get("end").get(0)));
         GbPrint.print(out, "DSRI=" + rounded(frame, "dsri", 3, 15, 19)
@@ -56,7 +58,7 @@ public final class ForensicsBeneishTest {
         gaap.remove("PropertyPlantAndEquipmentNet");
         taxonomy.put("us-gaap", gaap);
         facts2.put("facts", taxonomy);
-        var withoutPpe = Forensics.beneish(facts2);
+        var withoutPpe = model(SOURCE, 27, () -> Forensics.beneish(facts2));
         GbPrint.print(out, "== unknown propagation (no PP&E) ==");
         GbPrint.print(out, "DSRI known? " + !unknown(withoutPpe, "dsri", 29, 60) + " (PPE-free index still computes)");
         GbPrint.print(out, "AQI unknown? " + unknown(withoutPpe, "aqi", 30, 56)

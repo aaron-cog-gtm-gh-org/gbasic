@@ -13,7 +13,7 @@ models; the BASIC sources and tracked goldens are unchanged.
 | Ticket / batch | gbasic-java-migration / wave-2-02-forensics |
 | Approved plan | [plan.md](plan.md), Requesting user, 2026-12-20 |
 | Plan changes after approval | None |
-| Branch / tested code | devin/java-migration-wave-2-02-forensics / d4ab2493f8d1121e9c4000ead78ad001d7d4724f |
+| Branch / initial tested code | devin/java-migration-wave-2-02-forensics / d4ab2493f8d1121e9c4000ead78ad001d7d4724f; see PR #52 follow-up below |
 | Base | devin/1797735878-java-migration at f88d618b8189937513e1a7ac03e595ea50f088aa (the Wave 1 closeout and exact branch point) |
 | Risk | Medium: report numbers and diagnostics; no writes, services or deployment changes |
 
@@ -34,9 +34,9 @@ the pre-existing ForensicsTest for the integrated library.
 
 | Check | Observed result |
 |---|---|
-| Java 17 | mvn -B verify: "Tests run: 1144, Failures: 0, Errors: 0, Skipped: 0"; "BUILD SUCCESS". Batch suite 16/16; existing integrated ForensicsTest 4/4. |
+| Java 17 (initial batch) | mvn -B verify: "Tests run: 1144, Failures: 0, Errors: 0, Skipped: 0"; "BUILD SUCCESS". Batch suite 16/16; existing integrated ForensicsTest 4/4. |
 | Native interpreter | make exited 0. The existing tests/run_examples.sh in a detached base worktree exited 0 (258 PASS lines, including all five forensics cases; one PostgreSQL case skipped because support was not built). |
-| Changed-line coverage | 229/257 executable changed Java production lines covered (89.1%; target 80%). |
+| Initial changed-line coverage | 229/257 executable changed Java production lines covered (89.1%; target 80%). |
 | Security scan | No Snyk integration or Snyk, Semgrep, or Gitleaks CLI available; no automated SAST/SCA result. Manual diff review below. |
 | Data-handling scan | Two findings, both the same synthetic SEC accession string; rationale below. |
 | Design/accessibility | Not applicable: standalone text reports, no UI. |
@@ -223,15 +223,72 @@ The full native regression can be repeated in a separate worktree with
 git worktree add --detach ../gbasic-forensics-native-check f88d618b followed by
 (cd ../gbasic-forensics-native-check && ./tests/run_examples.sh).
 
+## PR #52 follow-up: malformed input and structured refusals
+
+`cd java && mvn -B verify`: `Tests run: 1152, Failures: 0, Errors: 0,
+Skipped: 0`; `BUILD SUCCESS`. This includes 21 example parity tests,
+seven Forensics library tests, and four Fundamentals library tests.
+
+The native CLI and Java subprocesses matched independently on stdout, stderr
+and exit status across 43 Events, 17 Distress, and one Flags case. The refused
+submissions cases exit 1 with no stdout. The refused facts cases exit 1;
+the late share-compensation refusal preserves the first seven Distress output
+lines (394 bytes). Non-triggering wrong types, such as an empty record in
+`form` with unusable unused columns, still succeed. In the Flags vector,
+setting `filings.recent.form` to `{}` in the Apple submissions fixture
+reports zero submissions and emits only facts-side flags
+(`flgV04EmptyAppleFormRecordHasZeroRowsWithoutIndexing`). No original BASIC
+sources or goldens were modified.
+
+| Controlled input | Native location/message (all code 1003) | JUnit mapping |
+|---|---|---|
+| NT row with short filed/accession | `forensics.bas:738:37` / `739:35`: array index out of range | `evtV03...`, `submissionsRefusalsCarryNativeCodeAndCoordinates` |
+| 5.02 filing with unparseable year/month/day | `forensics.bas:661:9` / `662:9` / `663:9`: number conversion failed: invalid numeric string | `evtV04...`, `submissionsRefusalsCarryNativeCodeAndCoordinates` |
+| 5.02 filing missing month or day | `forensics.bas:662:25` / `663:25`: array index out of range | `evtV04...` |
+| Mistyped submissions columns | `forensics.bas:729:9` / `922:14`: count: argument must be a string, array, or record; `735:25`, `738:37`, `739:35`, `923:23`: indexing a record expected string but got number, or indexing expected array or record but got <type> (string adds the `mid` hint) | `evtV05...` |
+| Malformed taxonomy, tag, unit or fact row | `fundamentals.bas:71:17` / `82:9` / `108:13`: has: first argument must be a record; `81:9`: field access expects a record; `81:17`: unknown record field: units; `89:20`: array index out of range; `106:9`: for in expects an array, a file, an sql block or a csv source | `dstV05...`, `dstV06...`, `nestedFactRefusalKeepsFundamentalsCoordinatesForCallers` |
+| Wrong model operand (string, boolean, record, nothing) | `forensics.bas:59:18`: arithmetic operator '/' expected number but got <type>; numeric text additionally warns at `56:14 [2122]` before refusal | `dstV05...` |
+| Altman Classic API with malformed price frame | `forensics.bas:485:31` / `486:30` / `487:39`: indexing type or bounds refusal; `485:17`: count: argument must be a string, array, or record | `classicPriceFrameRefusalsFollowNativeIndexOrder` |
+
+Four submissions and ten Classic price library probes also matched the
+native caught code, line, column, and message. In particular the native
+short-column error is `1003 738 37` (domain `indexing`), and invalid
+year text is `1003 661 9` (domain `invalid conversion`). Java's
+`GbError.source()` follows the migration convention of a source file path
+rather than the native runtime's error domain.
+
+To reproduce the CLI vectors, use `stage` and `pair` above with the JSON
+recipes in `ForensicsExamplesParityTest` (review vectors EVT V04–05 and
+DST V05–06). For example:
+
+~~~bash
+stage review-date
+printf '%s\n' '{"form":["8-K"],"items":["5.02"],"filed":["not-a-date"]}' >"$p/review-date/$fixture/$S"
+pair review-date events
+stage review-facts
+printf '%s\n' '{"facts":{"us-gaap":{"Assets":{"units":{}}}}}' >"$p/review-facts/$fixture/$A"
+pair review-facts distress
+~~~
+
+For caught errors, load the same library in a native caller, use
+`on error goto next` immediately before calling `forensics.events(frame)`
+or `forensics.altman_classic(facts, prices)`, and print `error.code`,
+`error.line`, `error.column` and `error.message` inside `if error then`.
+Compare those to the assertions in `ForensicsTest`. For the price probes,
+use a single FY Assets row ending `2024-12-31`. Keep that date in the price
+array to reach missing/short/wrong-type `close`; the same input with a
+nonmatching date does not try to read `close`.
+
 ## Risks, gaps and rollback
 
 No assigned paths were deferred. Comparisons cover fixed and selected
 controlled fixtures, not every possible corrupted nested SEC record, item or
 date, nor every arithmetic path in the two existing libraries. In particular,
-deep malformed data still reaches the pre-existing typed Java model APIs;
-equivalence is not claimed beyond the documented fixtures and probes. The
-three reports that round numeric values retain native rounding at their output
-sites; there are no user-controlled exponents, money, or new adapter contracts.
+the follow-up does not claim parity for arbitrary Java-only object types,
+all malformed fact key/sort combinations, or all native `number()` text
+spellings outside the documented date probes. The three reports that round
+numeric values retain native rounding at their output sites; there are no
+user-controlled exponents, money, or new adapter contracts.
 Roll back the additive batch commits if needed. No migration, working data,
 or operational rollback is needed.
 

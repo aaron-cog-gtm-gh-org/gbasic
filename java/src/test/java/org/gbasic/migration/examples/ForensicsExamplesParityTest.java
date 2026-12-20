@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import org.gbasic.migration.runtime.GbCodec;
+import org.gbasic.migration.runtime.GbValues;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -110,6 +111,88 @@ class ForensicsExamplesParityTest {
     }
 
     @Test
+    void evtV04BadOfficerDatesRefuseAtFirstConversionOrIndex() throws Exception {
+        for (var vector : List.of(
+                List.of("not-a-date", "661:9", "number conversion failed: invalid numeric string"),
+                List.of("2024", "662:25", "array index out of range"),
+                List.of("2024-01", "663:25", "array index out of range"),
+                List.of("2024--01", "662:9", "number conversion failed: invalid numeric string"),
+                List.of("2024-01-x", "663:9", "number conversion failed: invalid numeric string"),
+                List.of("2024-01-1 ", "663:9", "number conversion failed: invalid numeric string"))) {
+            write(SUBS, GbCodec.encode(Map.of("form", List.of("8-K"), "items", List.of("5.02"),
+                    "filed", List.of(vector.get(0)))));
+            assertRun(ForensicsEventsTest.class, 1, "", libraryError("forensics", vector.get(1), vector.get(2)));
+        }
+    }
+
+    @Test
+    void evtV05MistypedColumnsRefuseOnlyWhenRead() throws Exception {
+        for (var vector : List.of(
+                List.of("form", "null", "729:9", "count: argument must be a string, array, or record"),
+                List.of("form", "\"NT 10-K\"", "735:25", "indexing expected array or record but got string; use mid for part of a string"),
+                List.of("filed", "null", "738:37", "indexing expected array or record but got nothing"),
+                List.of("accession", "3", "739:35", "indexing expected array or record but got number"),
+                List.of("period", "false", "922:14", "count: argument must be a string, array, or record"),
+                List.of("items", "{\"a\":\"5.02\"}", "923:23", "indexing a record expected string but got number"))) {
+            String form = vector.get(0).equals("items") ? "8-K" : "NT 10-K";
+            var columns = GbValues.record("form", List.of(form), "filed", List.of("2024-01-01"),
+                    "accession", List.of("a"), "period", List.of(), "items", List.of());
+            columns.put(vector.get(0), GbCodec.decode(vector.get(1)));
+            write(SUBS, GbCodec.encode(columns));
+            assertRun(ForensicsEventsTest.class, 1, "", libraryError("forensics", vector.get(2), vector.get(3)));
+        }
+        write(SUBS, "{\"form\":{},\"filed\":null,\"accession\":3,\"items\":false}");
+        assertRun(ForensicsEventsTest.class, 0, """
+                == events(subs) — submissions-side only, no companyfacts ==
+                rows: 0
+                == events_window(subs, 10) ==
+                rows: 0 (cluster dissolved)
+                == monitor: classify one incoming 8-K (the fire alarm) ==
+                kind: non_reliance | detail: 8-K 4.02 non-reliance on prior financials
+                """, "");
+    }
+
+    @Test
+    void dstV05MalformedFactContainersAndOperandsReportNativeFailures() throws Exception {
+        for (var vector : List.of(
+                List.of("3", "81:9", "field access expects a record"),
+                List.of("{}", "81:17", "unknown record field: units"),
+                List.of("{\"units\":3}", "82:9", "has: first argument must be a record"),
+                List.of("{\"units\":{}}", "89:20", "array index out of range"),
+                List.of("{\"units\":{\"USD\":null}}", "106:9", "for in expects an array, a file, an sql block or a csv source"),
+                List.of("{\"units\":{\"USD\":[3]}}", "108:13", "has: first argument must be a record"))) {
+            write(APPLE, "{\"facts\":{\"us-gaap\":{\"Assets\":" + vector.get(0) + "}}}");
+            assertRun(ForensicsDistressTest.class, 1, "", libraryError("fundamentals", vector.get(1), vector.get(2))
+                    + "  in library forensics\n  in main  " + source("distress") + ":46:5\n");
+        }
+        write(APPLE, "{\"facts\":{\"us-gaap\":{},\"dei\":3}}");
+        assertRun(ForensicsDistressTest.class, 1, "", libraryError("fundamentals", "71:17", "has: first argument must be a record")
+                + "  in library forensics\n  in main  " + source("distress") + ":46:5\n");
+        for (var vector : List.of(List.of("\"bad\"", "string"), List.of("\"123\"", "string"), List.of("true", "boolean"),
+                List.of("{}", "record"), List.of("null", "nothing"))) {
+            String fact = "{\"units\":{\"USD\":[{\"end\":\"2024-12-31\",\"fp\":\"FY\",\"val\":%s}]}}";
+            write(APPLE, "{\"facts\":{\"us-gaap\":{\"Assets\":" + fact.formatted(vector.get(0))
+                    + ",\"AssetsCurrent\":" + fact.formatted("10") + ",\"LiabilitiesCurrent\":" + fact.formatted("10") + "}}}");
+            String warning = vector.get(0).equals("\"123\"")
+                    ? "warning: the number 0 and the text \"123\" are not equal, since text is never a number; "
+                    + "convert one side with number() or {number} to compare them as numbers at "
+                    + "examples/../stdlib/forensics.bas:56:14 [2122]\n" : "";
+            assertRun(ForensicsDistressTest.class, 1, "", warning +
+                    libraryError("forensics", "59:18", "arithmetic operator '/' expected number but got " + vector.get(1)));
+        }
+    }
+
+    @Test
+    void dstV06LateSeriesRefusalPreservesCompletedReports() throws Exception {
+        var facts = fixture(APPLE);
+        gaap(facts).put("ShareBasedCompensation", Map.of("units", Map.of()));
+        write(APPLE, GbCodec.encode(facts));
+        assertRun(ForensicsDistressTest.class, 1, firstLines("distress", 7),
+                libraryError("fundamentals", "89:20", "array index out of range")
+                + "  in library forensics\n  in main  " + source("distress") + ":65:5\n");
+    }
+
+    @Test
     void flgV02AdditionalFilingAtInclusiveTenDayBoundary() throws Exception {
         var subs = fixture(SUBS);
         for (var entry : Map.of("form", "8-K", "filed", "2024-05-11", "accession", "synthetic-pair",
@@ -144,6 +227,30 @@ class ForensicsExamplesParityTest {
         write(APPLE_SUBS, "{}");
         assertRun(ForensicsFlagsTest.class, 1, firstLines("flags", 14),
                 error("flags", "48:12", "unknown record field: filings"));
+    }
+
+    @Test
+    void flgV04EmptyAppleFormRecordHasZeroRowsWithoutIndexing() throws Exception {
+        copy(FACTS);
+        copy(SUBS);
+        copy(APPLE);
+        var data = fixture(APPLE_SUBS);
+        var recent = record(record(data.get("filings")).get("recent"));
+        recent.put("form", Map.of());
+        write(APPLE_SUBS, GbCodec.encode(data));
+        assertRun(ForensicsFlagsTest.class, 0, firstLines("flags", 14) + """
+                == real filer (AAPL) over real submissions ==
+                submissions rows scanned: 0
+                total flag rows: 3
+                  nt_filing: 0
+                  amendment: 0
+                  auditor_change: 0
+                  non_reliance: 0
+                  officer_exodus: 0
+                  rising_accruals: 1
+                  mscore_flag: 2
+                  positive_ni_negative_fcf: 0
+                """, "");
     }
 
     @Test
@@ -234,6 +341,10 @@ class ForensicsExamplesParityTest {
 
     private static String error(String name, String location, String text) {
         return "runtime error at " + source(name) + ":" + location + ": " + text + "\n";
+    }
+
+    private static String libraryError(String name, String location, String text) {
+        return "runtime error at examples/../stdlib/" + name + ".bas:" + location + ": " + text + "\n";
     }
 
     private static String stack(String name, int read, int call) {

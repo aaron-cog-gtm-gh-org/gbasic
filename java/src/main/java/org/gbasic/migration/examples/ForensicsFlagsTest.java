@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbText;
 import org.gbasic.migration.runtime.GbValues;
 import org.gbasic.migration.stdlib.Forensics;
 
@@ -13,6 +14,7 @@ import static org.gbasic.migration.examples.ForensicsDistressTest.APPLE;
 import static org.gbasic.migration.examples.ForensicsDistressTest.Fixtures;
 import static org.gbasic.migration.examples.ForensicsDistressTest.launch;
 import static org.gbasic.migration.examples.ForensicsDistressTest.member;
+import static org.gbasic.migration.examples.ForensicsDistressTest.model;
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 import static org.gbasic.migration.runtime.GbText.concat;
 
@@ -32,7 +34,7 @@ public final class ForensicsFlagsTest {
         Object facts = fixtures.decode("flags_synthetic_facts.json", 16, 0);
         var subs = fixtures.submissions("flags_synthetic_subs.json", 17);
         var syntheticFacts = flagFacts(fixtures, facts, subs, 19);
-        var flags = Forensics.flags(syntheticFacts, subs);
+        var flags = model(SOURCE, 19, () -> Forensics.flags(syntheticFacts, subs));
         GbPrint.print(out, "== synthetic red-flag dossier (default 90-day cluster window) ==");
         for (int i = 0; i < flags.get("kind").size(); i++) {
             Object accession = flags.get("accession").get(i);
@@ -42,7 +44,7 @@ public final class ForensicsFlagsTest {
         }
         GbPrint.print(out, "rows: " + flags.get("kind").size());
 
-        var tenDays = Forensics.flagsWindow(syntheticFacts, subs, 10);
+        var tenDays = model(SOURCE, 33, () -> Forensics.flagsWindow(syntheticFacts, subs, 10));
         GbPrint.print(out, "== 10-day window ==");
         GbPrint.print(out, "officer_exodus rows: " + count(tenDays.get("kind"), "officer_exodus"));
 
@@ -55,9 +57,13 @@ public final class ForensicsFlagsTest {
                 "accession", member(recent, "accessionNumber", SOURCE, 52, 27),
                 "period", member(recent, "reportDate", SOURCE, 53, 24),
                 "items", member(recent, "items", SOURCE, 54, 23));
-        var appleFlags = Forensics.flags(flagFacts(fixtures, aapl, appleSubs, 56), appleSubs);
+        var appleFacts = flagFacts(fixtures, aapl, appleSubs, 56);
+        var appleFlags = model(SOURCE, 56, () -> Forensics.flags(appleFacts, appleSubs));
         GbPrint.print(out, "== real filer (AAPL) over real submissions ==");
-        GbPrint.print(out, "submissions rows scanned: " + ((List<?>) appleSubs.get("form")).size());
+        Object forms = appleSubs.get("form");
+        int rows = forms instanceof List<?> list ? list.size()
+                : forms instanceof Map<?, ?> map ? map.size() : GbText.byteCount((String) forms);
+        GbPrint.print(out, "submissions rows scanned: " + rows);
         GbPrint.print(out, "total flag rows: " + appleFlags.get("kind").size());
         for (String kind : KINDS) {
             GbPrint.print(out, "  " + kind + ": " + count(appleFlags.get("kind"), kind));

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 import org.gbasic.migration.runtime.GbCodec;
 import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbFiles;
@@ -36,7 +37,7 @@ public final class ForensicsDistressTest {
 
     private static void run(Path root, PrintStream out) {
         var aapl = new Fixtures(root, SOURCE).facts(APPLE, 8, 43, 46);
-        var z = Forensics.altman(aapl);
+        var z = model(SOURCE, 46, () -> Forensics.altman(aapl));
         int zi = last(z);
         Object end = at(z, "end", zi, SOURCE, 48, 17);
         GbPrint.print(out, concat("altman Z\" AAPL ", end));
@@ -51,14 +52,14 @@ public final class ForensicsDistressTest {
                 " total_liabilities=", fyAt(aapl, "total_liabilities", end)));
 
         var prices = GbValues.record("date", List.of(end), "close", List.of(GbNumber.parse("250.0")));
-        var classic = Forensics.altmanClassic(aapl, prices);
+        var classic = model(SOURCE, 59, () -> Forensics.altmanClassic(aapl, prices));
         int ci = last(classic);
         GbPrint.print(out, concat("altman classic Z AAPL ", end, " (synthetic close=250)"));
         GbPrint.print(out, concat("  x4_mkt=", r4(at(classic, "x4_market_equity", ci, SOURCE, 62, 50)),
                 " x5_sales=", r4(classic.get("x5_sales").get(ci)), " zscore=", r4(classic.get("zscore").get(ci)),
                 " zone=", classic.get("zone").get(ci)));
 
-        var dilution = Forensics.dilution(aapl);
+        var dilution = model(SOURCE, 65, () -> Forensics.dilution(aapl));
         int di = last(dilution);
         GbPrint.print(out, concat("dilution AAPL ", at(dilution, "end", di, SOURCE, 67, 38),
                 " prior=", dilution.get("prior_end").get(di)));
@@ -100,7 +101,23 @@ public final class ForensicsDistressTest {
     }
 
     static GbError error(String source, int line, int column, String message) {
-        return new GbError("runtime error at " + source + ":" + line + ":" + column + ": " + message);
+        return locatedError(source, line, column, message, 1003);
+    }
+
+    private static GbError locatedError(String source, long line, long column, String message, long code) {
+        return new GbError("runtime error at " + source + ":" + line + ":" + column + ": " + message,
+                code, source, line, column);
+    }
+
+    static <T> T model(String source, int line, Supplier<T> call) {
+        try {
+            return call.get();
+        } catch (GbError failure) {
+            if (!failure.source().equals("stdlib/fundamentals.bas")) throw failure;
+            throw locatedError("examples/../" + failure.source(), failure.line(), failure.column(),
+                    failure.getMessage() + "\n  in library forensics\n  in main  " + source + ":" + line + ":5",
+                    failure.code());
+        }
     }
 
     static void launch(BiConsumer<Path, PrintStream> program) {

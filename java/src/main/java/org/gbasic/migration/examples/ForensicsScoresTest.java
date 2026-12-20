@@ -12,6 +12,7 @@ import static org.gbasic.migration.examples.ForensicsDistressTest.at;
 import static org.gbasic.migration.examples.ForensicsDistressTest.fyAt;
 import static org.gbasic.migration.examples.ForensicsDistressTest.last;
 import static org.gbasic.migration.examples.ForensicsDistressTest.launch;
+import static org.gbasic.migration.examples.ForensicsDistressTest.model;
 import static org.gbasic.migration.examples.ForensicsDistressTest.round;
 import static org.gbasic.migration.runtime.GbText.concat;
 
@@ -30,7 +31,7 @@ public final class ForensicsScoresTest {
         Object appleInput = fixtures.decode(APPLE, 7, 43);
         Object jpmInput = fixtures.decode(JPM, 7, 44);
         var aapl = fixtures.factsRecord(appleInput, 47);
-        var accruals = Forensics.accruals(aapl);
+        var accruals = model(SOURCE, 47, () -> Forensics.accruals(aapl));
         int ai = last(accruals);
         GbPrint.print(out, concat("accruals AAPL ", at(accruals, "end", ai, SOURCE, 49, 38),
                 " prior=", accruals.get("prior_end").get(ai)));
@@ -39,7 +40,7 @@ public final class ForensicsScoresTest {
                 " avg_total_assets=", accruals.get("avg_total_assets").get(ai)));
         GbPrint.print(out, "  accrual_ratio=" + round(accruals.get("accrual_ratio").get(ai), 6, SOURCE, 51, 30));
 
-        var apple = Forensics.piotroski(aapl);
+        var apple = model(SOURCE, 54, () -> Forensics.piotroski(aapl));
         int pi = last(apple);
         Object cur = apple.get("end").get(pi), prior = apple.get("prior_end").get(pi);
         GbPrint.print(out, concat("piotroski AAPL ", cur, " prior=", prior));
@@ -52,7 +53,8 @@ public final class ForensicsScoresTest {
         ingredients(out, aapl, "cur", cur);
         ingredients(out, aapl, "prior", prior);
 
-        var jpm = Forensics.piotroski(fixtures.factsRecord(jpmInput, 72));
+        var jpmFacts = fixtures.factsRecord(jpmInput, 72);
+        var jpm = model(SOURCE, 72, () -> Forensics.piotroski(jpmFacts));
         int ji = last(jpm);
         GbPrint.print(out, concat("piotroski JPM ", at(jpm, "end", ji, SOURCE, 74, 39), ": f_cfo=", jpm.get("f_cfo").get(ji),
                 " f_dmargin=", jpm.get("f_dmargin").get(ji), " f_dturn=", jpm.get("f_dturn").get(ji),
