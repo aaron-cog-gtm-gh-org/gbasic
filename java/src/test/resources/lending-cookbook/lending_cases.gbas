@@ -68,5 +68,55 @@ program main(args)
       ledger = accounting.post(ledger, entry)
     next
     print string(count(ledger["entries"]))
+  else if mode = "fee_history" or mode = "fee_payoff" or mode = "fee_payment" or mode = "fee_after_principal" or mode = "fee_entries" or mode = "fee_entries_payment" or mode = "fee_payment_text" or mode = "fee_unknown" then
+    fees = [{ on: jan, kind: "fee", amount: "1" },
+            { on: jan, kind: "fee", amount: " + " },
+            { on: feb, kind: "fee", amount: fee }]
+    if mode = "fee_history" then
+      st = lending.apply(l, fees, true)
+      print type(st.fees_due) + "|" + string(st.fees_due) + "|" + string(st.paid_fees)
+      print string(st.balance) + "|" + string(st.accrued) + "|" + string(st.paid_principal) + "|" + string(st.paid_interest)
+      print string(st.last_accrued_to) + "|" + string(st.rate)
+      for each h in st.history
+        print string(h.on) + "|" + h.kind + "|" + string(h.balance) + "|" + string(h.accrued) + "|" + string(h.fees_due) + "|"
+      next
+    else if mode = "fee_payoff" then
+      q = lending.payoff(l, fees, feb)
+      print string(q.principal) + "|" + string(q.interest) + "|" + type(q.fees) + "|" + string(q.fees)
+      print type(q.total) + "|" + string(q.total) + "|" + string(q.per_diem)
+    else if mode = "fee_payment" then
+      append(fees, events[0])
+      bad = lending.apply(l, fees, false)
+    else if mode = "fee_after_principal" then
+      spec.waterfall = "interest_principal_fees"
+      append(fees, events[0])
+      bad = lending.apply(lending.loan(spec), fees, false)
+    else if mode = "fee_payment_text" then
+      append(fees, { on: feb, kind: "payment", amount: "888.49" })
+      bad = lending.apply(l, fees, false)
+    else if mode = "fee_unknown" then
+      append(fees, { on: feb, kind: "fee" })
+      st = lending.apply(l, fees, false)
+      print type(st.fees_due) + "|" + string(st.fees_due)
+    else
+      chart = accounting.chart([
+        { code: "1000", name: "Cash", kind: "asset" },
+        { code: "1200", name: "Loans receivable", kind: "asset" },
+        { code: "4100", name: "Interest income", kind: "revenue" },
+        { code: "4200", name: "Fee income", kind: "revenue" }
+      ])
+      roles = { receivable: "1200", cash: "1000", interest_income: "4100", fee_income: "4200" }
+      if mode = "fee_entries_payment" then
+        append(fees, events[0])
+      end if
+      entries = lending.entries(chart, l, fees, roles)
+      print string(count(entries))
+      for each entry in entries
+        print entry.memo
+        for each row in entry.lines
+          print row.account + "|" + row.side + "|" + string(row.amount)
+        next
+      next
+    end if
   end if
 end program

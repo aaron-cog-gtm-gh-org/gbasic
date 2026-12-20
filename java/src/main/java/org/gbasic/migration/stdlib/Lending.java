@@ -184,33 +184,43 @@ public final class Lending {
         return a.compareTo(b) < 0 ? a : b;
     }
 
-    private static Map<String, Money> applyPayment(Map<String, Object> l, Map<String, Money> st, Money amount) {
+    private static Map<String, Object> applyPayment(Map<String, Object> l, Map<String, Object> st, Object amount) {
         Money z = zero(l);
-        Money left = amount;
-        Money fees = st.get("fees_due");
-        Money interest = st.get("accrued");
+        Object fees = st.get("fees_due");
+        Money interest = (Money) st.get("accrued");
+        Money balance = (Money) st.get("balance");
         Money principalPaid = z;
         Money feesPaid = z;
         Money interestPaid = z;
 
-        if ("fees_interest_principal".equals(l.get("waterfall"))) {
-            Money take = minMoney(left, fees);
+        boolean feesFirst = "fees_interest_principal".equals(l.get("waterfall"));
+        if (amount == GbPrint.Missing.UNKNOWN) {
+            throw runtimeErr(222, 9, "unknown cannot be used as a condition");
+        }
+        if (feesFirst && amount instanceof String && fees instanceof String) {
+            // Both strings can be ordered at :222; subtracting them at :182 cannot.
+            throw runtimeErr(182, 25, "arithmetic operator '-' expected number but got string");
+        }
+        Money left = requireMoneyForCompare(222, 14, amount);
+
+        if (feesFirst) {
+            Money take = minMoney(left, requireMoneyForCompare(222, 14, fees));
             feesPaid = take;
             left = left.subtract(take);
             take = minMoney(left, interest);
             interestPaid = take;
             left = left.subtract(take);
-            take = minMoney(left, st.get("balance"));
+            take = minMoney(left, balance);
             principalPaid = take;
             left = left.subtract(take);
         } else {
             Money take = minMoney(left, interest);
             interestPaid = take;
             left = left.subtract(take);
-            take = minMoney(left, st.get("balance"));
+            take = minMoney(left, balance);
             principalPaid = take;
             left = left.subtract(take);
-            take = minMoney(left, fees);
+            take = minMoney(left, requireMoneyForCompare(222, 14, fees));
             feesPaid = take;
             left = left.subtract(take);
         }
@@ -221,13 +231,13 @@ public final class Lending {
                             + " -- an overpayment is a refund, not a negative balance");
         }
 
-        Map<String, Money> next = new LinkedHashMap<>();
-        next.put("balance", st.get("balance").subtract(principalPaid));
-        next.put("accrued", st.get("accrued").subtract(interestPaid));
-        next.put("fees_due", st.get("fees_due").subtract(feesPaid));
-        next.put("paid_principal", st.get("paid_principal").add(principalPaid));
-        next.put("paid_interest", st.get("paid_interest").add(interestPaid));
-        next.put("paid_fees", st.get("paid_fees").add(feesPaid));
+        Map<String, Object> next = new LinkedHashMap<>();
+        next.put("balance", balance.subtract(principalPaid));
+        next.put("accrued", interest.subtract(interestPaid));
+        next.put("fees_due", ((Money) fees).subtract(feesPaid));
+        next.put("paid_principal", ((Money) st.get("paid_principal")).add(principalPaid));
+        next.put("paid_interest", ((Money) st.get("paid_interest")).add(interestPaid));
+        next.put("paid_fees", ((Money) st.get("paid_fees")).add(feesPaid));
         return next;
     }
 
@@ -236,7 +246,7 @@ public final class Lending {
             throw err(232, 13, "lending.apply expects an array of events");
         }
         Money z = zero(l);
-        Map<String, Money> st = new LinkedHashMap<>();
+        Map<String, Object> st = new LinkedHashMap<>();
         st.put("balance", (Money) l.get("principal"));
         st.put("accrued", z);
         st.put("fees_due", z);
@@ -281,13 +291,16 @@ public final class Lending {
                         "lending.apply: event " + (i + 1)
                                 + " is dated before the previous one; events must be in order");
             }
-            st.put("accrued", st.get("accrued").add(accrue(working, st.get("balance"), at, on)));
+            st.put("accrued", ((Money) st.get("accrued")).add(accrue(working, (Money) st.get("balance"), at, on)));
             at = on;
-            Object kind = e.get("kind");
+            Object kind = eventValue(e, "kind");
+            if (kind == GbPrint.Missing.UNKNOWN) {
+                throw runtimeErr(254, 13, "unknown cannot be used as a condition");
+            }
             if ("payment".equals(kind)) {
-                st = applyPayment(working, st, requireMoneyForCompare(222, 14, e.get("amount")));
+                st = applyPayment(working, st, eventValue(e, "amount"));
             } else if ("fee".equals(kind)) {
-                st.put("fees_due", st.get("fees_due").add(requireMoneyForFeeAdd(258, 47, e.get("amount"))));
+                st.put("fees_due", addFee(st.get("fees_due"), eventValue(e, "amount")));
             } else if ("rate_change".equals(kind)) {
                 if (on.compareTo(opened) < 0) {
                     throw err(262, 29, "lending.apply: a rate change cannot predate the loan");
@@ -337,7 +350,7 @@ public final class Lending {
         }
         Money balance = (Money) st.get("balance");
         Money accrued = (Money) st.get("accrued");
-        Money feesDue = (Money) st.get("fees_due");
+        Object feesDue = st.get("fees_due");
         // stdlib/lending.bas:297,301 pass original `l` to `_accrue`
         Money extra = accrue(l, balance, lastAccruedTo, asOf);
         Money interest = accrued.add(extra);
@@ -345,7 +358,9 @@ public final class Lending {
         out.put("principal", balance);
         out.put("interest", interest);
         out.put("fees", feesDue);
-        out.put("total", balance.add(interest).add(feesDue));
+        out.put("total", feesDue instanceof String text
+                ? GbPrint.format(balance.add(accrued).add(extra)) + text
+                : balance.add(interest).add((Money) feesDue));
         out.put("per_diem", accrue(l, balance, asOf, asOf.plus(ONE_DAY)));
         return out;
     }
@@ -539,11 +554,19 @@ public final class Lending {
         throw runtimeErr(line, column, "money comparison requires money values");
     }
 
-    private static Money requireMoneyForFeeAdd(int line, int column, Object value) {
-        if (value instanceof Money m) {
-            return m;
+    private static Object eventValue(Map<?, ?> event, String field) {
+        Object value = event.get(field);
+        return value == null ? GbPrint.Missing.UNKNOWN : value;
+    }
+
+    private static Object addFee(Object due, Object amount) {
+        if (due instanceof String || amount instanceof String) {
+            return GbPrint.format(due) + GbPrint.format(amount);
         }
-        throw runtimeErr(line, column,
+        if (amount instanceof Money money) {
+            return ((Money) due).add(money);
+        }
+        throw runtimeErr(258, 47,
                 "cannot use '+' between money and a plain number; money needs a currency -- write {USD}\"0.00\" rather than 0");
     }
 
