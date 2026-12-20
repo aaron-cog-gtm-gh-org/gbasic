@@ -197,6 +197,14 @@ public final class GbNumber {
         return inexact(doubleValue() / divisor);
     }
 
+    public GbNumber negate() {
+        return switch (kind) {
+            case INEXACT -> inexact(-inexact);
+            case INTEGER -> mantissa == Long.MIN_VALUE ? inexact(-doubleValue()) : integer(-mantissa);
+            case DECIMAL -> decimal(-mantissa, scale);
+        };
+    }
+
     public Order compare(GbNumber right) {
         if (kind != Kind.INEXACT && right.kind != Kind.INEXACT) {
             return order(exactValue().compareTo(right.exactValue()));

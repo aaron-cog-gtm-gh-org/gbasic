@@ -1,0 +1,521 @@
+package org.gbasic.migration.stdlib;
+
+import org.gbasic.migration.runtime.GbNumber;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
+
+public final class Finio {
+    private static final byte[] EMPTY = new byte[0];
+    private Finio() {}
+
+    public record Raw(byte[] bytes) {
+        public Raw { bytes = bytes.clone(); }
+        public Raw(String text) { this(text.getBytes(UTF_8)); }
+        @Override public byte[] bytes() { return bytes.clone(); }
+        @Override public String toString() { return new String(bytes, UTF_8); }
+        @Override public boolean equals(Object other) { return other instanceof Raw x && Arrays.equals(bytes, x.bytes); }
+        @Override public int hashCode() { return Arrays.hashCode(bytes); }
+    }
+
+    public record Source(Raw text, List<Raw> records, List<Integer> offsets, List<Raw> terminators,
+                         String framing, int recordLength, Raw recordTerminator, Object format, Object revision, String origin) {
+        public Source {
+            records = List.copyOf(records);
+            offsets = List.copyOf(offsets);
+            terminators = List.copyOf(terminators);
+        }
+    }
+
+    public static Source openText(Raw raw, Map<String, Object> options) {
+        String label = "finio.open_text";
+        check(options, label, "format revision origin framing record_length record_terminator");
+        String framing = (String) options.getOrDefault("framing", "lines");
+        int len = (int) options.getOrDefault("record_length", 0);
+        Raw term = raw(options.getOrDefault("record_terminator", ""));
+        if (framing.equals("fixed") && len <= 0) throw fail(label, "framing 'fixed' requires a record_length greater than zero");
+        if (framing.equals("terminated") && term.bytes.length != 1) {
+            throw fail(label, "framing 'terminated' requires a one-byte record_terminator");
+        }
+        if (!List.of("fixed", "terminated", "lines").contains(framing)) {
+            throw fail(label, "framing '" + framing + "' is not one of lines, fixed, terminated");
+        }
+        var records = new ArrayList<Raw>(); var offsets = new ArrayList<Integer>(); var terms = new ArrayList<Raw>();
+        byte[] bytes = raw.bytes;
+        for (int at = 0; at < bytes.length;) {
+            int start = at, end, after;
+            byte[] sep = EMPTY;
+            if (framing.equals("fixed")) {
+                end = at + Math.min(len, bytes.length - at);
+                after = end;
+            } else {
+                end = at;
+                while (end < bytes.length && bytes[end] != '\n'
+                        && (!framing.equals("terminated") || bytes[end] != term.bytes[0])) end++;
+                after = end;
+                if (end < bytes.length) {
+                    after++;
+                    if (framing.equals("lines") && end > start && bytes[end - 1] == '\r') end--;
+                    sep = Arrays.copyOfRange(bytes, end, after);
+                }
+                if (framing.equals("terminated")) {
+                    while (start < end && (bytes[start] == ' ' || bytes[start] == '\t' || bytes[start] == '\r')) start++;
+                }
+            }
+            if (start != end || !framing.equals("terminated")) {
+                records.add(new Raw(Arrays.copyOfRange(bytes, start, end)));
+                offsets.add(start);
+                terms.add(new Raw(sep));
+            }
+            at = after;
+        }
+        return new Source(raw, records, offsets, terms, framing, len, term, need(options, "format", label),
+                need(options, "revision", label), (String) options.getOrDefault("origin", ""));
+    }
+
+    public static Raw sourceText(Source source) { return source.text; }
+    public record Field(String concept, int offset, int length) {}
+
+    public static List<Field> layout(List<Field> fields) {
+        if (fields.isEmpty()) throw new IllegalArgumentException("finio.layout expects at least one field");
+        var seen = new ArrayList<String>();
+        for (Field f : fields) {
+            if (seen.contains(f.concept)) throw fail("finio.layout", "the concept '" + f.concept + "' appears twice");
+            seen.add(f.concept);
+            if (f.offset < 0) throw fail("finio.layout", "the offset of '" + f.concept + "' is negative");
+            if (f.length <= 0) throw fail("finio.layout", "the length of '" + f.concept + "' must be greater than zero");
+        }
+        return List.copyOf(fields);
+    }
+
+    public static List<String> concepts(List<Field> layout) { return layout.stream().map(Field::concept).toList(); }
+
+    public static Raw render(List<Field> layout, Map<String, ?> values) {
+        String label = "finio.render";
+        for (String key : values.keySet()) {
+            if (!concepts(layout).contains(key)) throw fail(label, "'" + key + "' is not a concept of this layout");
+        }
+        byte[] out = new byte[layout.stream().mapToInt(f -> f.offset + f.length).max().orElse(0)];
+        Arrays.fill(out, (byte) ' ');
+        for (Field f : layout) {
+            var value = values.get(f.concept);
+            if (!values.containsKey(f.concept)) throw fail(label, "no value for '" + f.concept + "' (" + f.length + " bytes at offset " + f.offset + ")");
+            if (!(value instanceof String || value instanceof Raw)) {
+                throw fail(label, "'" + f.concept + "' must be text of " + f.length + " bytes; format it first");
+            }
+            byte[] bytes = raw(value).bytes;
+            if (bytes.length != f.length) throw fail(label, "'" + f.concept + "' is " + f.length + " bytes and the value given is "
+                    + bytes.length + " -- it is refused, never padded or cut");
+            System.arraycopy(bytes, 0, out, f.offset, f.length);
+        }
+        return new Raw(out);
+    }
+
+    private static Raw raw(Object value) { return value instanceof Raw bytes ? bytes : new Raw((String) value); }
+    public static List<String> locationKinds() { return List.of("fixed_width", "delimited", "spreadsheet", "xml", "json"); }
+
+    public static Map<String, Object> location(String kind, Map<String, ?> detail) {
+        String[] required = switch (kind) {
+            case "fixed_width" -> new String[]{"record", "byte_offset", "byte_length"};
+            case "delimited" -> new String[]{"row", "column"};
+            case "spreadsheet" -> new String[]{"sheet", "row", "column"};
+            case "xml" -> new String[]{"path", "occurrence"};
+            case "json" -> new String[]{"json_pointer"};
+            default -> throw fail("finio.location", "'" + kind + "' is not one of " + String.join(", ", locationKinds()));
+        };
+        String optional = kind.equals("spreadsheet") ? " cell" : kind.equals("xml") ? " line byte_offset byte_length" : "";
+        String label = "finio.location(" + kind + ")";
+        check(detail, label, String.join(" ", required) + optional);
+        var result = new LinkedHashMap<String, Object>();
+        result.put("kind", kind);
+        for (String field : required) result.put(field, need(detail, field, label));
+        for (String field : optional.strip().split(" ")) if (detail.containsKey(field)) result.put(field, detail.get(field));
+        return java.util.Collections.unmodifiableMap(result);
+    }
+
+    public static String describeLocation(Map<String, ?> loc) {
+        String k = (String) need(loc, "kind", "finio.describe_location");
+        return switch (k) {
+            case "fixed_width" -> "record " + loc.get("record") + ", bytes " + loc.get("byte_offset") + ".."
+                    + ((int) loc.get("byte_offset") + (int) loc.get("byte_length") - 1);
+            case "delimited" -> "row " + loc.get("row") + ", column " + loc.get("column");
+            case "spreadsheet" -> loc.containsKey("cell") ? loc.get("sheet") + "!" + loc.get("cell")
+                    : loc.get("sheet") + " row " + loc.get("row") + ", column " + loc.get("column");
+            case "xml" -> loc.get("path") + "[" + loc.get("occurrence") + "]"
+                    + (loc.containsKey("line") ? " (line " + loc.get("line") + ")" : "");
+            case "json" -> loc.get("json_pointer").toString();
+            default -> throw fail("finio.describe_location", "unknown location kind '" + k + "'");
+        };
+    }
+
+    public record SourceValue(Raw raw, Map<String, Object> location, Object format, Object revision) {}
+
+    public static SourceValue sourceValue(Source src, List<Field> layout, int record, String concept) {
+        Field field = layout.stream().filter(f -> f.concept.equals(concept)).findFirst()
+                .orElseThrow(() -> fail("finio", "this layout defines no concept '" + concept + "' -- it has "
+                        + String.join(", ", concepts(layout))));
+        if (record < 0 || record >= src.records.size()) throw fail("finio.source_value", "no record " + record + " in this source");
+        byte[] input = src.records.get(record).bytes;
+        int start = Math.min(input.length, field.offset);
+        int end = start + Math.min(input.length - start, field.length);
+        return new SourceValue(new Raw(Arrays.copyOfRange(input, start, end)), location("fixed_width", Map.of("record", record,
+                "byte_offset", src.offsets.get(record) + field.offset, "byte_length", field.length)), src.format, src.revision);
+    }
+
+    public record SemanticValue(String concept, Object value, List<SourceValue> sources, List<?> transformations) {}
+
+    public static SemanticValue semanticValue(String concept, Object value, List<SourceValue> sources, List<?> transformations) {
+        if (sources.isEmpty()) throw fail("finio.semantic_value", "a value with no source has no provenance (Axiom 2)");
+        return new SemanticValue(concept, value, List.copyOf(sources), List.copyOf(transformations));
+    }
+
+    public record ReadField(String status, Object value, Raw raw, String reason, SourceValue source) {}
+
+    public static ReadField readField(Source source, List<Field> layout, int record, String concept, String kind) {
+        SourceValue sv = sourceValue(source, layout, record, concept);
+        byte[] bytes = sv.raw.bytes;
+        int lo = 0, hi = bytes.length;
+        while (lo < hi && whitespace(bytes[lo])) lo++;
+        while (hi > lo && whitespace(bytes[hi - 1])) hi--;
+        if (lo == hi) return new ReadField("unknown", UNKNOWN, sv.raw, null, sv);
+        var body = new Raw(Arrays.copyOfRange(bytes, lo, hi));
+        if (kind.equals("text")) return new ReadField("ok", body, sv.raw, null, sv);
+        if (!kind.equals("digits")) throw fail("finio.read_field", "unknown field kind '" + kind + "'");
+        for (int i = lo; i < hi; i++) if (bytes[i] < '0' || bytes[i] > '9') {
+            return new ReadField("invalid", UNKNOWN, sv.raw,
+                    "expected digits; byte " + (i - lo) + " of the trimmed field is " + Byte.toUnsignedInt(bytes[i]), sv);
+        }
+        return new ReadField("ok", GbNumber.parse(body.toString()), sv.raw, null, sv);
+    }
+
+    private static boolean whitespace(byte b) { return b == ' ' || (b >= '\t' && b <= '\r'); }
+    public static List<String> maintenancePriorities() { return List.of("active", "periodic", "dormant"); }
+    public static List<String> registryStates() { return List.of("discovered", "spec_obtained", "researched", "implemented", "verified"); }
+    public static List<String> acquisitionClasses() { return List.of("OPEN", "CONTROLLED", "PUBLIC_VENDOR", "DE_FACTO", "HUMAN_REQUIRED", "INSUFFICIENT"); }
+    public static List<String> sourceTypes() {
+        return List.of("specification", "vendor_documentation", "standards_body", "regulator", "public_sample",
+                "implementation_guide", "observed_production_data");
+    }
+    public static List<String> usagePermissions() { return List.of("permitted", "prohibited", "unstated"); }
+
+    public static Map<String, Object> checkSpecificationSource(Map<String, Object> src, String label) {
+        check(src, label, "source_type source_url_or_reference date_retrieved note");
+        Object type = need(src, "source_type", label);
+        if (!sourceTypes().contains(type)) throw fail(label, "source_type '" + type + "' is not one of " + String.join(", ", sourceTypes()));
+        required(src, label, "source_url_or_reference date_retrieved");
+        return src;
+    }
+
+    public static Map<String, Object> checkTestVector(Map<String, Object> vector, String label) {
+        check(vector, label, "name source_url_or_reference date_retrieved licence usage redistribution note");
+        required(vector, label, "name source_url_or_reference date_retrieved usage redistribution");
+        for (String key : List.of("usage", "redistribution")) {
+            if (!usagePermissions().contains(vector.get(key))) {
+                throw fail(label, key + " is '" + vector.get(key) + "', which is not one of " + String.join(", ", usagePermissions()));
+            }
+        }
+        Object usage = vector.get("usage"), name = vector.get("name");
+        if (usage.equals("prohibited")) throw fail(label, "'" + name
+                + "' carries terms PROHIBITING use, so it may not be a test vector. Remove it; do not record it with a flag.");
+        if (vector.get("redistribution").equals("permitted") && !usage.equals("permitted")) {
+            throw fail(label, "'" + name + "' claims redistribution is permitted while usage is '" + usage + "'");
+        }
+        return vector;
+    }
+
+    public static boolean checkRegistryEntry(Map<String, Object> entry) {
+        String label = "finio.check_registry_entry";
+        check(entry, label, "id name family domain authority description representation transport known_revisions effective_dates "
+                + "specification_sources acquisition_class spec_public spec_acquisition_method implementation_allowed "
+                + "spec_redistribution_allowed sample_redistribution_allowed state recognition_status read_status write_status validation_status "
+                + "test_vectors known_variants known_extensions blocked_by last_reviewed next_review_due last_checked current_known_revision "
+                + "next_expected_revision watch_sources maintenance_priority");
+        Object id = need(entry, "id", label), state = need(entry, "state", label), acq = need(entry, "acquisition_class", label);
+        String prefix = "'" + id + "' ";
+        if (!registryStates().contains(state)) throw fail(label, prefix + "has state '" + state + "', which is not one of " + String.join(", ", registryStates()));
+        if (!acquisitionClasses().contains(acq)) throw fail(label, prefix + "has acquisition_class '" + acq + "', which is not one of " + String.join(", ", acquisitionClasses()));
+        var sources = array(entry, "specification_sources", label, prefix);
+        for (int i = 0; i < sources.size(); i++) checkSpecificationSource(asMap(sources.get(i)), label + ": " + prefix + "specification_source " + i);
+        if (!state.equals("discovered") && sources.isEmpty()) {
+            throw fail(label, prefix + "is '" + state + "' and names no specification_sources -- the state claims a spec is held");
+        }
+        if (entry.containsKey("maintenance_priority") && !maintenancePriorities().contains(entry.get("maintenance_priority"))) {
+            throw fail(label, prefix + "has maintenance_priority '" + entry.get("maintenance_priority") + "', which is not one of " + String.join(", ", maintenancePriorities()));
+        }
+        array(entry, "watch_sources", label, prefix);
+        var vectors = array(entry, "test_vectors", label, prefix);
+        for (int i = 0; i < vectors.size(); i++) {
+            String itemLabel = label + ": " + prefix + "test_vector " + i;
+            if (!(vectors.get(i) instanceof Map<?, ?>)) throw fail(itemLabel, "a test vector is a record carrying where it came from, not a bare string");
+            checkTestVector(asMap(vectors.get(i)), itemLabel);
+        }
+        if (List.of("INSUFFICIENT", "HUMAN_REQUIRED").contains(acq) && entry.getOrDefault("blocked_by", "").toString().isEmpty()) {
+            throw fail(label, prefix + "is " + acq + " and says nothing in blocked_by -- §10 requires a stopping point that names what is missing");
+        }
+        if (List.of("implemented", "verified").contains(state) && !Boolean.TRUE.equals(entry.get("implementation_allowed"))) {
+            throw fail(label, prefix + "is '" + state + "' without implementation_allowed being true (Axiom 12)");
+        }
+        return true;
+    }
+
+    private static List<?> array(Map<String, Object> entry, String key, String label, String prefix) {
+        Object value = entry.getOrDefault(key, List.of());
+        if (value instanceof List<?> list) return list;
+        throw fail(label, prefix + "gives a " + Frame.type(value) + " for " + key + ", which must be an array");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> asMap(Object value) { return (Map<String, Object>) value; }
+
+    public static Map<String, Object> adapterRule(Map<String, Object> rule) {
+        String fields = "behavior rule evidence spec_revision authority retrieved";
+        check(rule, "finio.adapter_rule", fields);
+        required(rule, "finio.adapter_rule", fields);
+        return rule;
+    }
+
+    public record Adapter(String id, List<?> revisions, Function<Raw, Map<String, Object>> recognise,
+                          BiFunction<Source, Object, Map<String, Object>> read, Function<Document, List<Map<String, Object>>> validate,
+                          Function<Document, Map<String, Object>> write, Function<Document, Map<String, Object>> classifyWrite,
+                          Map<String, Object> registryEntry, boolean byteFidelity) {}
+
+    public static Adapter adapter(Adapter adapter) {
+        if (adapter.revisions.isEmpty()) throw fail("finio.adapter", "'" + adapter.id + "' must name at least one revision");
+        checkRegistryEntry(adapter.registryEntry);
+        return adapter;
+    }
+
+    public record Registry(List<Adapter> adapters) {
+        public Registry { adapters = List.copyOf(adapters); }
+        public List<String> ids() { return adapters.stream().map(Adapter::id).toList(); }
+    }
+
+    public static Registry registry(List<Adapter> adapters) {
+        var seen = new ArrayList<String>();
+        for (Adapter adapter : adapters) {
+            if (seen.contains(adapter.id)) throw fail("finio.registry", "the adapter '" + adapter.id + "' is registered twice");
+            seen.add(adapter.id);
+        }
+        return new Registry(adapters);
+    }
+
+    public static Adapter findAdapter(Registry registry, String id) {
+        return registry.adapters.stream().filter(a -> a.id.equals(id)).findFirst().orElseThrow(
+                () -> fail("finio", "no adapter '" + id + "' in this registry -- it holds " + String.join(", ", registry.ids())));
+    }
+
+    public record Candidate(String adapter, Object revision, String classification, Object framing,
+                            Object recordLength, Object recordTerminator, List<?> reasons) {}
+    public record Identification(String classification, List<Candidate> candidates, String why) {}
+    public static List<String> classifications() { return List.of("exact", "strong", "possible", "ambiguous", "unknown"); }
+
+    public static Identification identify(Registry registry, Raw text) {
+        var candidates = new ArrayList<Candidate>();
+        for (Adapter adapter : registry.adapters) {
+            var r = adapter.recognise.apply(text);
+            Object classification = r.getOrDefault("classification", UNKNOWN);
+            if (!classifications().contains(classification)) throw fail("finio.identify", "adapter '" + adapter.id
+                    + "' answered with classification '" + classification + "', which is not one of " + String.join(", ", classifications()));
+            if (!classification.equals("unknown")) candidates.add(new Candidate(adapter.id, r.getOrDefault("revision", UNKNOWN), (String) classification,
+                    r.getOrDefault("framing", "lines"), r.getOrDefault("record_length", 0), r.getOrDefault("record_terminator", ""), (List<?>) r.getOrDefault("reasons", List.of())));
+        }
+        if (candidates.isEmpty()) return new Identification("unknown", List.of(), "no registered adapter recognised this source");
+        if (candidates.size() == 1) return new Identification(candidates.get(0).classification, List.copyOf(candidates),
+                candidates.get(0).adapter + " recognised it and no other adapter did");
+        return new Identification("ambiguous", List.copyOf(candidates), "more than one adapter recognised this source: "
+                + String.join(", ", candidates.stream().map(c -> c.adapter + " (" + c.classification + ")").toList()));
+    }
+
+    public record Document(String adapter, Object revision, String classification, List<?> reasons, Source source,
+                           Object records, Object entities, Object loss, boolean byteFidelity) {}
+
+    public static Document readText(Registry registry, Raw text, Map<String, Object> options) {
+        String label = "finio.read_text";
+        check(options, label, "adapter revision asof framing record_length record_terminator origin");
+        Object revision = options.getOrDefault("revision", UNKNOWN), framing = options.getOrDefault("framing", UNKNOWN);
+        Object len = options.getOrDefault("record_length", UNKNOWN), term = options.getOrDefault("record_terminator", UNKNOWN);
+        String classification = "exact";
+        var reasons = new ArrayList<>();
+        Adapter chosen;
+        if (options.containsKey("adapter")) {
+            chosen = findAdapter(registry, (String) options.get("adapter"));
+            reasons.add("the caller pinned adapter '" + chosen.id + "'");
+            if (framing == UNKNOWN) {
+                var r = chosen.recognise.apply(text);
+                framing = r.getOrDefault("framing", "lines");
+                len = r.getOrDefault("record_length", 0);
+                term = r.getOrDefault("record_terminator", "");
+            }
+        } else {
+            var ident = identify(registry, text);
+            if (ident.classification.equals("unknown")) throw fail(label, "no registered adapter recognised this source -- the registry holds "
+                    + String.join(", ", registry.ids()) + ". Pin one with { adapter: ... } if you know what it is.");
+            if (ident.classification.equals("ambiguous")) throw fail(label, ident.why + ". Pin one with { adapter: ... } -- a plausible reading is not chosen silently (Axiom 6).");
+            var c = ident.candidates.get(0);
+            chosen = findAdapter(registry, c.adapter);
+            classification = c.classification;
+            reasons.add("recognised as " + c.adapter + " (" + c.classification + ")");
+            reasons.addAll(c.reasons);
+            if (revision == UNKNOWN) revision = c.revision;
+            if (framing == UNKNOWN) { framing = c.framing; len = c.recordLength; term = c.recordTerminator; }
+        }
+        if (revision == UNKNOWN) {
+            revision = chosen.revisions.get(0);
+            reasons.add("the source carries no revision evidence; read under '" + revision + "', the adapter's default");
+        }
+        if (!chosen.revisions.contains(revision)) throw fail(label, "adapter '" + chosen.id + "' does not implement revision '" + revision
+                + "' -- it has " + String.join(", ", chosen.revisions.stream().map(Object::toString).toList()));
+        Source source = openText(text, Map.of("format", chosen.id, "revision", revision, "framing", framing == UNKNOWN ? "lines" : framing,
+                "record_length", len == UNKNOWN ? 0 : len, "record_terminator", term == UNKNOWN ? "" : term,
+                "origin", options.getOrDefault("origin", "")));
+        var body = chosen.read.apply(source, revision);
+        return new Document(chosen.id, revision, classification, List.copyOf(reasons), source, body.getOrDefault("records", List.of()),
+                body.getOrDefault("entities", Map.of()), body.getOrDefault("loss", List.of()), chosen.byteFidelity);
+    }
+
+    public static Document readFile(Registry registry, Path path, Map<String, Object> options) throws IOException {
+        var merged = new LinkedHashMap<>(options);
+        merged.putIfAbsent("origin", path.toString());
+        return readText(registry, new Raw(Files.readAllBytes(path)), merged);
+    }
+
+    public static List<Map<String, Object>> validate(Registry registry, Document doc) {
+        String label = "finio.validate";
+        var adapter = findAdapter(registry, doc.adapter);
+        if (adapter.validate == null) throw fail(label, "adapter '" + doc.adapter
+                + "' declares no validator, so it cannot say whether this source conforms -- an empty issue list would claim that it does");
+        var issues = adapter.validate.apply(doc);
+        for (var issue : issues) {
+            check(issue, label + " issue", "code severity message record concept expected found");
+            required(issue, label + " issue", "code severity message");
+            if (!List.of("error", "warning", "note").contains(issue.get("severity"))) throw fail(label,
+                    "adapter '" + doc.adapter + "' used severity '" + issue.get("severity")
+                            + "'; the format-conformance vocabulary is error, warning, note (Axiom 9 -- operational severity is the consumer's)");
+        }
+        return List.copyOf(issues);
+    }
+
+    public static List<String> writeClassifications() { return List.of("representable", "lossy", "impossible"); }
+
+    public static Map<String, Object> classifyWrite(Registry registry, Document doc) {
+        var a = findAdapter(registry, doc.adapter);
+        if (a.classifyWrite == null) return Map.of("classification", "representable", "losses", List.of(), "impossible", List.of(),
+                "why", "adapter '" + doc.adapter + "' does not classify writes, so nothing is known to be lost");
+        var c = a.classifyWrite.apply(doc);
+        if (!writeClassifications().contains(c.get("classification"))) throw fail("finio.classify_write", "adapter '" + doc.adapter
+                + "' answered '" + c.get("classification") + "', which is not one of " + String.join(", ", writeClassifications()));
+        return c;
+    }
+
+    public record Written(Raw text, Object loss, String classification, String adapter, Object revision, boolean byteFidelity) {}
+
+    public static Written writeText(Registry registry, Document doc) { return writeText(registry, doc, false); }
+    public static Written writeText(Registry registry, Document doc, boolean allowLossy) {
+        String label = "finio.write_text";
+        var a = findAdapter(registry, doc.adapter);
+        if (a.write == null) throw fail(label, "adapter '" + doc.adapter + "' declares no writer");
+        var c = classifyWrite(registry, doc);
+        String classification = (String) c.get("classification");
+        if (classification.equals("impossible")) throw fail(label, "this document CANNOT be written as " + doc.adapter + " -- "
+                + c.get("why") + ". There is no override: the target format does not carry it.");
+        if (classification.equals("lossy") && !allowLossy) throw fail(label, "writing this document as " + doc.adapter
+                + " would LOSE information -- " + c.get("why") + ". Pass allow_lossy to write it anyway; the loss is reported either way.");
+        var out = a.write.apply(doc);
+        if (!out.containsKey("text")) throw fail(label, "adapter '" + doc.adapter + "' returned no text");
+        return new Written(raw(out.get("text")), out.getOrDefault("loss", List.of()), classification, doc.adapter, doc.revision, a.byteFidelity);
+    }
+
+    public static Written writeFile(Registry registry, Document doc, Path path) throws IOException { return writeFile(registry, doc, path, false); }
+    public static Written writeFile(Registry registry, Document doc, Path path, boolean allowLossy) throws IOException {
+        var out = writeText(registry, doc, allowLossy);
+        Files.write(path, out.text.bytes);
+        return out;
+    }
+
+    public static List<String> lossKinds() { return List.of("uninterpreted", "unrepresentable", "narrowed"); }
+    public static Map<String, Object> lossNote(String kind, Map<String, Object> detail) {
+        String label = "finio.loss_note", optional = "record concept byte_offset byte_length raw";
+        if (!lossKinds().contains(kind)) throw fail(label, "'" + kind + "' is not one of " + String.join(", ", lossKinds()));
+        check(detail, label, optional + " why");
+        var out = new LinkedHashMap<String, Object>();
+        out.put("kind", kind);
+        for (String f : optional.split(" ")) out.put(f, detail.getOrDefault(f, UNKNOWN));
+        out.put("why", need(detail, "why", label));
+        return java.util.Collections.unmodifiableMap(out);
+    }
+
+    public record Span(int offset, int length) {}
+    public record Coverage(List<Span> gaps, List<Span> overlaps, boolean complete) {}
+
+    public static Coverage coverage(List<Field> layout, int recordLength) {
+        int[] marks = new int[Math.max(0, recordLength)];
+        for (Field field : layout) for (int j = field.offset; j < field.offset + field.length && j < marks.length; j++) marks[j]++;
+        var gaps = new ArrayList<Span>(); var overlaps = new ArrayList<Span>();
+        int start = 0, kind = -1;
+        for (int i = 0; i <= marks.length; i++) {
+            int k = i < marks.length ? Math.min(2, marks[i]) : -1;
+            if (k != kind) {
+                if (kind == 0) gaps.add(new Span(start, i - start));
+                if (kind == 2) overlaps.add(new Span(start, i - start));
+                start = i;
+                kind = k;
+            }
+        }
+        return new Coverage(List.copyOf(gaps), List.copyOf(overlaps), gaps.isEmpty() && overlaps.isEmpty());
+    }
+
+    public record Ambiguous(Path file, List<Candidate> candidates) {}
+    public record Unreadable(Path file, String why) {}
+    public record Scan(int examined, List<Path> files, Map<String, Integer> counts, List<Path> unknown,
+                       List<Ambiguous> ambiguous, List<Unreadable> unreadable) {}
+
+    public static Scan scan(Registry registry, Path directory) throws IOException {
+        var counts = new LinkedHashMap<String, Integer>(); var unknown = new ArrayList<Path>();
+        var ambiguous = new ArrayList<Ambiguous>(); var unreadable = new ArrayList<Unreadable>();
+        List<Path> files;
+        try (var paths = Files.list(directory)) { files = paths.toList(); }
+        for (Path path : files) {
+            Raw raw;
+            try { raw = new Raw(Files.readAllBytes(path)); }
+            catch (IOException e) { unreadable.add(new Unreadable(path, e.getMessage())); continue; }
+            var ident = identify(registry, raw);
+            if (ident.classification.equals("unknown")) unknown.add(path);
+            else if (ident.classification.equals("ambiguous")) ambiguous.add(new Ambiguous(path, ident.candidates));
+            else {
+                var c = ident.candidates.get(0);
+                counts.merge(c.adapter + (c.revision == UNKNOWN ? "" : "/" + c.revision), 1, Integer::sum);
+            }
+        }
+        return new Scan(files.size(), files, java.util.Collections.unmodifiableMap(counts), List.copyOf(unknown),
+                List.copyOf(ambiguous), List.copyOf(unreadable));
+    }
+
+    private static void check(Map<String, ?> record, String label, String fields) {
+        List<String> known = List.of(fields.split(" "));
+        for (String key : record.keySet()) {
+            if (!known.contains(key)) throw fail(label, "unknown field '" + key + "' (known: " + String.join(", ", known) + ")");
+        }
+    }
+
+    private static void required(Map<String, ?> record, String label, String fields) {
+        for (String field : fields.split(" ")) need(record, field, label);
+    }
+
+    private static Object need(Map<String, ?> record, String field, String label) {
+        if (!record.containsKey(field)) throw new IllegalArgumentException(label + " requires '" + field + "'");
+        return record.get(field);
+    }
+
+    private static IllegalArgumentException fail(String label, String message) { return new IllegalArgumentException(label + ": " + message); }
+}

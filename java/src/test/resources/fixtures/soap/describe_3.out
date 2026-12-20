@@ -1,0 +1,44 @@
+operation GetCustomer action="http://tempuri.org/ICustomerService/GetCustomer"
+  input
+    element {http://tempuri.org/}GetCustomer :
+      {http://tempuri.org/}id : int [0..1]
+  output
+    element {http://tempuri.org/}GetCustomerResponse :
+      {http://tempuri.org/}GetCustomerResult : [0..1] nillable
+        {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Balance : decimal [0..1]
+        {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Created : dateTime [0..1]
+        {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Id : int [0..1]
+        {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Name : string [0..1] nillable
+        {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Orders : [0..1] nillable
+          {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Order : [0..unbounded] nillable
+            {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Number : long [0..1]
+            {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Placed : dateTime [0..1]
+            {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Total : decimal [0..1]
+        {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Referrer : [0..1] nillable
+          ({http://schemas.datacontract.org/2004/07/Vendor.Contracts}Customer again, as above)
+        {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Status : string (Active|Suspended|Closed) [0..1]
+        {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Tags : [0..1] nillable
+          {http://schemas.microsoft.com/2003/10/Serialization/Arrays}string : string [0..unbounded] nillable
+operation FindByStatus action="http://tempuri.org/ICustomerService/FindByStatus"
+  input
+    element {http://tempuri.org/}FindByStatus :
+      {http://tempuri.org/}status : string (Active|Suspended|Closed) [0..1]
+      {http://tempuri.org/}since : dateTime [0..1]
+  output
+    element {http://tempuri.org/}FindByStatusResponse :
+      {http://tempuri.org/}FindByStatusResult : [0..1] nillable
+        {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Customer : [0..unbounded] nillable
+          {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Balance : decimal [0..1]
+          {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Created : dateTime [0..1]
+          {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Id : int [0..1]
+          {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Name : string [0..1] nillable
+          {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Orders : [0..1] nillable
+            {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Order : [0..unbounded] nillable
+              {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Number : long [0..1]
+              {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Placed : dateTime [0..1]
+              {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Total : decimal [0..1]
+          {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Referrer : [0..1] nillable
+            ({http://schemas.datacontract.org/2004/07/Vendor.Contracts}Customer again, as above)
+          {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Status : string (Active|Suspended|Closed) [0..1]
+          {http://schemas.datacontract.org/2004/07/Vendor.Contracts}Tags : [0..1] nillable
+            {http://schemas.microsoft.com/2003/10/Serialization/Arrays}string : string [0..unbounded] nillable
