@@ -557,3 +557,15 @@ These programs remain in migration scope and move out of the active Wave 0 batch
 | ---: | --- | --- | --- |
 | 0 | `examples/crypto_kdf_test.bas` | deferred | needs scrypt/yescrypt library approval |
 | 0 | `examples/password_hash_test.bas` | deferred | needs scrypt/yescrypt library approval |
+
+## 2026-12-20 — Open native gate for the final rollup
+
+The Wave 0 lane 1 attempt was stopped after failures. The native build lacked
+XLSX support (zlib and libxml2 development files) and WebClient support
+(libcurl development files). `run_doc_examples.sh` reported
+`FAIL every exemption is earned (2 stale)`. Lane 2 was not run, and neither
+lane has a passing stamp.
+
+Before the final PR to `master`, provision the native dependencies, investigate
+the stale exemptions, and pass both full native lanes on the final rollup
+commit (`./tests/run_all.sh`, then `GBASIC_COMPILE=all ./tests/run_all.sh`).
