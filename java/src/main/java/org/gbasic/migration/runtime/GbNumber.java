@@ -140,6 +140,44 @@ public final class GbNumber {
         };
     }
 
+    public GbNumber round() {
+        return round(0);
+    }
+
+    /** Rounds half away from zero to {@code places} decimal places (negative clamped to 0), matching src/eval.c. */
+    public GbNumber round(int places) {
+        if (kind == Kind.INTEGER) {
+            return this;
+        }
+        if (kind == Kind.DECIMAL) {
+            int want = Math.max(0, places);
+            if (want >= scale) {
+                return this;
+            }
+            long d = 1;
+            for (int i = 0; i < scale - want; i++) {
+                d *= 10L;
+            }
+            long q = mantissa / d;
+            long r = mantissa % d;
+            long ar = r < 0 ? -r : r;
+            if (ar >= d - ar) {
+                q += mantissa < 0 ? -1 : 1;
+            }
+            return want == 0 ? integer(q) : decimal(q, want);
+        }
+        double factor = 1.0;
+        for (int i = 0; i < places; i++) {
+            factor *= 10.0;
+        }
+        double scaled = inexact * factor;
+        long rounded = scaled >= 0 ? (long) (scaled + 0.5) : (long) (scaled - 0.5);
+        if (places <= 0 && Math.abs(scaled) <= FIRST_UNSAFE) {
+            return integer(rounded);
+        }
+        return inexact((double) rounded / factor);
+    }
+
     public GbNumber divide(GbNumber right) {
         double divisor = right.doubleValue();
         if (divisor == 0.0) {
