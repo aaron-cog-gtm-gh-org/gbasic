@@ -23,13 +23,51 @@ import javax.xml.stream.XMLStreamReader;
 import javax.xml.stream.events.EntityDeclaration;
 
 public final class GbXml {
-    private static final int MAX_DEPTH = 256;
+    static final int MAX_DEPTH = 256;
     private static final int MAX_PATH_BYTES = 1023;
     private static final int MAX_PATH_STEPS = 64;
     private static final Pattern UNDECLARED_ENTITY =
             Pattern.compile("The entity \"([^\"]+)\" was referenced, but not declared\\.");
 
     private GbXml() {}
+
+    static LinkedHashMap<String, Object> element(String name, String qname, String ns,
+            LinkedHashMap<String, Object> attrs, List<Object> children) {
+        LinkedHashMap<String, Object> element = new LinkedHashMap<>();
+        element.put("name", name);
+        element.put("qname", qname);
+        element.put("ns", ns == null ? GbPrint.Missing.NOTHING : ns);
+        element.put("attrs", attrs);
+        element.put("children", children);
+        return element;
+    }
+
+    public static LinkedHashMap<String, Object> parseHtml(String html) {
+        return GbHtml.parse(html);
+    }
+    static boolean isWhitespace(char ch) {
+        return ch == ' ' || ch >= '\t' && ch <= '\r';
+    }
+
+    static boolean isWhitespace(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            if (!isWhitespace(text.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static void appendText(List<Object> children, String text) {
+        if (!text.isEmpty()) {
+            int last = children.size() - 1;
+            if (last >= 0 && children.get(last) instanceof String prior) {
+                children.set(last, prior + text);
+            } else {
+                children.add(text);
+            }
+        }
+    }
 
     public static Path resolvePath(String path) {
         Path p = Path.of(path);
@@ -214,6 +252,9 @@ public final class GbXml {
     private static Map<String, Object> parse(String text, boolean keepSpace, boolean wantPos) {
         if (text == null) {
             throw new GbXmlException("xml.parse expects a string");
+        }
+        if (text.indexOf(0) >= 0) {
+            throw new GbXmlException("xml: the document contains an interior NUL, which XML forbids");
         }
         return parseBytes(text.getBytes(StandardCharsets.UTF_8), keepSpace, wantPos);
     }
@@ -530,6 +571,10 @@ public final class GbXml {
         if (path == null) {
             throw new GbXmlException("xml." + verb + " path must be a string");
         }
+        int nul = path.indexOf(0);
+        if (nul >= 0) {
+            path = path.substring(0, nul);
+        }
         int byteLen = path.getBytes(StandardCharsets.UTF_8).length;
         if (byteLen > MAX_PATH_BYTES) {
             throw new GbXmlException(
@@ -634,10 +679,10 @@ public final class GbXml {
         gatherText(node, sb);
         int start = 0;
         int end = sb.length();
-        while (start < end && isAsciiSpace((byte) sb.charAt(start))) {
+        while (start < end && isWhitespace(sb.charAt(start))) {
             start++;
         }
-        while (end > start && isAsciiSpace((byte) sb.charAt(end - 1))) {
+        while (end > start && isWhitespace(sb.charAt(end - 1))) {
             end--;
         }
         return sb.substring(start, end);
