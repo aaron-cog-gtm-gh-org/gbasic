@@ -548,3 +548,12 @@ Append status updates as dated entries after this baseline. A deferral tag is a 
 | 4 | `examples/finio_tutorial/03_files_the_spec_does_not_permit.bas` | not_started | — |
 | 4 | `examples/finio_tutorial/04_counting_what_you_cannot_explain.bas` | not_started | — |
 | 4 | `examples/finio_tutorial/05_sending_one_back.bas` | not_started | — |
+
+## 2026-12-20 — Approved adapter deferrals (PR #13)
+
+These programs remain in migration scope and move out of the active Wave 0 batch.
+
+| Wave | Program | Status | Adapter deferral |
+| ---: | --- | --- | --- |
+| 0 | `examples/crypto_kdf_test.bas` | deferred | needs scrypt/yescrypt library approval |
+| 0 | `examples/password_hash_test.bas` | deferred | needs scrypt/yescrypt library approval |

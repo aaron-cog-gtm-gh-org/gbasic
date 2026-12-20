@@ -1,6 +1,7 @@
 package org.gbasic.migration.runtime;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Objects;
 import java.util.function.IntConsumer;
 import java.util.regex.Pattern;
@@ -87,6 +88,16 @@ public final class GbNumber {
         return kind == Kind.INEXACT ? inexact : exactValue().doubleValue();
     }
 
+    public GbNumber roundExact(int places) {
+        BigDecimal value = exactValue();
+        int digits = Math.max(0, places);
+        if (digits >= scale) {
+            return this;
+        }
+        long rounded = value.setScale(digits, RoundingMode.HALF_UP).unscaledValue().longValueExact();
+        return digits == 0 ? integer(rounded) : decimal(rounded, digits);
+    }
+
     public GbNumber calculate(Operator op, GbNumber right, IntConsumer warning) {
         Objects.requireNonNull(warning);
         if (kind != Kind.INEXACT && right.kind != Kind.INEXACT) {
@@ -138,6 +149,44 @@ public final class GbNumber {
             case SUBTRACT -> left - right;
             case MULTIPLY -> left * right;
         };
+    }
+
+    public GbNumber round() {
+        return round(0);
+    }
+
+    /** Rounds half away from zero to {@code places} decimal places (negative clamped to 0), matching src/eval.c. */
+    public GbNumber round(int places) {
+        if (kind == Kind.INTEGER) {
+            return this;
+        }
+        if (kind == Kind.DECIMAL) {
+            int want = Math.max(0, places);
+            if (want >= scale) {
+                return this;
+            }
+            long d = 1;
+            for (int i = 0; i < scale - want; i++) {
+                d *= 10L;
+            }
+            long q = mantissa / d;
+            long r = mantissa % d;
+            long ar = r < 0 ? -r : r;
+            if (ar >= d - ar) {
+                q += mantissa < 0 ? -1 : 1;
+            }
+            return want == 0 ? integer(q) : decimal(q, want);
+        }
+        double factor = 1.0;
+        for (int i = 0; i < places; i++) {
+            factor *= 10.0;
+        }
+        double scaled = inexact * factor;
+        long rounded = scaled >= 0 ? (long) (scaled + 0.5) : (long) (scaled - 0.5);
+        if (places <= 0 && Math.abs(scaled) <= FIRST_UNSAFE) {
+            return integer(rounded);
+        }
+        return inexact((double) rounded / factor);
     }
 
     public GbNumber divide(GbNumber right) {
