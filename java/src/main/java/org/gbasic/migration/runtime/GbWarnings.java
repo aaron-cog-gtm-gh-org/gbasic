@@ -38,4 +38,21 @@ public final class GbWarnings {
                 + " does not fit a whole number the runtime can hold, so the answer is approximate from here on at "
                 + source + ":" + line + ":" + column + " [" + code + "]");
     }
+
+    public static void numericTextComparison(GbOps.Site site, Object left, Object right) {
+        Object number = left instanceof String ? right : left;
+        Object text = left instanceof String ? left : right;
+        if (!(text instanceof String value) || !"number".equals(GbOps.type(number))) return;
+        try {
+            GbNumber.parse(value);
+        } catch (NumberFormatException e) {
+            return;
+        }
+        var sites = RUN.get();
+        if (!(sites == null ? PROCESS : sites).add(new Site(site.source(), site.line(), site.column()))) return;
+        System.err.println("warning: the number " + GbPrint.format(number) + " and the text \""
+                + value.substring(0, Math.min(40, value.length()))
+                + "\" are not equal, since text is never a number; convert one side with number() or {number}"
+                + " to compare them as numbers at " + site.source() + ":" + site.line() + ":" + site.column() + " [2122]");
+    }
 }

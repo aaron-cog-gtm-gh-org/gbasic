@@ -4,6 +4,8 @@ import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
+import org.gbasic.migration.runtime.GbText;
+import org.gbasic.migration.runtime.GbWarnings;
 import org.gbasic.migration.runtime.Money;
 
 import java.io.ByteArrayOutputStream;
@@ -514,37 +516,41 @@ public final class FinioNacha {
         return validateDoc((Object) doc);
     }
 
-    @SuppressWarnings("unchecked")
     public static List<Map<String, Object>> validateDoc(Object doc) {
+        return validateRecords(Finio.documentField(doc, "records", validationSite(743, 15), validationSite(743, 5)),
+                () -> Finio.documentField(doc, "entities", validationSite(799, 14), validationSite(799, 5)));
+    }
+
+    private static List<Map<String, Object>> validateRecords(Object records, java.util.function.Supplier<Object> entities) {
         List<Map<String, Object>> issues = new ArrayList<>();
-        Object recsValue = doc instanceof Finio.Document d ? d.records()
-                : GbOps.field(doc, "records", nachaSite(743, 15), nachaSite(743, 5));
-        int n = GbOps.count(recsValue, nachaSite(744, 5));
+        int n = GbOps.count(records, validationSite(744, 5));
         List<Finio.Raw> raws = new ArrayList<>(n);
 
         for (int i = 0; i < n; i++) {
-            Object r = GbOps.index(recsValue, GbNumber.integer(i), nachaSite(748, 17));
-            Object byteLen = GbOps.field(r, "byte_length", nachaSite(749, 14), nachaSite(749, 26));
-            boolean not94 = GbOps.condition(GbOps.compare(GbOps.Comparison.NE, byteLen, 94, nachaSite(749, 26)), nachaSite(749, 9));
-            boolean isWide = GbOps.condition(GbOps.compare(GbOps.Comparison.GT, byteLen, 94, nachaSite(749, 55)), nachaSite(749, 9))
-                    && codePointLength(nachaBytes(GbOps.field(r, "raw", nachaSite(749, 68)), 749, 62,
-                            "len: argument must be a string")) == 94;
-            if (not94 && !isWide) {
+            Object r = GbOps.index(records, i, validationSite(748, 17));
+            Object length = validationField(r, "byte_length", 749, 13, 26);
+            Object differs = GbOps.compare(GbOps.Comparison.NE, length, 94, validationSite(749, 26));
+            Object broad = Boolean.FALSE;
+            if (!Boolean.FALSE.equals(differs)) broad = wideRecord(r, length, 749, 9, 55, 70);
+            Object needsIssue = Boolean.FALSE.equals(differs) || Boolean.TRUE.equals(broad) ? false
+                    : differs == UNKNOWN || broad == UNKNOWN ? UNKNOWN : true;
+            String byteLen = GbPrint.format(length);
+            if (GbOps.condition(needsIssue, validationSite(749, 9))) {
                 issues.add(mapOf("code", "record_length", "severity", "error", "record", i,
                         "message", "record " + i + " is " + byteLen + " bytes, not 94",
-                        "expected", "94", "found", GbPrint.format(byteLen)));
+                        "expected", "94", "found", byteLen));
             }
-            if (isWide) {
+            if (GbOps.condition(wideRecord(r, length, 754, 9, 26, 40), validationSite(754, 9))) {
                 issues.add(mapOf("code", "non_ascii", "severity", "error", "record", i,
                         "message", "record " + i + " is 94 codepoints but " + byteLen
                                 + " bytes: it holds non-ASCII, which this format does not permit, and the fields after it cannot be located by byte offset",
-                        "expected", "94", "found", GbPrint.format(byteLen)));
+                        "expected", "94", "found", byteLen));
             }
-            Object kind = GbOps.field(r, "kind", nachaSite(766, 14), nachaSite(766, 19));
-            if (GbOps.condition(GbOps.compare(GbOps.Comparison.EQ, kind, "unknown", nachaSite(766, 19)), nachaSite(766, 9))) {
-                byte[] rb = nachaBytes(GbOps.field(r, "raw", nachaSite(768, 75)), 768, 62,
-                        "byte_slice: expects a string, a number and an optional number");
-                String t = byteSlice(rb, 0, 1);
+            Object kind = validationField(r, "kind", 766, 13, 9);
+            if (GbOps.condition(GbOps.compare(GbOps.Comparison.EQ, kind, "unknown", validationSite(766, 19)),
+                    validationSite(766, 9))) {
+                Finio.Raw raw = validationRaw(validationField(r, "raw", 768, 102, 13), 768, 13, "byte_slice");
+                String t = byteSlice(raw.bytes(), 0, Math.min(raw.bytes().length, 1));
                 issues.add(mapOf("code", "record_type", "severity", "error", "record", i,
                         "message", "record " + i + " has type '" + t + "', which is not an ACH record type",
                         "found", t));
@@ -557,74 +563,71 @@ public final class FinioNacha {
                     "expected", String.valueOf(((n / 10) + 1) * 10), "found", String.valueOf(n)));
         }
 
-        List<?> records = GbOps.iterable(recsValue, nachaSite(404, 5));
-        List<Object> rawValues = new ArrayList<>(n);
-        for (Object r : records) rawValues.add(GbOps.field(r, "raw", nachaSite(405, 23), nachaSite(405, 9)));
-        for (Object raw : rawValues) raws.add(new Finio.Raw(nachaBytes(raw, 415, 13,
-                "byte_slice: expects a string, a number and an optional number")));
+        for (Object row : GbOps.iterable(records, validationSite(404, 5))) {
+            raws.add(validationRaw(validationField(row, "raw", 405, 22, 9), 415, 9, "byte_slice"));
+        }
         SeqResult seq = sequenceOk(raws, n);
         if (!seq.ok) {
             issues.add(mapOf("code", "record_sequence", "severity", "error",
                     "message", "the record types do not run in a valid order: " + seq.message));
         }
 
-        Object entities = doc instanceof Finio.Document d ? d.entities()
-                : GbOps.field(doc, "entities", nachaSite(799, 15), nachaSite(799, 5));
-        Object header = GbOps.field(entities, "header", nachaSite(800, 22), nachaSite(800, 5));
+        Object entValue = entities.get();
+        Object header = validationField(entValue, "header", 800, 22, 5);
+        Object control = validationField(entValue, "control", 804, 22, 5);
         if (header == UNKNOWN) {
             issues.add(mapOf("code", "missing_file_header", "severity", "error",
                     "message", "the file has no file header record (type 1)"));
         }
-        Object control = GbOps.field(entities, "control", nachaSite(804, 22), nachaSite(804, 5));
         if (control == UNKNOWN) {
             issues.add(mapOf("code", "missing_file_control", "severity", "error",
                     "message", "the file has no file control record (type 9)"));
         }
 
         if (header != UNKNOWN) {
-            Object headerRow = GbOps.index(recsValue, header, nachaSite(810, 17));
-            Object h = GbOps.field(headerRow, "fields", nachaSite(810, 30), nachaSite(810, 9));
-            int hdrIdx = (int) GbOps.number(header).doubleValue();
+            Object h = validationField(GbOps.index(records, header, validationSite(810, 17)), "fields", 810, 29, 9);
             for (String[] pair : new String[][]{{"record_size", "094"}, {"blocking_factor", "10"}, {"format_code", "1"}}) {
-                Object got = GbOps.index(h, pair[0], nachaSite(812, 20));
-                Object status = GbOps.field(got, "status", nachaSite(813, 20), nachaSite(813, 13));
-                if (!"ok".equals(status) || !pair[1].equals(GbOps.field(got, "value", nachaSite(813, 42), nachaSite(813, 13)))) {
-                    Object value = GbOps.field(got, "value", nachaSite(815, 88), nachaSite(815, 34));
+                Object got = GbOps.index(h, pair[0], validationSite(812, 20));
+                Object valid = GbOps.compare(GbOps.Comparison.NE, validationField(got, "status", 813, 19, 27),
+                        "ok", validationSite(813, 27));
+                if (!Boolean.TRUE.equals(valid)) {
+                    Object differs = validationComparison(GbOps.Comparison.NE, validationField(got, "value", 813, 41, 48),
+                            pair[1], 813, 48);
+                    valid = Boolean.TRUE.equals(differs) ? true : valid == UNKNOWN || differs == UNKNOWN ? UNKNOWN : false;
+                }
+                if (GbOps.condition(valid, validationSite(813, 13))) {
+                    String value = GbPrint.format(validationField(got, "value", 816, 104, 17));
                     issues.add(mapOf("code", "header_declaration", "severity", "warning",
-                            "record", hdrIdx, "concept", pair[0],
-                            "message", "the file header declares " + pair[0] + " '" + GbPrint.format(value) + "', not '" + pair[1] + "'",
-                            "expected", pair[1], "found", GbPrint.format(value)));
+                            "record", header, "concept", pair[0],
+                            "message", "the file header declares " + pair[0] + " '" + value + "', not '" + pair[1] + "'",
+                            "expected", pair[1], "found", value));
                 }
             }
         }
 
-        long fileEntries = 0;
-        long fileHash = 0;
-        long fileDebit = 0;
-        long fileCredit = 0;
-        List<?> batches = GbOps.iterable(GbOps.field(entities, "batches", nachaSite(826, 23), nachaSite(826, 5)),
-                nachaSite(826, 5));
-        for (Object batch : batches) {
-            Object batchControl = GbOps.field(batch, "control", nachaSite(827, 25), nachaSite(827, 9));
-            Object batchHeader;
-            if (batchControl == UNKNOWN) {
-                batchHeader = GbOps.field(batch, "header", nachaSite(829, 40), nachaSite(828, 13));
-                issues.add(mapOf("code", "missing_batch_control", "severity", "error", "record", batchHeader,
-                        "message", "the batch beginning at record " + GbPrint.format(batchHeader) + " has no batch control record (type 8)"));
+        Object fileEntries = 0;
+        Object fileHash = 0;
+        Object fileDebit = 0;
+        Object fileCredit = 0;
+        Object batchesValue = validationField(entValue, "batches", 826, 22, 5);
+        List<?> batches = GbOps.iterable(batchesValue, validationSite(826, 5));
+        for (Object b : batches) {
+            Object bControl = validationField(b, "control", 827, 24, 9);
+            Object bHeader;
+            if (bControl == UNKNOWN) {
+                bHeader = validationField(b, "header", 829, 39, 13);
+                issues.add(mapOf("code", "missing_batch_control", "severity", "error", "record", bHeader,
+                        "message", "the batch beginning at record " + GbPrint.format(bHeader) + " has no batch control record (type 8)"));
             } else {
-                Map<String, Object> t = batchTotals(recsValue, batch);
-                Map<String, Object> c = (Map<String, Object>) validationFields(recsValue, batchControl, 833, 17, 32);
-                batchHeader = GbOps.field(batch, "header", nachaSite(834, 22), nachaSite(834, 13));
-                Map<String, Object> hdr = (Map<String, Object>) validationFields(recsValue, batchHeader, 834, 19, 33);
-                int bControl = (int) GbOps.number(batchControl).doubleValue();
-                long bCnt = (long) t.get("count");
-                long bHash = (long) t.get("hash");
-                long bDebit = (long) t.get("debit");
-                long bCredit = (long) t.get("credit");
-                fileEntries += bCnt;
-                fileHash += bHash;
-                fileDebit += bDebit;
-                fileCredit += bCredit;
+                Map<String, Object> t = batchTotalsValue(records, b);
+                Object c = indexedFields(records, bControl, 833, 21, 32, 13);
+                bHeader = validationField(b, "header", 834, 25, 13);
+                Object hdr = indexedFields(records, bHeader, 834, 23, 33, 13);
+                Object bCnt = t.get("count"), bHash = t.get("hash"), bDebit = t.get("debit"), bCredit = t.get("credit");
+                fileEntries = validationAdd(fileEntries, bCnt, 835, 41);
+                fileHash = validationAdd(fileHash, bHash, 836, 35);
+                fileDebit = validationAdd(fileDebit, bDebit, 837, 37);
+                fileCredit = validationAdd(fileCredit, bCredit, 838, 39);
                 issues.addAll(compareCount(c, "entry_addenda_count", bCnt, bControl, "batch_entry_count",
                         "the batch control counts"));
                 issues.addAll(compareCount(c, "entry_hash", hash10(bHash), bControl, "batch_entry_hash",
@@ -633,47 +636,39 @@ public final class FinioNacha {
                         "the batch control's debit total is"));
                 issues.addAll(compareAmount(c, "total_credit_amount", bCredit, bControl, "batch_credit_total",
                         "the batch control's credit total is"));
-                Object hdrSc = ((Map<String, Object>) hdr.get("service_class_code")).get("value");
-                Object ctlSc = ((Map<String, Object>) c.get("service_class_code")).get("value");
-                if (!String.valueOf(hdrSc).equals(String.valueOf(ctlSc))) {
+                Object hdrSc = validationField(validationField(hdr, "service_class_code", 850, 19, 45), "value", 850, 38, 45);
+                Object ctlSc = validationField(validationField(c, "service_class_code", 850, 49, 45), "value", 850, 68, 45);
+                if (validationCompare(GbOps.Comparison.NE, hdrSc, ctlSc, 850, 45, 13)) {
                     issues.add(mapOf("code", "service_class", "severity", "error", "record", bControl,
                             "concept", "service_class_code",
-                            "message", "the batch header says service class '" + hdrSc + "' and its control record says '" + ctlSc + "'",
-                            "expected", String.valueOf(hdrSc), "found", String.valueOf(ctlSc)));
+                            "message", "the batch header says service class '" + GbPrint.format(hdrSc)
+                                    + "' and its control record says '" + GbPrint.format(ctlSc) + "'",
+                            "expected", GbPrint.format(hdrSc), "found", GbPrint.format(ctlSc)));
                 }
             }
-            if (batchHeader != UNKNOWN) {
-                Object fields = validationFields(recsValue, batchHeader, 868, 22, 35);
-                Object sc = GbOps.field(fields, "service_class_code", nachaSite(868, 42), nachaSite(868, 13));
-                Object status = GbOps.field(sc, "status", nachaSite(869, 19), nachaSite(869, 13));
-                if ("ok".equals(status) && "280".equals(GbOps.field(sc, "value", nachaSite(869, 40), nachaSite(869, 13)))) {
-                    issues.add(mapOf("code", "unsupported_batch_kind", "severity", "error", "record", batchHeader,
+            if (bHeader != UNKNOWN && advanceBatch(records, bHeader)) {
+                issues.add(mapOf("code", "unsupported_batch_kind", "severity", "error", "record", bHeader,
                         "concept", "service_class_code",
                         "message", "service class 280 is an ADV (automated accounting advice) batch, whose entry detail layout differs from the one this adapter implements -- its entries are read with the ordinary layout and any total derived from them is unreliable",
-                            "found", "280"));
-                }
+                        "found", "280"));
             }
-            Object entries = GbOps.field(batch, "entries", nachaSite(876, 25), nachaSite(876, 9));
-            for (Object e : GbOps.iterable(entries, nachaSite(876, 9))) {
-                Object eIdx = GbOps.field(e, "entry", nachaSite(877, 27), nachaSite(877, 13));
-                Object fields = validationFields(recsValue, eIdx, 877, 24, 34);
-                Object code = GbOps.field(fields, "transaction_code", nachaSite(877, 41), nachaSite(877, 13));
-                if (!(code instanceof Map<?, ?> codeRecord)) {
-                    throw nachaSite(878, 13).error(1003, "has: first argument must be a record");
-                }
-                if ("unknown".equals(codeRecord.get("direction"))) {
-                    Object val = GbOps.field(code, "value", nachaSite(882, 82), nachaSite(882, 59));
+            for (Object e : GbOps.iterable(validationField(b, "entries", 876, 23, 9), validationSite(876, 9))) {
+                Object eIdx = validationField(e, "entry", 877, 26, 13);
+                Object code = validationField(indexedFields(records, eIdx, 877, 24, 33, 13), "transaction_code", 877, 40, 13);
+                if (validationHas(code, "direction", 878, 13) && validationCompare(GbOps.Comparison.EQ,
+                        validationField(code, "direction", 879, 24, 36), "unknown", 879, 36, 17)) {
+                    String value = GbPrint.format(validationField(code, "value", 882, 89, 21));
                     issues.add(mapOf("code", "unknown_transaction_code", "severity", "warning", "record", eIdx,
                             "concept", "transaction_code",
-                            "message", "transaction code '" + GbPrint.format(val) + "' has no direction in this adapter, so its amount is in neither total",
-                            "found", GbPrint.format(val)));
+                            "message", "transaction code '" + value + "' has no direction in this adapter, so its amount is in neither total",
+                            "found", value));
                 }
             }
         }
 
         if (control != UNKNOWN) {
-            Map<String, Object> fc = (Map<String, Object>) validationFields(recsValue, control, 890, 18, 35);
-            int fControl = (int) GbOps.number(control).doubleValue();
+            Object fc = indexedFields(records, control, 890, 18, 31, 9);
+            Object fControl = control;
             issues.addAll(compareCount(fc, "batch_count", batches.size(), fControl, "file_batch_count",
                     "the file control counts"));
             issues.addAll(compareCount(fc, "entry_addenda_count", fileEntries, fControl, "file_entry_count",
@@ -690,115 +685,186 @@ public final class FinioNacha {
         return issues;
     }
 
-    private static Object validationFields(Object records, Object index, int line, int indexColumn, int fieldColumn) {
-        return GbOps.field(GbOps.index(records, index, nachaSite(line, indexColumn)), "fields",
-                nachaSite(line, fieldColumn), nachaSite(line, 13));
+    private static GbOps.Site validationSite(int line, int column) {
+        return new GbOps.Site("stdlib/finio_nacha.bas", line, column);
     }
 
+    private static Object validationField(Object value, String key, int line, int column, int statement) {
+        return GbOps.field(value, key, validationSite(line, column), validationSite(line, statement));
+    }
+
+    private static Finio.Raw validationRaw(Object value, int line, int column, String function) {
+        if (value instanceof Finio.Raw raw) return raw;
+        if (value instanceof String text) return new Finio.Raw(GbText.encodeUtf8(text));
+        throw validationSite(line, column).error(1003, function + (!function.equals("byte_slice")
+                ? ": argument must be a string" : ": expects a string, a number and an optional number"));
+    }
+
+    private static Object wideRecord(Object row, Object length, int line, int statement, int compare, int rawColumn) {
+        Object wide = GbOps.compare(GbOps.Comparison.GT, length, 94, validationSite(line, compare));
+        if (Boolean.FALSE.equals(wide)) return false;
+        Finio.Raw raw = validationRaw(validationField(row, "raw", line, rawColumn, statement), line, statement, "len");
+        if (codePointLength(raw.bytes()) != 94) return false;
+        return wide;
+    }
+
+    private static Object indexedFields(Object records, Object index, int line, int bracket, int dot, int statement) {
+        return validationField(GbOps.index(records, index, validationSite(line, bracket)), "fields", line, dot, statement);
+    }
+
+    private static boolean validationCompare(GbOps.Comparison op, Object a, Object b, int line, int col, int statement) {
+        return GbOps.condition(validationComparison(op, a, b, line, col), validationSite(line, statement));
+    }
+
+    private static Object validationComparison(GbOps.Comparison op, Object a, Object b, int line, int col) {
+        var site = validationSite(line, col);
+        Object result = GbOps.compare(op, a, b, site);
+        GbWarnings.numericTextComparison(site, a, b);
+        return result;
+    }
+
+    private static Object validationAdd(Object a, Object b, int line, int col) {
+        return GbOps.arithmetic(GbOps.Arithmetic.ADD, a, b, validationSite(line, col));
+    }
+
+    private static boolean validationHas(Object value, String field, int line, int col) {
+        var record = Finio.asRecord(value);
+        if (record == null) throw validationSite(line, col).error(1003, "has: first argument must be a record");
+        return record.containsKey(field);
+    }
+
+    private static boolean advanceBatch(Object recs, Object header) {
+        Object fields = indexedFields(recs, header, 868, 22, 32, 13);
+        Object sc = validationField(fields, "service_class_code", 868, 39, 13);
+        Object status = GbOps.compare(GbOps.Comparison.EQ,
+                validationField(sc, "status", 869, 18, 26), "ok", validationSite(869, 26));
+        if (Boolean.FALSE.equals(status)) return false;
+        Object code = validationComparison(GbOps.Comparison.EQ,
+                validationField(sc, "value", 869, 39, 46), "280", 869, 46);
+        return GbOps.condition(Boolean.FALSE.equals(code) ? false : status == UNKNOWN || code == UNKNOWN ? UNKNOWN : true,
+                validationSite(869, 13));
+    }
+
+    private static Map<String, Object> batchTotalsValue(Object recs, Object batch) {
+        Object count = 0, hash = 0, debit = 0, credit = 0;
+        for (Object entry : GbOps.iterable(validationField(batch, "entries", 935, 20, 5), validationSite(935, 5))) {
+            Object index = validationField(entry, "entry", 936, 19, 9);
+            Object fields = indexedFields(recs, index, 936, 17, 26, 9);
+            Object addenda = validationField(entry, "addenda", 937, 32, 23);
+            count = validationAdd(validationAdd(count, 1, 937, 19), GbOps.count(addenda, validationSite(937, 23)), 937, 23);
+            Object rdfi = validationField(fields, "receiving_dfi_identification", 938, 17, 9);
+            if (validationCompare(GbOps.Comparison.EQ, validationField(rdfi, "status", 939, 16, 24),
+                    "ok", 939, 24, 9)) {
+                Object value = validationField(rdfi, "value", 940, 32, 13);
+                Finio.Raw digits = validationRaw(value, 632, 5, "byte_count");
+                if (FinioIso20022.allDigits(digits.toString())) {
+                    hash = validationAdd(hash, GbNumber.parse(digits.toString()), 941, 29);
+                }
+            }
+            Object amount = validationField(fields, "amount", 944, 16, 9);
+            Object tc = validationField(fields, "transaction_code", 946, 17, 9);
+            Object dir = validationHas(tc, "direction", 946, 9)
+                    ? validationField(tc, "direction", 947, 37, 13) : "unknown";
+            if (validationCompare(GbOps.Comparison.EQ, validationField(amount, "status", 949, 15, 23),
+                    "ok", 949, 23, 9)) {
+                if (validationCompare(GbOps.Comparison.EQ, dir, "debit", 950, 20, 13)) {
+                    debit = validationAdd(debit, validationField(amount, "cents", 951, 36, 31), 951, 31);
+                }
+                if (validationCompare(GbOps.Comparison.EQ, dir, "credit", 953, 20, 13)) {
+                    credit = validationAdd(credit, validationField(amount, "cents", 954, 38, 33), 954, 33);
+                }
+            }
+        }
+        return mapOf("count", count, "hash", hash, "debit", debit, "credit", credit);
+    }
+
+    @SuppressWarnings("unchecked")
     public static Map<String, Object> batchTotals(List<Map<String, Object>> recs, Map<String, Object> b) {
-        return batchTotals((Object) recs, b);
-    }
-
-    private static Map<String, Object> batchTotals(Object recs, Object b) {
         long cnt = 0;
         long hash = 0;
         long debit = 0;
         long credit = 0;
-        Object entries = GbOps.field(b, "entries", nachaSite(935, 21), nachaSite(935, 5));
-        for (Object e : GbOps.iterable(entries, nachaSite(935, 5))) {
-            Object entry = GbOps.field(e, "entry", nachaSite(936, 19), nachaSite(936, 9));
-            Object f = validationFields(recs, entry, 936, 17, 26);
-            cnt += 1 + GbOps.count(GbOps.field(e, "addenda", nachaSite(937, 33)), nachaSite(937, 28));
-            Object rdfi = GbOps.field(f, "receiving_dfi_identification", nachaSite(938, 18), nachaSite(938, 9));
-            if (validationEquals(GbOps.field(rdfi, "status", nachaSite(939, 17), nachaSite(939, 13)), "ok", 939, 24, 13)) {
-                Object val = GbOps.field(rdfi, "value", nachaSite(940, 33), nachaSite(940, 13));
-                String v = new String(nachaBytes(val, 632, 5, "byte_count: argument must be a string"), StandardCharsets.UTF_8);
+        List<Map<String, Object>> entries = (List<Map<String, Object>>) b.get("entries");
+        for (Map<String, Object> e : entries) {
+            int eIdx = (int) e.get("entry");
+            Map<String, Object> f = (Map<String, Object>) recs.get(eIdx).get("fields");
+            cnt += 1 + ((List<?>) e.get("addenda")).size();
+            Map<String, Object> rdfi = (Map<String, Object>) f.get("receiving_dfi_identification");
+            if ("ok".equals(rdfi.get("status"))) {
+                String v = String.valueOf(rdfi.get("value"));
                 if (FinioIso20022.allDigits(v)) {
                     hash += Long.parseLong(v);
                 }
             }
-            Object amt = GbOps.field(f, "amount", nachaSite(944, 17), nachaSite(944, 9));
-            Object tc = GbOps.field(f, "transaction_code", nachaSite(946, 18), nachaSite(946, 9));
-            if (!(tc instanceof Map<?, ?> tcFields)) {
-                throw nachaSite(946, 16).error(1003, "has: first argument must be a record");
-            }
-            Object dir = tcFields.containsKey("direction") ? tcFields.get("direction") : "unknown";
-            if (validationEquals(GbOps.field(amt, "status", nachaSite(949, 16), nachaSite(949, 9)), "ok", 949, 23, 9)) {
-                if (validationEquals(dir, "debit", 950, 20, 13)) {
-                    Object cents = GbOps.field(amt, "cents", nachaSite(951, 37), nachaSite(951, 27));
-                    debit = validationTotal(debit, cents, 951, 31);
+            Map<String, Object> amt = (Map<String, Object>) f.get("amount");
+            Map<String, Object> tc = (Map<String, Object>) f.get("transaction_code");
+            String dir = tc.containsKey("direction") ? String.valueOf(tc.get("direction")) : "unknown";
+            if ("ok".equals(amt.get("status"))) {
+                long cents = (long) amt.get("cents");
+                if ("debit".equals(dir)) {
+                    debit += cents;
                 }
-                if (validationEquals(dir, "credit", 953, 20, 13)) {
-                    Object cents = GbOps.field(amt, "cents", nachaSite(954, 39), nachaSite(954, 29));
-                    credit = validationTotal(credit, cents, 954, 33);
+                if ("credit".equals(dir)) {
+                    credit += cents;
                 }
             }
         }
         return mapOf("count", cnt, "hash", hash, "debit", debit, "credit", credit);
     }
 
-    private static boolean validationEquals(Object left, String right, int line, int op, int condition) {
-        return GbOps.condition(GbOps.compare(GbOps.Comparison.EQ, left, right, nachaSite(line, op)), nachaSite(line, condition));
+    private static Object hash10(Object total) {
+        long divisor = 10_000_000_000L;
+        Object quotient = GbOps.arithmetic(GbOps.Arithmetic.DIVIDE, total, divisor, validationSite(966, 32));
+        Object partial = GbOps.arithmetic(GbOps.Arithmetic.MULTIPLY, GbOps.floor(quotient, validationSite(966, 20)),
+                divisor, validationSite(966, 47));
+        return GbOps.arithmetic(GbOps.Arithmetic.SUBTRACT, total, partial, validationSite(966, 18));
     }
 
-    private static long validationTotal(long total, Object value, int line, int column) {
-        Object sum = GbOps.arithmetic(GbOps.Arithmetic.ADD, total, value, nachaSite(line, column));
-        var number = GbOps.number(sum);
-        if (number == null) throw nachaSite(line, column).error(1003, "batch total must be numeric");
-        return number.kind() == GbNumber.Kind.INEXACT ? (long) number.doubleValue() : number.exactValue().longValue();
-    }
-
-    private static long hash10(long total) {
-        return total % 10_000_000_000L;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> compareCount(Map<String, Object> fields, String concept, long want,
-                                                          int recordIndex, String code, String phrase) {
-        Map<String, Object> got = (Map<String, Object>) fields.get(concept);
-        if (!"ok".equals(got.get("status"))) {
+    private static List<Map<String, Object>> compareCount(Object fields, String concept, Object want,
+                                                          Object recordIndex, String code, String phrase) {
+        Object got = GbOps.index(fields, concept, validationSite(970, 17));
+        String expected = GbPrint.format(want);
+        if (validationCompare(GbOps.Comparison.NE, validationField(got, "status", 971, 11, 19), "ok", 971, 19, 5)) {
+            String found = formatValidationField(got, "raw", 973, 67, 9);
             return List.of(mapOf("code", code, "severity", "error", "record", recordIndex, "concept", concept,
-                    "message", phrase + " unreadable ('" + got.get("raw") + "'); the entries give " + want,
-                    "expected", String.valueOf(want), "found", String.valueOf(got.get("raw"))));
+                    "message", phrase + " unreadable ('" + found + "'); the entries give " + expected,
+                    "expected", expected, "found", found));
         }
-        long val = ((Number) got.get("value")).longValue();
-        if (val == want) {
-            return List.of();
-        }
+        Object value = validationField(got, "value", 976, 11, 18);
+        if (validationCompare(GbOps.Comparison.EQ, value, want, 976, 18, 5)) return List.of();
+        String found = GbPrint.format(value);
         return List.of(mapOf("code", code, "severity", "error", "record", recordIndex, "concept", concept,
-                "message", phrase + " " + val + "; the entries give " + want,
-                "expected", String.valueOf(want), "found", String.valueOf(val)));
+                "message", phrase + " " + found + "; the entries give " + expected, "expected", expected, "found", found));
     }
 
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> compareAmount(Map<String, Object> fields, String concept, long wantCents,
-                                                           int recordIndex, String code, String phrase) {
-        Map<String, Object> got = (Map<String, Object>) fields.get(concept);
-        if (!"ok".equals(got.get("status"))) {
+    private static List<Map<String, Object>> compareAmount(Object fields, String concept, Object wantCents,
+                                                           Object recordIndex, String code, String phrase) {
+        Object got = GbOps.index(fields, concept, validationSite(985, 17));
+        String expected = GbPrint.format(wantCents);
+        if (validationCompare(GbOps.Comparison.NE, validationField(got, "status", 986, 11, 19), "ok", 986, 19, 5)) {
+            String found = formatValidationField(got, "raw", 988, 67, 9);
             return List.of(mapOf("code", code, "severity", "error", "record", recordIndex, "concept", concept,
-                    "message", phrase + " unreadable ('" + got.get("raw") + "'); the entries give "
-                            + moneyFromCentsDigits(digits(wantCents, 12)),
-                    "expected", String.valueOf(wantCents), "found", String.valueOf(got.get("raw"))));
+                    "message", phrase + " unreadable ('" + found + "'); the entries give " + validationMoney(wantCents),
+                    "expected", expected, "found", found));
         }
-        long cents = ((Number) got.get("cents")).longValue();
-        if (cents == wantCents) {
-            return List.of();
-        }
+        Object cents = validationField(got, "cents", 991, 11, 18);
+        if (validationCompare(GbOps.Comparison.EQ, cents, wantCents, 991, 18, 5)) return List.of();
         return List.of(mapOf("code", code, "severity", "error", "record", recordIndex, "concept", concept,
-                "message", phrase + " " + got.get("value") + "; the entries give "
-                        + moneyFromCentsDigits(digits(wantCents, 12)),
-                "expected", String.valueOf(wantCents), "found", String.valueOf(cents)));
+                "message", phrase + " " + formatValidationField(got, "value", 995, 53, 5)
+                        + "; the entries give " + validationMoney(wantCents),
+                "expected", expected, "found", GbPrint.format(cents)));
     }
 
-    private static String digits(long n, int width) {
-        String s = Long.toString(n);
-        if (s.length() > width) {
-            throw new IllegalArgumentException("finio_nacha: " + s + " does not fit a " + width + "-digit field");
-        }
-        if (s.length() < width) {
-            s = "0".repeat(width - s.length()) + s;
-        }
-        return s;
+    private static String formatValidationField(Object record, String key, int line, int col, int statement) {
+        Object value = validationField(record, key, line, col, statement);
+        return value instanceof Finio.Raw raw ? raw.toString() : GbPrint.format(value);
+    }
+
+    private static Object validationMoney(Object cents) {
+        String digits = GbPrint.format(GbOps.floor(cents, validationSite(1000, 5)));
+        if (digits.length() > 12) throw validationSite(1005, 9).error(2000,
+                "finio_nacha: " + digits + " does not fit a 12-digit field");
+        return moneyFromCentsDigits("0".repeat(12 - digits.length()) + digits);
     }
 
     private static GbOps.Site nachaSite(int line, int col) {
@@ -844,11 +910,6 @@ public final class FinioNacha {
         return Arrays.copyOfRange(bytes, s, s + len);
     }
 
-    private static byte[] nachaBytes(Object value, int line, int column, String message) {
-        if (value instanceof Finio.Raw raw) return raw.bytes();
-        if (value instanceof String text) return text.getBytes(StandardCharsets.UTF_8);
-        throw nachaSite(line, column).error(1003, message);
-    }
 
     public static Map<String, Object> writeDoc(Object doc) {
         Object view = doc instanceof Finio.Document d ? docView(d) : doc;
