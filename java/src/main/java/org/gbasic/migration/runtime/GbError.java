@@ -13,6 +13,18 @@ public final class GbError extends RuntimeException {
     private final long line;
     private final long column;
 
+    public GbError(String message) {
+        this(message, null);
+    }
+
+    public GbError(String message, Throwable cause) {
+        super(message, cause);
+        this.code = 0;
+        this.source = "";
+        this.line = 0;
+        this.column = 0;
+    }
+
     public GbError(String message, long code, String source, long line, long column) {
         super(message, null, false, false);
         this.code = code;
