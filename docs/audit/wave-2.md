@@ -1,8 +1,40 @@
 # Wave 2 independent parity audit
 
-**Current verdict: FAIL at `cd966c60`.** All five original findings are resolved and all 54 Wave 2 goldens still match. Two new medium findings remain: Infer reports a different structured error for an array-root truth file, and Review changes malformed UTF-8 bytes when printing report excerpts. No conversion code, tests, or original goldens were changed by this audit.
+**Current verdict: PASS WITH GAPS at `11254766`.** F1–F7 are resolved on their native repros. All 54 Wave 2 goldens still match, and the shared text changes did not regress the exercised controls. Very large and infinite Infer counts remain untested because native times out. No conversion code, tests, or original goldens were changed by this audit.
 
-## Re-audit at `cd966c60`
+## Second re-audit at `11254766`
+
+Audited migration tip `11254766b47ce336f179c6a0c3e8b20b00532287` including fix `f8a1cb16`; signed audit-branch merge `ef007adc`. Reviewed the 13-file diff since `cd966c60`. The native sources and Makefile did not change, so I reused the existing native binary. This section supersedes the earlier verdicts.
+
+| Finding | Current result against native |
+| --- | --- |
+| F1 — Infer refusals | **Resolved.** `nonsense`, `0`, and missing truth match stdout, stderr, exit 1 and structured code/location (`1003 / 20:9`, `2000 / stdlib/ari_discover.bas:951:9`, and `1004 / 24:5` respectively). Negative, fractional and near-integer counts also match. |
+| F2 — Profile reads | **Resolved.** Missing path still matches `1004 / 16:5`, empty stdout and exit 1. The original leading `FF` input still produces identical stdout (2684 bytes in the input count), empty stderr and exit 0. |
+| F3 — Review corpus refusals | **Resolved.** First branch and first teller missing-file cases still match `1004 / 20:5`, caller frames, empty stdout and exit 1. A directory and an unreadable first report also match. |
+| F4 — Worksplicer save | **Resolved.** The regular file `blocked` still produces matching stdout, stderr and exit 1; the library caller gets `1004 / stdlib/acctexport.bas:1725:5`. Missing and read-only destinations and an existing CSV also match. |
+| F5 — Monitor Alerts | **Resolved.** Empty frame and short second column still match `1003 / examples/edgar/monitor_alerts.bas:52:31` and `52:53`, respectively, with empty stdout and exit 1. Wrong row types and negative indices also match. |
+| F6 — Infer field projection | **Resolved.** With count `1`, `[]` now gives native's `2000 / stdlib/ari_discover.bas:951:9` and `[{}]` gives `1003 / examples/ari_discover_infer.bas:29:27`. Both pairs have identical normalized stderr, empty stdout and exit 1. Arrays containing scalars or nested rows match, including the file-read path reached through a projected record. A missing filename containing raw `FF` gives `1004 / 30:13` and byte-identical plain stderr with `FF` intact. Existing files named with `FF` and with `café😀` both open and produce identical output. |
+| F7 — Review output bytes | **Resolved.** The exact leading `FF`, BOM plus `FF`, and incomplete `E2 82` repros now match full stdout byte for byte, with empty stderr and exit 0. I also checked a surrogate byte sequence (`ED A0 80`), an isolated continuation byte, overlong and above-range sequences, valid multibyte characters, an interior `FF`, and leading/interior NUL. Both new Review stdout test oracles (`FF` and `ED A0 80`) match independently generated native bytes. |
+
+Structured refusals were compared against native `--json-diagnostics` and Java exception getters. Stderr comparisons stripped only the checkout prefix from native source paths when needed. Native's JSON diagnostic for a malformed path contains raw non-UTF-8 bytes, so for that probe I compared the structured code/file/coordinates separately from the byte-exact plain message.
+
+### Shared text/runtime regression checks
+
+- An independent pair read `Aé😀日本ΩßZ` and agreed on character/byte counts, slicing and search positions, case conversion, a multibyte regex match, JSON and XML output, a quoted CSV field, and XLSX cell write/readback. The worksheet XML payloads stored the same cell text; this was not a ZIP byte comparison. Separate malformed-text probes agreed on whole-text output, length, byte count, per-character slices and codes, replacement slices and search positions. These included broken sequences adjacent to valid `é` and emoji, surrogate encodings, overlong sequences, and a leading BOM kept by raw `read`. Lenient `decode` and print round-tripped a raw `FF` inside a quoted string.
+- BOM-aware paths still skip the mark and emit matching [2132] warnings: Infer at `24:5`, the MD&A sections/prepass readers at `13:9` and `11:5`, and Forensics Beneish at `11:5` and `25:5`. The MD&A results also matched for BOM followed by `FF`.
+- Malformed UTF-8 in a declared XML file was refused by both engines, with the same parser-specific diagnostic difference present at `cd966c60`. The legacy Java strict file reader still refuses malformed UTF-8; native raw `read` is byte-oriented, so that API control is not a parity claim. Both JSON decoders still refuse an escaped lone surrogate. For a raw `FF` in a JSON string, native `json_decode` preserves the byte while Java's strict wire helper returns `?`; the same direct Java probe at `cd966c60` returned `?`. This is an existing limitation of that direct helper path, not a regression or a discrepancy in the Wave 2 lenient decoder.
+- All **59 Wave 2 standalone baselines** and **54 Wave 2 goldens** matched; all **58 Wave 1 standalone goldens** matched; all **53 sampled Wave 0 stdout goldens** matched. Wave 0 included Unicode bytes/case/character examples, string helpers, path/file operations, BOM, JSON/dialect encoding, XML/HTML and XLSX. The existing accepted native libxml2 ampersand diagnostic on `14_a_readable_report` remains the only stderr difference in this sample; `xlsx_try_open_test` was run with its required scratch argument.
+- `python3 tools/migrate_stats.py` left the tree clean; no original `.bas`, `.gb`, `.gbas` or `.out` changed versus `f88d618b`. The three previously added Java test resources remain the only additions with those extensions.
+
+```text
+$ mvn -B verify  # from java/
+[INFO] Tests run: 1528, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+```
+
+**New findings: none in scope.** **UNTESTED:** the first re-audit's native timeouts for Infer counts `2^31`, `2^53`, `2^63` and `inf` remain parity unknown (two seconds per process; not repeated). The full native gate, Valgrind, live providers, exhaustive charset/regex/library combinations, other platforms, and Wave 0 programs outside the regression sample were not covered here.
+
+## First re-audit at `cd966c60` (historical)
 
 Audited migration tip `cd966c60d2ccd934310a8af4a98c9c2f134d0761`, including fix `61c1aabb`, merged into the audit branch as signed merge `f2e4e582`. I reviewed the 12-file fix diff since `bd0937b0` and reused the existing native build: the fix did not change the native sources or Makefile. The original audit evidence below is retained as history.
 
@@ -199,9 +231,9 @@ Java names are relative to `org.gbasic.migration`. **G** = PASS on both native/J
 | 43 | 06 | `examples/xlsx_grid_test.bas` | `examples.XlsxGridTest` | [xlsx_grid_test.md](../specs/xlsx_grid_test.md) | WorkbooksWave206Test | G |
 | 44 | 07 | `examples/acctexport/every_profile.bas` | `examples.acctexport.EveryProfile` | [every_profile.md](../specs/every_profile.md) | Wave207AcctexportExamplesTest | E |
 | 45 | 07 | `examples/acctexport/worksplicer_month.bas` | `examples.acctexport.WorksplicerMonth` | [worksplicer_month.md](../specs/worksplicer_month.md) | Wave207AcctexportExamplesTest | E; F4 resolved |
-| 46 | 07 | `examples/ari_discover_infer.bas` | `examples.AriDiscoverInfer` | [ari_discover_infer.md](../specs/ari_discover_infer.md) | Wave207AcctexportExamplesTest | E; F1 resolved; FAIL F6 |
+| 46 | 07 | `examples/ari_discover_infer.bas` | `examples.AriDiscoverInfer` | [ari_discover_infer.md](../specs/ari_discover_infer.md) | Wave207AcctexportExamplesTest | E; F1/F6 resolved |
 | 47 | 07 | `examples/ari_discover_profile.bas` | `examples.AriDiscoverProfile` | [ari_discover_profile.md](../specs/ari_discover_profile.md) | Wave207AcctexportExamplesTest | E; F2 resolved |
-| 48 | 07 | `examples/ari_discover_review.bas` | `examples.AriDiscoverReview` | [ari_discover_review.md](../specs/ari_discover_review.md) | Wave207AcctexportExamplesTest | E; F3 resolved; FAIL F7 |
+| 48 | 07 | `examples/ari_discover_review.bas` | `examples.AriDiscoverReview` | [ari_discover_review.md](../specs/ari_discover_review.md) | Wave207AcctexportExamplesTest | E; F3/F7 resolved |
 | 49 | 07 | `stdlib/ari_advisor.bas` | `stdlib.AriAdvisor` | [ari_advisor.md](../specs/ari_advisor.md) | AriAdvisorTest | L |
 | 50 | 07 | `stdlib/deposits.bas` | `stdlib.Deposits` | [deposits.md](../specs/deposits.md) | DepositsTest | L |
 | 51 | 07 | `stdlib/lending.bas` | `stdlib.Lending` | [lending.md](../specs/lending.md) | LendingTest | L |
