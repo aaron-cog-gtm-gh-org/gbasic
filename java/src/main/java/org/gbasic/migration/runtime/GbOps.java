@@ -81,6 +81,13 @@ public final class GbOps {
         throw site.error(1003, "has: first argument must be a record");
     }
 
+    public static Object invokeNamed(String name, Object target, Site site, Object... arguments) {
+        if (target instanceof GbFunction function) return function.invoke(arguments);
+        throw site.error(1003, "undefined function: " + name
+                + " -- no function, library function or builtin of that name is in scope at this call (has_builtin(\""
+                + name + "\") asks without raising)");
+    }
+
     public static java.util.Collection<?> recordValues(Object record, Site site) {
         if (record instanceof Map<?, ?> map) return map.values();
         throw site.error(1003, "keys: argument must be a record");

@@ -17,7 +17,6 @@ import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbXml;
 import org.gbasic.migration.runtime.GbXmlException;
-import org.gbasic.migration.runtime.Money;
 
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 
@@ -108,7 +107,7 @@ public final class FinioPain001 {
         return rec("records", records, "entities", rec("header", header, "blocks", blocks), "loss", List.of());
     }
 
-    private static void validateXmlEncoding(byte[] bytes) {
+    static void validateXmlEncoding(byte[] bytes) {
         var input = ByteBuffer.wrap(bytes);
         var output = CharBuffer.allocate(1024);
         var decoder = StandardCharsets.UTF_8.newDecoder();
@@ -149,139 +148,12 @@ public final class FinioPain001 {
     }
 
     public static List<Map<String, Object>> validateDoc(Object doc) {
-        List<Map<String, Object>> issues = new ArrayList<>();
-        Object recs = Finio.documentField(doc, "records", painSite(154, 15), painSite(154, 5));
-        Object ent = Finio.documentField(doc, "entities", painSite(155, 15), painSite(155, 5));
-        Object header = GbOps.field(ent, "header", painSite(156, 22), painSite(156, 5));
-        if (header == UNKNOWN) issues.add(rec("code", "missing_group_header", "severity", "error", "message", "the message has no GrpHdr"));
-        Object blocks = GbOps.field(ent, "blocks", painSite(160, 18), painSite(160, 5));
-        if (GbOps.count(blocks, painSite(160, 26)) == 0) issues.add(rec("code", "no_payment_information", "severity", "error", "message",
-                "the message carries no PmtInf block, so it instructs nothing"));
-        long nt = 0;
-        Money total = null;
-        String currency = "";
-        boolean usable = true;
-        for (Object block : GbOps.iterable(blocks, painSite(168, 5))) {
-            Object idx = GbOps.field(block, "payment_info", painSite(169, 21), painSite(169, 9));
-            Map<?, ?> pf = (Map<?, ?>) fieldAt(recs, idx, 169, 18, 35);
-            int index = index(idx);
-            List<?> records = (List<?>) recs;
-            Object transactions = GbOps.field(block, "transactions", painSite(171, 42), painSite(171, 9));
-            int txCount = GbOps.count(transactions, painSite(171, 33));
-            List<?> txs = GbOps.iterable(transactions, painSite(233, 5));
-            BlockTotal t = blockTotal(records, txs);
-            nt += txCount;
-            issues.addAll(t.problems);
-            if (!t.usable) usable = false;
-            checkCount(issues, pf, txs.size(), index, "block_transaction_count", "this payment block counts");
-            if (t.usable) {
-                checkSum(issues, pf, t.total, t.currency, index, "block_control_sum", "this payment block's control sum is");
-                if (total == null) {
-                    total = t.total;
-                    currency = t.currency;
-                } else if (currency.equals(t.currency)) total = addMoney(total, t.total, 188);
-                else {
-                    usable = false;
-                    issues.add(issue("mixed_currency_message", index, "this payment block is in " + t.currency
-                            + " and an earlier one is in " + currency + ", so the message control sum totals two currencies"));
-                }
-            }
-            for (Object transaction : txs) {
-                int ti = index(transaction);
-                Map<?, ?> f = fields(records, ti);
-                if (!ok(field(f, "end_to_end_id"))) issues.add(issue("missing_end_to_end_id", ti,
-                        "the transaction at " + location(field(f, "amount"))
-                                + " carries no EndToEndId, so what clears cannot be matched to what was sent"));
-                if (!ok(field(f, "creditor_iban")))
-                    issues.add(issue("missing_creditor_account", ti, "a transaction names no creditor account"));
-            }
-        }
-        if (header != UNKNOWN) {
-            Map<?, ?> hf = (Map<?, ?>) fieldAt(recs, header, 217, 18, 31);
-            int h = index(header);
-            checkCount(issues, hf, nt, h, "message_transaction_count", "the group header counts");
-            if (usable && total != null)
-                checkSum(issues, hf, total, currency, h, "message_control_sum", "the group header's control sum is");
-        }
-        return issues;
+        return new FinioPain001Values().validate(doc);
     }
-
-    private record BlockTotal(Money total, String currency, boolean usable, List<Map<String, Object>> problems) {}
 
     public static Map<String, Object> blockTotal(List<?> records, Map<String, ?> block) {
-        BlockTotal t = blockTotal(records, (List<?>) block.get("transactions"));
-        return rec("total", t.total == null ? UNKNOWN : t.total, "currency", t.currency,
-                "usable", t.usable, "problems", t.problems);
-    }
-
-    private static BlockTotal blockTotal(List<?> records, List<?> txs) {
-        List<Map<String, Object>> problems = new ArrayList<>();
-        Money total = null;
-        String ccy = "";
-        boolean usable = true;
-        for (Object tx : txs) {
-            int i = index(tx);
-            Map<?, ?> a = field(fields(records, i), "amount");
-            if (!ok(a)) {
-                usable = false;
-                problems.add(issue("unreadable_amount", i, "the amount at " + location(a)
-                        + " cannot be read, so this block's control sum cannot be checked"));
-            } else if (ccy.isEmpty()) {
-                ccy = (String) a.get("currency");
-                total = (Money) a.get("value");
-            } else if (!ccy.equals(a.get("currency"))) {
-                usable = false;
-                problems.add(issue("mixed_currency_block", i, "this payment block mixes " + ccy + " and "
-                        + GbPrint.format(a.get("currency"))
-                        + ", and a control sum carries no currency of its own -- so it can total only one"));
-            } else total = addMoney(total, (Money) a.get("value"), 251);
-        }
-        return new BlockTotal(total, ccy, usable, problems);
-    }
-
-    private static Money addMoney(Money left, Money right, int line) {
-        try {
-            return left.add(right);
-        } catch (ArithmeticException ex) {
-            throw new GbRuntimeException(1003, ex.getMessage(), "stdlib/finio_pain001.bas", line, 35);
-        }
-    }
-
-    private static void checkCount(List<Map<String, Object>> issues, Map<?, ?> f, long want, int i, String code, String phrase) {
-        String concept = "number_of_transactions";
-        Map<?, ?> got = field(f, concept);
-        if (!ok(got)) issues.add(detail(code, i, concept, phrase + " nothing readable; there are " + want,
-                Long.toString(want), GbPrint.format(got.get("raw"))));
-        else {
-            String found = GbPrint.format(got.get("value"));
-            if (!Long.toString(want).equals(found)) issues.add(detail(code, i, concept, phrase + " " + found
-                    + "; there are " + want + " (" + location(got) + ")", Long.toString(want), found));
-        }
-    }
-
-    private static void checkSum(List<Map<String, Object>> issues, Map<?, ?> f, Money want, String currency,
-                                 int i, String code, String phrase) {
-        String concept = "control_sum";
-        Map<?, ?> got = field(f, concept);
-        if (!ok(got)) {
-            String expected = moneyText(want);
-            issues.add(detail(code, i, concept, phrase + " missing; the transactions give " + expected, expected, ""));
-            return;
-        }
-        String found = GbPrint.format(got.get("value"));
-        Object stated = FinioIso20022.moneyOf(currency, found);
-        if (!(stated instanceof Money m)) {
-            issues.add(rec("code", code, "severity", "error", "record", i, "concept", concept,
-                    "message", phrase + " '" + found + "', which is not a decimal amount", "found", found));
-        } else if (want == null || m.compareTo(want) != 0) {
-            String expected = moneyText(want);
-            issues.add(detail(code, i, concept, phrase + " " + m.text(2) + "; the transactions give "
-                    + expected + " (" + location(got) + ")", expected, m.text(2)));
-        }
-    }
-
-    private static String moneyText(Money amount) {
-        return amount == null ? GbPrint.format(UNKNOWN) : amount.text(2);
+        var t = new FinioPain001Values().blockTotal(records, block);
+        return rec("total", t.total(), "currency", t.currency(), "usable", t.usable(), "problems", t.problems());
     }
 
     public static Map<String, Object> schemeLimits() {
@@ -441,20 +313,6 @@ public final class FinioPain001 {
 
     private static boolean ok(Map<?, ?> field) {
         return "ok".equals(field.get("status"));
-    }
-
-    @SuppressWarnings("unchecked")
-    private static String location(Map<?, ?> field) {
-        return Finio.describeLocation((Map<String, ?>) field.get("location"));
-    }
-
-    private static Map<String, Object> issue(String code, int i, String message) {
-        return rec("code", code, "severity", "error", "record", i, "message", message);
-    }
-
-    private static Map<String, Object> detail(String code, int i, String concept, String message, String expected, String found) {
-        return rec("code", code, "severity", "error", "record", i, "concept", concept, "message", message,
-                "expected", expected, "found", found);
     }
 
     private static Map<String, Object> rec(Object... fields) {

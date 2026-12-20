@@ -35,6 +35,10 @@ VALUES = {
 CALL_VALUES = {k: v for k, v in VALUES.items() if not k.startswith(("limit_", "multi_"))}
 CALL_VALUES.update({"i32_below": "2147483647", "i64_below": "9223372036854775807",
                     "u64": "18446744073709551616", "u64_above": "18446744073709551617"})
+WIDE_COVERAGE = {"negative_i32": "-2147483648", "negative_i64": "-9223372036854775808",
+                 "negative_u64": "-18446744073709551616", "negative_decimal": "-2147483648.000000001",
+                 "negative_binary64": "-2147483648e0", "positive_decimal": "2147483648.000000001",
+                 "positive_binary64": "2147483648e0"}
 
 
 def run(cwd, command, prefix):
@@ -173,11 +177,11 @@ WRITE_POSITIONS = ("reg", "reg.adapters", "reg.adapters.row", "reg.adapters.id",
                      for suffix in ("", ".status", ".value")), "doc.records+doc.entities")
 
 
-def io_source(function, position, value):
+def io_source(function, position, value, fixture=PAIN / "payments.xml", mode="explicit"):
     def field(path, default):
         return value if path == position else default
 
-    src = str(PAIN / "payments.xml")
+    src = str(fixture)
     original = f'finio.read_file(finio_all.registry(), "{src}", {{}})'
     adapters = field("reg.adapters", "[{}]" if position == "reg.adapters.id"
                      else f"[{value}]" if position == "reg.adapters.row" and value is not None else "[]")
@@ -188,7 +192,12 @@ def io_source(function, position, value):
                 else "finio_all.registry()")
     prefix = "load finio\nload finio_all\nusd {USD}= \"1\"\neur {EUR}= \"1\"\n"
     if function in ("read_file", "read_text"):
-        opts = {"adapter": '"iso20022.pain001"', "framing": '"lines"'}
+        adapter = "aba.nacha" if fixture == PAYROLL else "iso20022.pain001"
+        opts = {}
+        if mode != "automatic":
+            opts["adapter"] = f'"{adapter}"'
+        if mode == "explicit":
+            opts["framing"] = '"lines"'
         if position == "options.record_length":
             opts["framing"] = '"fixed"'
         if position == "options.record_terminator":
@@ -239,6 +248,77 @@ def registry_source(cwd, adapters):
     original = (ROOT / "examples/finio_cookbook/09_the_acquisition_queue.bas").read_text()
     (cwd / "probe.bas").write_text(
         original.replace("finio_registry.all(finio_all.adapters())", f"finio_registry.all({adapters})"), encoding="utf-8")
+
+
+ADAPTER_FIELDS = {
+    "id": '"sample.format"', "revisions": '["1"]', "recognise": "recogniser", "read": "reader",
+    "validate": "validator", "write": "writer", "classify_write": "classifier",
+    "registry_entry": '{id: "sample.format", state: "discovered", acquisition_class: "OPEN"}',
+    "byte_fidelity": "false", "semantic_fidelity": "true",
+}
+ENTRY_FIELDS = ("id name family domain authority description representation transport known_revisions effective_dates "
+                "specification_sources acquisition_class spec_public spec_acquisition_method implementation_allowed "
+                "spec_redistribution_allowed sample_redistribution_allowed state recognition_status read_status write_status "
+                "validation_status test_vectors known_variants known_extensions blocked_by last_reviewed next_review_due "
+                "last_checked current_known_revision next_expected_revision watch_sources maintenance_priority").split()
+CITATION = {"source_type": '"standards_body"', "source_url_or_reference": '"https://example.invalid/spec"',
+            "date_retrieved": '"2026-09-15"', "note": '"synthetic"'}
+VECTOR = {"name": '"sample"', "source_url_or_reference": '"https://example.invalid/spec"',
+          "date_retrieved": '"2026-09-15"', "licence": '"synthetic"', "usage": '"permitted"',
+          "redistribution": '"permitted"', "note": '"synthetic"'}
+ADAPTER_PROBES = {
+    "adapter": ("spec", *ADAPTER_FIELDS, "revisions.row", "revisions+read", "recognise+byte_fidelity",
+                *(f"registry_entry.{key}" for key in ENTRY_FIELDS),
+                *(f"registry_entry.{key}.{subkey}" for key, fields in
+                  (("specification_sources", CITATION), ("test_vectors", VECTOR)) for subkey in ("row", *fields)),
+                "registry_entry.state+acquisition_class"),
+    "read_text": ("id", "recognise", "read", "revisions", "revisions.row", "byte_fidelity", "read+byte_fidelity"),
+    "validate": ("id", "validate"),
+    "classify_write": ("id", "classify_write"),
+    "write_text": ("id", "write", "classify_write", "byte_fidelity", "write+classify_write"),
+    "write_file": ("write", "classify_write", "byte_fidelity"),
+}
+
+
+def custom_source(function, position, value):
+    changes = {}
+    if position == "revisions.row":
+        changes["revisions"] = f"[{value}]" if value is not None else "[]"
+    elif position.startswith("registry_entry."):
+        entry = {"id": '"sample.format"', "state": '"discovered"', "acquisition_class": '"OPEN"'}
+        key, *nested = position.split(".")[1:]
+        if nested:
+            subkey, = nested
+            child = value if subkey == "row" else record(dict(CITATION if key == "specification_sources" else VECTOR),
+                                                        {subkey: value})
+            entry[key] = f"[{child}]" if child is not None else "[]"
+        else:
+            first, *rest = key.split("+")
+            entry[first] = value
+            entry.update(dict.fromkeys(rest))
+        changes["registry_entry"] = record(entry, {})
+    elif position != "spec":
+        first, *rest = position.split("+")
+        changes[first] = value
+        changes.update(dict.fromkeys(rest))
+    spec = value if position == "spec" else record(dict(ADAPTER_FIELDS), changes)
+    prefix = ('load finio\nusd {USD}= "1"\neur {EUR}= "1"\n'
+              'function recogniser(text)\n return {classification: "exact", framing: "lines"}\nend function\n'
+              'function reader(src, revision)\n return {}\nend function\n'
+              'function validator(doc)\n return []\nend function\n'
+              'function classifier(doc)\n return {classification: "representable"}\nend function\n'
+              'function writer(doc)\n return {text: "custom payload"}\nend function\n'
+              f'spec = {spec}\nreg = {{adapters: [spec], ids: ["sample.format"]}}\n'
+              'doc = {adapter: "sample.format", revision: "1"}\n')
+    expr = {
+        "adapter": "type(finio.adapter(spec))",
+        "read_text": 'finio.read_text(reg, "custom payload", {adapter: "sample.format"}).byte_fidelity',
+        "validate": "count(finio.validate(reg, doc))",
+        "classify_write": "finio.classify_write(reg, doc).classification",
+        "write_text": "finio.write_text(reg, doc).byte_fidelity",
+        "write_file": 'finio.write_file(reg, doc, "artifact.xml").byte_fidelity',
+    }[function]
+    return prefix + f"print string({expr})\n"
 
 
 def registry_audit_source(cwd):
@@ -310,6 +390,8 @@ def call_source(function, position, value):
         field = value if position == "layout.row" else record({"offset": "0", "length": "2"}, changes)
         layout = value if position == "layout" else f"[{field}]" if field is not None else "[]"
         length = value if position == "record_length" else "4"
+        if position == "wide_span_refusal":
+            layout = f"[{{offset: -1, length: {value}}}]"
         expr = f"finio.coverage({layout}, {length})"
     elif function == "source_text":
         source = value if position == "source" else record({}, {"text": value})
@@ -524,6 +606,50 @@ def main():
                 captured, diagnostic = checked_run(cwd, "probe.bas")
                 artifact = cwd / "artifact.xml"
                 rows.append(row("io", name, f"{function}/{position}", captured, diagnostic)
+                            + [b64(artifact.read_bytes()) if artifact.exists() else ""])
+
+    for fmt, fixture in (("ach", PAYROLL), ("xml", PAIN / "payments.xml")):
+        for mode in ("automatic", "recognise", "explicit"):
+            for function, arg in (("read_file", "path"), ("read_text", "text")):
+                cases = [(position, name, value) for position in (arg, *READ_POSITIONS)
+                         for name, value in CALL_VALUES.items()
+                         if value is not None or position not in (arg, "reg", "options")]
+                cases += [("fixture", damage, None)
+                          for damage in ("bom", "invalid-utf8", "truncated", "wrong-format")]
+                for position, name, value in cases:
+                    target = f"{function}/{position}/{fmt}/{mode}"
+                    cwd = work / f"io-{target.replace('/', '-')}-{name}"
+                    cwd.mkdir()
+                    fixtures(cwd)
+                    if position == "fixture":
+                        variant(cwd, f"{fmt}-{name}")
+                    (cwd / "probe.bas").write_text(io_source(function, position, value, fixture, mode), encoding="utf-8")
+                    captured, diagnostic = checked_run(cwd, "probe.bas")
+                    rows.append(row("io", name, target, captured, diagnostic) + [""])
+
+    for position in ("record_length", "layout.length", "layout.offset", "wide_span_refusal"):
+        for name, value in (WIDE_COVERAGE if position == "layout.offset" else
+                            {k: v for k, v in WIDE_COVERAGE.items() if k.startswith("negative_") == (position != "wide_span_refusal")}
+                            | ({k: CALL_VALUES[k] for k in ("wide_i32", "wide_i64", "u64")} if position == "wide_span_refusal" else {})).items():
+            cwd = work / f"coverage-{position}-{name}"
+            cwd.mkdir()
+            (cwd / "stdlib").symlink_to(ROOT / "stdlib", target_is_directory=True)
+            (cwd / "probe.bas").write_text(call_source("coverage", position, value), encoding="utf-8")
+            captured, diagnostic = checked_run(cwd, "probe.bas")
+            rows.append(row("call", name, f"coverage/{position}", captured, diagnostic))
+
+    for function, positions in ADAPTER_PROBES.items():
+        for position in positions:
+            for name, value in {**CALL_VALUES, "true": "true"}.items():
+                if position == "spec" and value is None:
+                    continue
+                cwd = work / f"custom-{function}-{position}-{name}"
+                cwd.mkdir()
+                (cwd / "stdlib").symlink_to(ROOT / "stdlib", target_is_directory=True)
+                (cwd / "probe.bas").write_text(custom_source(function, position, value), encoding="utf-8")
+                captured, diagnostic = checked_run(cwd, "probe.bas")
+                artifact = cwd / "artifact.xml"
+                rows.append(row("custom", name, f"{function}/{position}", captured, diagnostic)
                             + [b64(artifact.read_bytes()) if artifact.exists() else ""])
 
     for name, fixture in (("nacha", PAYROLL), ("pain", PAIN / "payments.xml")):
