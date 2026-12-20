@@ -1,0 +1,31 @@
+# Mail — RFC 5322 message composition and MIME reading
+
+`stdlib/mail.bas` accepts a composition record or a received byte string
+and returns data, not a transmitted message. No files, sockets or mail
+credentials are accessed by this library. Composition uses the local clock
+if date is omitted, the system zone if zone is omitted, and random bytes for
+message IDs and multipart boundaries.
+
+| Lines | Contract and branches |
+|---|---|
+| 34–114 | ASCII compares byte count to codepoint count. Reject CR/LF and NUL in header inputs before concatenation. Non-ASCII names/subject become RFC 2047 UTF-8 B words; ASCII unchanged. Base64 wraps at 76, LF separators. Address trims, splits at first < with required final >, checks @ and no interior ASCII spaces; only display name encodes. Unknown/nothing list values become empty, scalar becomes one entry. |
+| 117–178 | format_date converts UTC instant to caller zone, writes ISO weekday short name, English month, seconds and signed offsets in minutes. Boundary is =_gbasic_ + 24 hex digits + _=; try at most eight and refuse any occurring in a part. |
+| 181–276 | Extra header token uses only ASCII letters, digits and hyphen; reserved structural names case insensitive. Text normalizes one final LF when absent. Use base64 for non-ASCII, NUL or a line >=900; a readable 7bit payload excludes its last LF from the individual part so outer framing supplies it. Attachment needs name and byte-string content; MIME default application/octet-stream, base64 body, quoted raw filename; CR/LF/NUL refused in name/type. Multipart writes opening delimiters, each part and closing delimiter. |
+| 278–415 | Required from and at least one recipient. Envelope ordered to/cc/bcc, no deduplication, Bcc never emitted in headers. Ordered From, optional To/Cc/Reply-To, Subject (empty default), Date, random Message-ID (32 hex digits at sender domain), MIME-Version then supplied extra headers; invalid extra key/type/refused header raises. Plain text always exists, HTML adds alternative; attachments wrap in mixed. Return from, recipients, message_id, LF wire text. |
+| 436–608 | Header syntax is printable nonspace name other than colon followed by colon; continuation is leading space/tab. Remove CR at line end. Quoted printable strips trailing space/tab, decodes valid =HH and soft LF/CRLF, preserves malformed escapes. Base64 strips CR/LF/space/tab and accepts omitted padding; malformed input yields problem, preserves original entity body. Charset recognizes ASCII, UTF-8, Latin-1, Windows-1252, UTF-16 and aliases. Invalid UTF-8 reports first invalid byte; valid non-ASCII labelled ASCII accepted with problem; unsupported charset yields unknown text with bytes retained. |
+| 609–767 | RFC 2047 B/Q words require complete token; strip optional *language, Q converts underscores to spaces then =HH. Whole glued words are accepted; other adjacent text stays literal. Suppress whitespace only between successful encoded words; failed words remain literal with diagnostic. Raw header invalid UTF-8 falls back to Latin-1 and reports it. |
+| 769–886 | Read header block through empty line, unfold whitespace by concatenation, top-level first mbox From line ignored. Bad header starts body there, preserving bytes and attaching a diagnostic. Duplicate names retain wire order. header returns first decoded case-insensitive match; header_all returns values; headers_named returns matching records. |
+| 888–1048 | MIME parameters lower media/disposition base and parameter names; semicolons outside quotes split, escapes inside quoted values. First ordinary duplicate wins; RFC 2231 extensions override ordinary values, joining continuations by stable numeric section order; decode percent bytes using declared charset and report charset failures with Latin-1 fallback. |
+| 1049–1198 | Mailbox scanner handles comments, groups, quoted names, angles and comma delimiters; return recognizable mailboxes with decoded display phrase plus skipped invalid tokens. ID lists prefer bracketed IDs; month matching uses short English names. |
+| 1199–1253 | Parse optional weekday/seconds/comment; two-digit 00–49 => 2000s, 50–99 => 1900s, three-digit adds 1900. Numeric offset or named UT/GMT/Z/US zones; missing/bad zone or impossible civil date yields problem and unknowns. Return UTC instant plus original signed minute offset. |
+| 1255–1458 | Only boundary delimiter at line start with optional closing -- and whitespace qualifies. Strip preceding framing LF/CRLF, ignore preamble/epilogue, note missing close or absent opening. Parse depth cap 32 for multipart/embedded. Default type text/plain except multipart/digest children message/rfc822. Parse disposition/name/charset/id/encoding; decode body, normalize CRLF to LF for text, retain body bytes when undecodable. Embedded message/rfc822 and message/global are parsed with scoped diagnostics. |
+| 1459–1624 | Flatten leaves depth-first, top leaf path 1. Related chooses start content-id or first child only; other multiparts choose first matching nonattachment body subtype. Decode flowed plain body when labelled. Return headers, address lists, subject, UTC date and offset, IDs, type, body choices and paths, parts/attachments and problems. Attachments have attachment disposition or filename. |
+| 1632–1746 | unflow removes one stuffing space, preserves quote depth; joins soft breaks at same depth, optional delsp drops joining space; signature '-- ' never soft. own_text normalizes CRLF, cuts at first > at column zero, trimmed exact Original Message separator or On … wrote:; trim trailing blank own lines, report count of nonempty nonquote lines below except original-message separator; 1-based cut line. |
+
+Test seeds: ASCII and Unicode compose, envelope-only Bcc, deterministic date
+with signed zone, all header refusal branches, mixed/alternative nesting,
+base64 and quoted-printable bytes, negative charset/transfer cases, RFC 2231
+multisegment filenames, invalid header starts body, related start selection,
+flowed depths and inline-reply uncertainty. Source drivers include
+`tests/run_mail_parse.sh`; this library has no direct stdout golden. Do not
+use live addresses, mailboxes, SMTP, or customer messages as test data.
