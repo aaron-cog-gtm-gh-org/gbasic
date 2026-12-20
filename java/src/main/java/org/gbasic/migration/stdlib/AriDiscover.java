@@ -1,5 +1,6 @@
 package org.gbasic.migration.stdlib;
 
+import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -59,12 +60,27 @@ public final class AriDiscover {
         return value instanceof GbNumber n ? n : GbNumber.parse(value.toString());
     }
 
+    private static BigDecimal exactDecimal(Object value) {
+        if (value instanceof BigDecimal decimal) return decimal;
+        GbNumber n = number(value);
+        return n.kind() == GbNumber.Kind.INEXACT ? null : n.exactValue();
+    }
+
     private static GbNumber fraction(int numerator, int denominator) {
         return GbNumber.integer(numerator).divide(GbNumber.integer(denominator));
     }
 
+    private static GbNumber.Order compareShare(int numerator, int denominator, Object threshold) {
+        BigDecimal exact = exactDecimal(threshold);
+        if (exact != null && denominator > 0) {
+            int cmp = BigDecimal.valueOf(numerator).compareTo(exact.multiply(BigDecimal.valueOf(denominator)));
+            return cmp < 0 ? GbNumber.Order.LESS : cmp > 0 ? GbNumber.Order.GREATER : GbNumber.Order.EQUAL;
+        }
+        return fraction(numerator, denominator).compare(number(threshold));
+    }
+
     private static boolean supported(int numerator, int denominator, Map<String, ?> options, String key) {
-        var order = fraction(numerator, denominator).compare(number(options.get(key)));
+        var order = compareShare(numerator, denominator, options.get(key));
         return order == GbNumber.Order.EQUAL || order == GbNumber.Order.GREATER;
     }
 
@@ -751,17 +767,57 @@ public final class AriDiscover {
     }
 
     private static String diagnostic(RuntimeException error) {
-        if (error instanceof PatternSyntaxException regex) {
-            String pattern = regex.getPattern();
-            String reason = regex.getDescription();
-            if (reason.equals("Unclosed character class")
-                    || (reason.equals("Illegal character range") && pattern.endsWith("-")
-                            && regex.getIndex() == pattern.length())) {
-                return "regex: missing terminating ] for character class, at character "
-                        + (length(pattern) + 1) + " of the pattern";
+        if (!(error instanceof PatternSyntaxException regex)) return error.getMessage();
+        String pattern = regex.getPattern();
+        int size = length(pattern);
+        int at = regex.getIndex();
+        String reason = regex.getDescription();
+        switch (reason) {
+            case "Unclosed group" -> {
+                reason = "missing closing parenthesis";
+                at = size;
+            }
+            case "Unclosed character class" -> {
+                reason = "missing terminating ] for character class";
+                at = size;
+            }
+            case "Unmatched closing ')'" -> {
+                reason = "unmatched closing parenthesis";
+                at++;
+            }
+            case "Illegal character range" -> {
+                if (at == size && pattern.endsWith("-")) {
+                    reason = "missing terminating ] for character class";
+                } else if (at > 0 && at < size && pattern.codePointAt(pattern.offsetByCodePoints(0, at - 1)) == '\\') {
+                    reason = "invalid range in character class";
+                    at++;
+                } else {
+                    reason = "range out of order in character class";
+                }
+            }
+            case "Illegal/unsupported escape sequence" -> reason = "unrecognized character follows \\";
+            case "\\k is not followed by '<' for named capturing group" ->
+                reason = "\\k is not followed by a braced, angle-bracketed, or quoted name";
+            case "Illegal hexadecimal escape sequence" -> {
+                if (at >= 0 && at < size && pattern.codePointAt(pattern.offsetByCodePoints(0, at)) == '{') {
+                    reason = "non-hex character in \\x{} (closing brace missing?)";
+                    at++;
+                }
+            }
+            case "Illegal repetition range" -> reason = "numbers out of order in {} quantifier";
+            case "Unexpected internal error" -> {
+                if (at == size && pattern.endsWith("\\")) reason = "\\ at end of pattern";
+            }
+            default -> {
+                if (reason.startsWith("Dangling meta character ")) {
+                    reason = "quantifier does not follow a repeatable item";
+                } else if (reason.startsWith("Unknown character property name ")) {
+                    reason = "unknown property name after \\P or \\p";
+                    at++;
+                }
             }
         }
-        return error.getMessage();
+        return "regex: " + reason + ", at character " + (Math.max(0, Math.min(at, size)) + 1) + " of the pattern";
     }
 
     public static Map<String, Object> validate(Object sources, String spec) { return validate(sources, spec, NOTHING); }
@@ -932,23 +988,31 @@ public final class AriDiscover {
     public static Map<String, Object> infer(List<?> sources) { return infer(sources, NOTHING); }
     public static Map<String, Object> infer(List<?> sources, Object supplied) {
         var o = options(supplied);
-        GbNumber holdout = number(o.get("holdout"));
+        Object holdout = o.get("holdout");
+        BigDecimal exact = exactDecimal(holdout);
         int cut = sources.size();
-        if (holdout.compare(GbNumber.integer(0)) == GbNumber.Order.GREATER) {
-            if (holdout.compare(GbNumber.integer(cut)) != GbNumber.Order.LESS) {
-                throw new GbError("ari_discover.infer: holdout of " + holdout
-                        + " leaves nothing to infer from (" + cut + " sources)");
+        if (exact != null) {
+            if (exact.signum() > 0) {
+                if (exact.compareTo(BigDecimal.valueOf(cut)) >= 0) {
+                    throw holdoutRefusal(exact.stripTrailingZeros().toPlainString(), cut);
+                }
+                cut -= exact.setScale(0, RoundingMode.FLOOR).intValueExact();
             }
-            if (holdout.kind() == GbNumber.Kind.INEXACT) {
-                cut = (int) Math.ceil(cut - holdout.doubleValue());
-            } else {
-                cut -= holdout.exactValue().setScale(0, RoundingMode.FLOOR).intValueExact();
-            }
+        } else {
+            GbNumber value = number(holdout);
+            double inexact = value.doubleValue();
+            if (inexact > 0 && inexact >= cut) throw holdoutRefusal(value.toString(), cut);
+            if (inexact > 0) cut = (int) Math.ceil(cut - inexact);
         }
         return inferFrom(sources.subList(0, cut), sources.subList(cut, sources.size()), o, null, List.of());
     }
 
-    private static int percent(Object n) { return (int) Math.floor(number(n).doubleValue() * 100); }
+    private static GbError holdoutRefusal(String holdout, int sources) {
+        return new GbError("ari_discover.infer: holdout of " + holdout
+                + " leaves nothing to infer from (" + sources + " sources)");
+    }
+
+    private static String percent(Object n) { return scaled(n, 100, 1); }
 
     private static String nearMiss(Corpus c) {
         Set<String> signatures = new LinkedHashSet<>();
@@ -1208,7 +1272,7 @@ public final class AriDiscover {
             var members = indices.stream().map(sources::get).toList();
             String grammar = entry.getKey();
             groups.add(rec("grammar", grammar, "n", indices.size(), "sources", members.stream().map(s -> source(s).get("id")).toList()));
-            if (GbNumber.integer(indices.size()).compare(number(min)) == GbNumber.Order.LESS) small.add(grammar);
+            if (compareShare(indices.size(), 1, min) == GbNumber.Order.LESS) small.add(grammar);
             if (indices.size() < 2) {
                 per.add(rec("grammar", grammar, "sources", indices.size(), "served", 0, "ok", false, "spec", ""));
             } else {
@@ -1273,7 +1337,13 @@ public final class AriDiscover {
     }
 
     private static String scaled(Object v, int scale, int divide) {
-        return v == UNKNOWN ? GbPrint.format(UNKNOWN) : GbPrint.formatDouble(Math.floor(number(v).doubleValue() * scale) / divide);
+        if (v == UNKNOWN) return GbPrint.format(UNKNOWN);
+        BigDecimal exact = exactDecimal(v);
+        if (exact != null) {
+            return exact.multiply(BigDecimal.valueOf(scale)).setScale(0, RoundingMode.FLOOR)
+                    .divide(BigDecimal.valueOf(divide)).stripTrailingZeros().toPlainString();
+        }
+        return GbPrint.formatDouble(Math.floor(number(v).doubleValue() * scale) / divide);
     }
 
     private static String explainUnexplained(Map<String, ?> p) {
@@ -1349,7 +1419,8 @@ public final class AriDiscover {
             lines.add("      what      page furniture, stripped before anything else is located");
             lines.add("      evidence  " + corpus.sources + " source(s) profiled; " + p.get("furniture_note"));
         }
-        String right = GbPrint.formatDouble(number(sc.get("region_coverage")).doubleValue() * number(sc.get("sources")).doubleValue());
+        String right = number(sc.get("region_coverage"))
+                .calculate(GbNumber.Operator.MULTIPLY, number(sc.get("sources")), code -> {}).toString();
         if (Boolean.TRUE.equals(p.get("nested"))) {
             lines.add("");
             lines.add("  section groups repeats starts(/^" + p.get("section_pattern") + " /)");

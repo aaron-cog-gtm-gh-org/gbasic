@@ -21,8 +21,8 @@ The four Java command-line journeys ran directly with `java -cp java/target/clas
 
 | Check | Observed result |
 |---|---|
-| Build and tests | `cd java && mvn -B verify`: `Tests run: 836, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS` |
-| Coverage | JaCoCo new main-code files: 1,835 of 1,994 executable lines (92.0%). Coverage gate: no `.aidlc/config.yml`; gate does not apply |
+| Build and tests | `cd java && mvn -B verify`: `Tests run: 838, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS` |
+| Coverage | JaCoCo new main-code files: 1,877 of 2,039 executable lines (92.1%). Coverage gate: no `.aidlc/config.yml`; gate does not apply |
 | Data handling | Enterprise diff scan: `data-handling scan: clean`. Added tests reuse existing public SEC fixtures and synthetic ARI/Fake fixtures; no new fixtures or credentials |
 | Security | Manual scope review: no dependencies, services, process dispatch in production, or credentials added. Snyk, Semgrep and Gitleaks were unavailable in the loaded environment; no automated security scan result |
 | Design/accessibility | Not applicable: no UI changes |
@@ -43,3 +43,9 @@ After `make`, the native probe (`GBASIC_PATH=stdlib ./gbasic`) and equivalent Ja
 | Finance `fv` at `0.49999999999999999`, `0.5`, `0.50000000000000001` | Native returned `-0.000002` for all three rates; Java returned `-0.000001`, `-0.000002`, `-0.000002`. Java intentionally retains exact decimal Money rounding; see [the Finance spec](../../specs/finance.md). |
 | ARI discovery with two sources, exact `holdout = 1.99999999999999999` | Both returned `ok=true`, with one training source and one held source. |
 | ARI discovery validation with `starts(/[a-/)` | Both returned `regex: missing terminating ] for character class, at character 4 of the pattern` in each source's failure record. |
+
+### PR #43 re-review probes
+
+Native and Java exited 0 with byte-identical stdout and empty stderr across 28 probe output lines. Both report 69% for exact `minimum_support = 0.69999999999999999` and 14% for exact `minimum_family_share = 0.14999999999999999`. Java compares observed counts with exact thresholds by cross-multiplication; a threshold strictly above one-half now excludes a one-of-two share, even when that threshold would round to one-half in binary.
+
+The probes covered both sources' failure records for unclosed groups and classes, dangling quantifiers, bad escapes, unmatched closing parentheses, and invalid ranges. Supplementary Unicode characters before a syntax error verified the reported positions count code points. This translates Java compilation failures; it does not make Java's accepted regex syntax identical to PCRE2's.

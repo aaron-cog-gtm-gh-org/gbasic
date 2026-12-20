@@ -1,6 +1,7 @@
 package org.gbasic.migration.stdlib;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -80,6 +81,42 @@ class AriDiscoverTest {
     }
 
     @Test
+    void invalidPatternsReportNativeMessagesAndCodePointPositions() {
+        var sources = List.of(Map.of("id", "A", "text", "A"), Map.of("id", "B", "text", "B"));
+        var cases = Map.ofEntries(
+                Map.entry("(", "missing closing parenthesis, at character 2"),
+                Map.entry("😀(", "missing closing parenthesis, at character 3"),
+                Map.entry("[ab", "missing terminating ] for character class, at character 4"),
+                Map.entry("*abc", "quantifier does not follow a repeatable item, at character 1"),
+                Map.entry("a**", "quantifier does not follow a repeatable item, at character 3"),
+                Map.entry("\\q", "unrecognized character follows \\, at character 2"),
+                Map.entry("a\\", "\\ at end of pattern, at character 3"),
+                Map.entry("\\k", "\\k is not followed by a braced, angle-bracketed, or quoted name, at character 3"),
+                Map.entry("\\x{ZZ}", "non-hex character in \\x{} (closing brace missing?), at character 4"),
+                Map.entry("\\p{bogus}", "unknown property name after \\P or \\p, at character 10"),
+                Map.entry(")a", "unmatched closing parenthesis, at character 1"),
+                Map.entry("😀)", "unmatched closing parenthesis, at character 2"),
+                Map.entry("[z-a]", "range out of order in character class, at character 4"),
+                Map.entry("😀[z-a]", "range out of order in character class, at character 5"),
+                Map.entry("[a-\\d]", "invalid range in character class, at character 6"),
+                Map.entry("a{3,2}", "numbers out of order in {} quantifier, at character 6"));
+        cases.forEach((pattern, message) -> {
+            String spec = "page:\n    break: /" + pattern + "/\nsection report:\n    field data: line";
+            assertInvalidRegex(sources, spec, message);
+        });
+        assertInvalidRegex(sources, "section report starts(/(/):\n    field data: line",
+                cases.get("("));
+    }
+
+    private static void assertInvalidRegex(List<?> sources, String spec, String message) {
+        String why = "regex: " + message + " of the pattern";
+        var validation = AriDiscover.validate(sources, spec);
+        assertEquals(0, validation.get("parsed"), spec);
+        assertEquals(List.of(Map.of("id", "A", "why", why), Map.of("id", "B", "why", why)),
+                validation.get("failures"), spec);
+    }
+
+    @Test
     void fractionalHoldoutJustBelowSourceCountKeepsOneTrainingSource() {
         var sources = List.of(Map.of("id", "A", "text", "A"), Map.of("id", "B", "text", "B"));
         var proposal = AriDiscover.infer(sources, Map.of("holdout", GbNumber.parse("1.99999999999999999")));
@@ -88,6 +125,22 @@ class AriDiscoverTest {
         assertEquals(1, ((Map<?, ?>) proposal.get("holdout")).get("sources"));
         assertEquals("ari_discover.infer: holdout of 2 leaves nothing to infer from (2 sources)",
                 assertThrows(GbError.class, () -> AriDiscover.infer(sources, Map.of("holdout", 2))).getMessage());
+    }
+
+    @Test
+    void exactThresholdsDoNotRoundBeforeDisplayingOrComparing() {
+        var sources = List.of(Map.of("id", "A", "text", "A"), Map.of("id", "B", "text", "B"));
+        var proposal = AriDiscover.infer(sources, Map.of("minimum_support", GbNumber.parse("0.69999999999999999"),
+                "minimum_family_share", GbNumber.parse("0.14999999999999999")));
+        assertEquals(false, proposal.get("ok"));
+        assertEquals("no row family is both DOMINANT within a source (at least 14% of its content lines)"
+                        + " and present in at least 69% of the 2 sources, so there is no repeating structure to write"
+                        + " a specification against",
+                proposal.get("message"));
+        assertEquals(2, AriDiscover.profileCorpus(sources, Map.of("minimum_support", new BigDecimal("0.5")),
+                null).sharedSignatures().size());
+        assertTrue(AriDiscover.profileCorpus(sources, Map.of("minimum_support",
+                new BigDecimal("0.50000000000000000001")), null).sharedSignatures().isEmpty());
     }
 
     @Test
