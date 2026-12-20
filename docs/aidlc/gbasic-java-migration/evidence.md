@@ -15,7 +15,7 @@ that every inventoried program or live integration was converted.
 | Ticket | `gbasic-java-migration` (repository planning key; no external ticket linked) |
 | Plan | [Approved AIDLC plan](plan.md), approved by the requesting user on 2026-12-20 |
 | Plan changes after approval | Maven-first, then all waves with child-session fan-out; see the plan’s “Plan changes” |
-| Branch / tested Java commit | `devin/1797735878-java-migration` / `a10ca28ec9eb180ea3c7dd4db78bdb76da3126c0` (F7/F8 fix; subsequent evidence and integration do not change Java) |
+| Branch / tested Java tree | `devin/1797735878-java-migration` / Wave 4 F9/F10 follow-up on `899bfd7c` |
 | Rollup base | `origin/master` / `58c96c9a432c9b7a154f2a48578509b2255543ae` |
 | Risk rating | High |
 
@@ -32,7 +32,7 @@ that every inventoried program or live integration was converted.
 
 | Check | Result | Detail |
 |---|---|---|
-| Unit and integration tests | PASS — 26,903 tests; 0 failures, errors, or skips | `cd java && mvn -B verify`; includes 370 additional isolated native captures |
+| Unit and integration tests | PASS — 27,090 tests; 0 failures, errors, or skips | `cd java && mvn -B verify`; includes 830 isolated Wave 4 audit captures |
 | Changed-line coverage | Gate not applied (exit 0); not a gate pass | No `.aidlc/config.yml`. JaCoCo measured 93.27% of executable main-Java lines; details below |
 | Security scan | Semgrep and Gitleaks run; SCA remains open | Scanner findings were triaged; see Security |
 | Data-handling scan | Nonzero — 55 hits, all triaged as false positives | Standard invocation hit a UTF-8 decode error; lossless retry found 48 numeric and 7 synthetic email matches |
@@ -43,7 +43,7 @@ that every inventoried program or live integration was converted.
 Maven 3.6.3 / JDK 17:
 
 ```text
-[INFO] Tests run: 26903, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 27090, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
 
@@ -57,8 +57,8 @@ Exit 0; the complete output was:
 ```
 
 The plan calls for 80% changed-line coverage. JaCoCo 0.8.12, run by Maven on
-the F7/F8 Java tree, reported 48,633 of 52,142 executable lines covered
-(93.27%) and 24,386 of 30,971 branches covered (78.74%). The rollup base has
+the F9/F10 Java tree, reported 48,626 of 52,132 executable lines covered
+(93.27%) and 24,379 of 30,959 branches covered (78.75%). The rollup base has
 no `java/` tree, so the measured main-Java lines are all new. This aggregate
 is supporting evidence, not a substitute for an enforced changed-line gate.
 
@@ -142,7 +142,7 @@ under [Java tests](../../../java/src/test/), backed by the wave audits.
 | 1 | 80 | [#47](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/47) | PASS WITH GAPS at `48b7d0f3`; 58 goldens matched, 1,128 Maven tests |
 | 2 | 67 | [#57](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/57) | PASS WITH GAPS at `11254766`; 54 goldens matched, 1,528 Maven tests |
 | 3 | 26 | [#62](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/62) / [#65](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/65) | Original FAIL; final PASS WITH GAPS at `c88d7ece`; 8,780 Maven tests |
-| 4 | 21 | [#70](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/70) | Original FAIL at `75cd7ff1` despite 21/21 standalone matches; independent re-audit at `5130e810` found F7/F8. Follow-up replay: bulk 9,743/9,744, strict 1,275/1,275, focused 129/130, fresh 1,139/1,140; zero unresolved. The only difference is accepted F4, present in bulk, focused, and fresh. |
+| 4 | 21 | [#70](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/70) | Original FAIL at `75cd7ff1` despite 21/21 standalone matches; later independent re-audits found F7/F8 and then F9/F10. F9/F10 follow-up replay: bulk 9,743/9,744, strict 1,275/1,275, focused 129/130, fresh 1,139/1,140, round 3 boundary 1,773/1,773; zero unresolved. The only difference is accepted F4, present in bulk, focused, and fresh. No subsequent independent verdict yet. |
 
 ### Native lane-1 failures reproduced on clean bases
 
@@ -184,7 +184,7 @@ the final rollup after provision/fixes. The full native gate remains open.
   malformed-input/adapter coverage. Full earlier-wave native baselines,
   Valgrind, platform/time-zone combinations, and optional native modules
   were not exhaustively rerun. No independent audit verdict has been issued
-  on the F7/F8 follow-up. The full native gate and dependency scan remain open.
+  on the F9/F10 follow-up. The full native gate and dependency scan remain open.
 - **Rollup diff hygiene:** `git diff --check origin/master...HEAD` exited
   2: 1,200 trailing-whitespace lines and one new blank line at EOF across
   11 previously integrated files, mostly parity fixtures and TSV columns.

@@ -76,6 +76,71 @@ def cases():
     for function, amount in (("pv", '-25.000001'), ("pmt", '25.000001'), ("fv", '-25.000001')):
         yield "warn", function, f'finance.{function}(9007199254740993,4,({{USD}}"{amount}"),({{USD}}"0"))'
     yield from boundaries()
+    yield from type_sites()
+
+
+def type_sites():
+    malformed = {"numeric-text": '"1"', "text-type": '"abc"', "boolean-type": "true",
+                 "array-type": "[]", "record-type": "{}", "unknown": "unknown",
+                 "nothing": "nothing", "usd": '({USD}"1")'}
+    layout = '[{concept:"x",offset:0,length:1}]'
+    for key, value in malformed.items():
+        for site, args in {
+            "layout": f'{value},{{x:"A"}}',
+            "values": f'{layout},{value}',
+            "row": f'[{value}],{{}}',
+            "concept": f'[{{concept:{value},offset:0,length:1}}],{{}}',
+            "offset": f'[{{concept:"x",offset:{value},length:1}}],{{x:"A"}}',
+            "length": f'[{{concept:"x",offset:0,length:{value}}}],{{x:"A"}}',
+            "value": f'{layout},{{x:{value}}}',
+        }.items():
+            yield f"type-render-{site}", key, f"finio.render({args})"
+        for site, expression in {
+            "layout": f"finio.layout({value})",
+            "layout-row": f"finio.layout([{value}])",
+            "concepts-row": f"finio.concepts([{value}])",
+            "source-text": f"finio.source_text({value})",
+            "describe-location": f"finio.describe_location({value})",
+            "coverage-layout": f"finio.coverage({value},1)",
+            "coverage-width": f"finio.coverage({layout},{value})",
+            "adapter": f"finio.adapter({value})",
+            "find-adapter": f'finio.find_adapter({value},"aba.nacha")',
+            "identify": f'finio.identify(finio_all.registry(),{value})',
+            "read-options": f'finio.read_text(finio_all.registry(),"ABC",{value})',
+            "validate": f"finio.validate(finio_all.registry(),{value})",
+            "classify": f"finio.classify_write(finio_all.registry(),{value})",
+            "write": f"finio.write_text(finio_all.registry(),{value})",
+        }.items():
+            yield f"type-{site}", key, expression
+    for key, value in {"numeric-text": '"1"', "text-type": '"abc"', "space-number": '" +.1e+3 "',
+                       "hex-text": '"0x1"', "long-number": '"' + "1" * 48 + '"'}.items():
+        yield "warning-width", key, (
+            'finio_nacha.validate_doc({records:[{kind:"file_header",raw:"A",byte_length:' + value
+            + '}],entities:{header:unknown,control:unknown,batches:[]}})'
+        )
+    for target in ("record_size", "blocking_factor", "format_code", "batch-header-class", "batch-control-class",
+                   "batch-count", "batch-hash", "batch-debit", "batch-credit",
+                   "file-batch-count", "file-entry-count", "file-hash", "file-debit", "file-credit"):
+        parts = target.split("-")
+        if len(parts) == 1:
+            dest = f"doc.records[doc.entities.header].fields.{target}.value"
+        elif target.endswith("-class"):
+            dest = f"doc.records[doc.entities.batches[0].{parts[1]}].fields.service_class_code.value"
+        else:
+            group, field = target.split("-", 1)
+            rec = "doc.entities.batches[0].control" if group == "batch" else "doc.entities.control"
+            field, attr = {
+                "count": ("entry_addenda_count", "value"), "entry-count": ("entry_addenda_count", "value"),
+                "hash": ("entry_hash", "value"), "batch-count": ("batch_count", "value"),
+                "debit": ("total_debit_amount", "cents"), "credit": ("total_credit_amount", "cents"),
+            }[field]
+            dest = f"doc.records[{rec}].fields.{field}.{attr}"
+        value = '"1"' if len(parts) > 1 and not target.endswith("-class") else "1"
+        yield "warning-field", target, (
+            'finio.read_file(finio_all.registry(),"tests/finio/nacha/payroll.ach",{})'
+            f'\n{dest.replace("doc.", "result.")} = {value}'
+            '\nprint count(finio_nacha.validate_doc(result))'
+        )
 
 
 def boundaries():
