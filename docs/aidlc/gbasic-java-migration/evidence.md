@@ -15,7 +15,7 @@ that every inventoried program or live integration was converted.
 | Ticket | `gbasic-java-migration` (repository planning key; no external ticket linked) |
 | Plan | [Approved AIDLC plan](plan.md), approved by the requesting user on 2026-12-20 |
 | Plan changes after approval | Maven-first, then all waves with child-session fan-out; see the plan’s “Plan changes” |
-| Branch / tested head | `devin/1797735878-java-migration` / `5130e8108e531742ef98f2fdd8a9bed556d75ffe` (before this evidence-only commit) |
+| Branch / tested Java commit | `devin/1797735878-java-migration` / `a10ca28ec9eb180ea3c7dd4db78bdb76da3126c0` (F7/F8 fix; subsequent evidence and integration do not change Java) |
 | Rollup base | `origin/master` / `58c96c9a432c9b7a154f2a48578509b2255543ae` |
 | Risk rating | High |
 
@@ -32,9 +32,9 @@ that every inventoried program or live integration was converted.
 
 | Check | Result | Detail |
 |---|---|---|
-| Unit and integration tests | PASS — 26,533 tests; 0 failures, errors, or skips | `cd java && mvn -B verify`; tested Java tree is identical to the rollup head |
-| Changed-line coverage | Gate not applied (exit 0); not a gate pass | No `.aidlc/config.yml`. JaCoCo measured 93.28% of executable main-Java lines; details below |
-| Security scan | INCOMPLETE — SAST, SCA, and dedicated secret scan not available | Targeted manual review and data scanner only; see Security |
+| Unit and integration tests | PASS — 26,903 tests; 0 failures, errors, or skips | `cd java && mvn -B verify`; includes 370 additional isolated native captures |
+| Changed-line coverage | Gate not applied (exit 0); not a gate pass | No `.aidlc/config.yml`. JaCoCo measured 93.27% of executable main-Java lines; details below |
+| Security scan | Semgrep and Gitleaks run; SCA remains open | Scanner findings were triaged; see Security |
 | Data-handling scan | Nonzero — 55 hits, all triaged as false positives | Standard invocation hit a UTF-8 decode error; lossless retry found 48 numeric and 7 synthetic email matches |
 | Design system / accessibility | Not applicable | No changed UI surface in the rollup scope; UI adapter work remains deferred |
 | End-to-end (local stack) | Not applicable | Standalone CLI and library migration; use native parity evidence below |
@@ -43,13 +43,9 @@ that every inventoried program or live integration was converted.
 Maven 3.6.3 / JDK 17:
 
 ```text
-[INFO] Tests run: 26533, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 26903, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
-
-The recorded run was on `aaa32133`. `git diff --exit-code aaa32133 5130e810 -- java/`
-returned zero with no output. The replay-evidence commit and merge made no Java
-changes.
 
 ## Coverage
 
@@ -61,8 +57,8 @@ Exit 0; the complete output was:
 ```
 
 The plan calls for 80% changed-line coverage. JaCoCo 0.8.12, run by Maven on
-the same Java tree, reported 48,649 of 52,156 executable lines covered
-(93.28%) and 24,410 of 31,007 branches covered (78.72%). The rollup base has
+the F7/F8 Java tree, reported 48,633 of 52,142 executable lines covered
+(93.27%) and 24,386 of 30,971 branches covered (78.74%). The rollup base has
 no `java/` tree, so the measured main-Java lines are all new. This aggregate
 is supporting evidence, not a substitute for an enforced changed-line gate.
 
@@ -71,9 +67,30 @@ is supporting evidence, not a substitute for an enforced changed-line gate.
 | Scanner | Version | Critical | High | Medium | Low |
 |---|---|---|---|---|---|
 | Snyk MCP / CLI (SAST and SCA) | Not connected / not installed | Not assessed | Not assessed | Not assessed | Not assessed |
-| Semgrep (OWASP Top Ten / secrets) | Not installed | Not assessed | Not assessed | Not assessed | Not assessed |
-| Gitleaks | Not installed | Not assessed | Not assessed | Not assessed | Not assessed |
+| Semgrep (OWASP Top Ten / secrets) | 1.190.0 (user-space pip virtualenv) | — | 3 raw `ERROR` alerts, all on test harness command selection; see below | 0 | 0 |
+| Gitleaks | 8.30.0 (official binary, release SHA-256 checked) | No severity scale; one synthetic test-vector hit in each scan | — | — | — |
 | Targeted source search and review | ripgrep 15.2.0 / manual | Not rated | Not rated | Not rated | Not rated |
+
+Semgrep ran with `--config p/owasp-top-ten --config p/secrets` over `java/`
+(517 targets, zero findings) and the full diff using `--baseline-commit
+origin/master` (995 targets, three `ERROR` alerts). Eight combined diff
+rule timeouts in `Soap.java`, `XlsxFormulaEngine.java`, `Acctexport.java`,
+and `AriDiscover.java` were covered by focused reruns with a 90-second
+rule timeout, with no findings or timeouts. Two alerts in the Wave 4
+matrix generator were eliminated by replacing ambient executable selection
+with an explicit `--gbasic` argument for a trusted local build. The third,
+in the Wave 3 payoff matrix harness, is a local test-runner override:
+`GBASIC` comes from the operator's environment and is resolved to an
+absolute path; the harness passes its arguments without a shell and
+does not obtain the command from test data or a service request. A focused
+scan of the final changed Java sources and Wave 4 matrix generator
+reported zero findings.
+
+Gitleaks ran with full redaction over `gitleaks dir java` and over commit
+patches in `origin/master..a10ca28e` (183 commits in the final code scan).
+Each reported the same `generic-api-key` hit in `OtpParityTest.java`.
+The test constant decodes to the published RFC 4226 Appendix D seed;
+it is a synthetic vector, not a credential. No other leaks were reported.
 
 The targeted review looked for Java process execution, native Java object
 deserialization, JDBC access, custom trust/hostname verification, XML
@@ -84,8 +101,8 @@ local LLM configuration accept caller-selected URLs as part of their CLI
 contract. Do not treat this as service-facing egress/SSRF approval; such use
 requires host controls and a separate review. The data scanner found no
 key/token patterns in the added text, which is not a dedicated secret-history
-scan. No automated severity totals are available; obtain SAST/SCA and
-dedicated secret-scan evidence before merge.
+scan. Snyk MCP failed to start and the CLI was not installed; these
+fallbacks do not provide dependency/SCA coverage.
 
 ## Data handling
 
@@ -125,7 +142,7 @@ under [Java tests](../../../java/src/test/), backed by the wave audits.
 | 1 | 80 | [#47](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/47) | PASS WITH GAPS at `48b7d0f3`; 58 goldens matched, 1,128 Maven tests |
 | 2 | 67 | [#57](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/57) | PASS WITH GAPS at `11254766`; 54 goldens matched, 1,528 Maven tests |
 | 3 | 26 | [#62](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/62) / [#65](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/65) | Original FAIL; final PASS WITH GAPS at `c88d7ece`; 8,780 Maven tests |
-| 4 | 21 | [#70](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/70) | Original FAIL at `75cd7ff1` despite 21/21 standalone matches. Fix replay: bulk 9,743/9,744, strict 1,275/1,275, focused 129/130; zero unresolved after 256 isolated reruns. The same accepted F4 input occurs in bulk and focused. Independent re-audit pending. |
+| 4 | 21 | [#70](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/70) | Original FAIL at `75cd7ff1` despite 21/21 standalone matches; independent re-audit at `5130e810` found F7/F8. Follow-up replay: bulk 9,743/9,744, strict 1,275/1,275, focused 129/130, fresh 1,139/1,140; zero unresolved. The only difference is accepted F4, present in bulk, focused, and fresh. |
 
 ### Native lane-1 failures reproduced on clean bases
 
@@ -166,8 +183,8 @@ the final rollup after provision/fixes. The full native gate remains open.
   diagnostics, legacy strict malformed UTF-8 handling, and exhaustive
   malformed-input/adapter coverage. Full earlier-wave native baselines,
   Valgrind, platform/time-zone combinations, and optional native modules
-  were not exhaustively rerun. The independent Wave 4 re-audit, full
-  native gate, and automated security evidence remain open.
+  were not exhaustively rerun. No independent audit verdict has been issued
+  on the F7/F8 follow-up. The full native gate and dependency scan remain open.
 - **Rollup diff hygiene:** `git diff --check origin/master...HEAD` exited
   2: 1,200 trailing-whitespace lines and one new blank line at EOF across
   11 previously integrated files, mostly parity fixtures and TSV columns.

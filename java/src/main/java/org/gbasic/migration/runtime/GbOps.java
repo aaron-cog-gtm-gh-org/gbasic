@@ -6,6 +6,7 @@ import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.RoundingMode;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -155,16 +156,30 @@ public final class GbOps {
         GbNumber number = number(key);
         if (number == null)
             throw site.error(1003, "indexing an array expected number but got " + type(key));
-        if (number.kind() != GbNumber.Kind.INEXACT) {
-            var position = number.exactValue().toBigInteger();
-            if (position.signum() >= 0 && position.compareTo(BigInteger.valueOf(list.size())) < 0)
-                return position.intValueExact();
-        } else {
-            double offset = number.doubleValue();
-            int position = (int) offset;
-            if (Double.isFinite(offset) && position >= 0 && position < list.size()) return position;
-        }
+        double offset = number.doubleValue();
+        if (offset > -1 && offset < list.size() && !list.isEmpty()) return (int) offset;
         throw site.error(1003, "array index out of range");
+    }
+
+    public static byte[] byteSlice(byte[] text, Object start, Object count, Site site) {
+        GbNumber first = number(start);
+        GbNumber length = number(count);
+        if (first == null || length == null)
+            throw site.error(1003, "byte_slice: expects a string, a number and an optional number");
+        double at = first.doubleValue();
+        double take = length.doubleValue();
+        if (at != Math.floor(at) || take >= 0 && take != Math.floor(take))
+            throw site.error(1003, "byte_slice: the start and count must be whole numbers");
+        if (at < 0) throw site.error(1003, "byte_slice: the start may not be negative");
+        int from = byteSliceBound(at, text.length);
+        int available = text.length - from;
+        int size = take < 0 || Double.isNaN(take) ? available : byteSliceBound(take, available);
+        return Arrays.copyOfRange(text, from, from + size);
+    }
+
+    private static int byteSliceBound(double value, int limit) {
+        // Match the audited native size_t conversion, then clamp to the actual bytes.
+        return value >= 0x1p64 ? 0 : (int) Math.min(value, limit);
     }
 
     public static boolean condition(Object value, Site site) {

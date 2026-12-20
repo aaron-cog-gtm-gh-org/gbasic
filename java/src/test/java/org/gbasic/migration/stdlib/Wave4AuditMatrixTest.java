@@ -9,6 +9,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +86,7 @@ class Wave4AuditMatrixTest {
     }
 
     private static Object invoke(String category, String key) {
+        if (category.startsWith("boundary-")) return boundary(category.substring(9), key);
         Object value = value(key);
         if (category.startsWith("source-")) {
             var src = Finio.record("records", List.of("abc"), "offsets",
@@ -124,6 +126,73 @@ class Wave4AuditMatrixTest {
                     GbDateTime.parseCivil("2025-02-01"), GbDateTime.parseCivil("2025-06-01"), "actual/365").text();
             case "warn" -> warn(key);
             default -> throw new AssertionError(category);
+        };
+    }
+
+    private static Object boundary(String kind, String key) {
+        Object number = switch (key) {
+            case "i64-min", "nan", "inf", "neg-inf" -> value(key);
+            default -> GbNumber.parse(key);
+        };
+        if (kind.startsWith("source-")) {
+            var src = Finio.record("records", List.of("αbcdef", "uvwxyz"), "offsets",
+                    List.of(kind.equals("source-base") ? number : 13, 21), "format", "test", "revision", "v");
+            var field = Finio.record("concept", "x", "offset", kind.equals("source-offset") ? number : 1,
+                    "length", kind.equals("source-length") ? number : 3);
+            var result = Finio.sourceValue(src, List.of(field), kind.equals("source-index") ? number : 0, "x");
+            return Finio.record("raw", raw(result.raw()), "location", result.location(), "format", result.format(),
+                    "revision", result.revision());
+        }
+        var options = Map.of("adapter", "aba.nacha", "framing", "fixed", "record_length", number,
+                "revision", "unresolved");
+        return switch (kind) {
+            case "open" -> {
+                var src = Finio.openText(new Finio.Raw("αbcdef"), Map.of("format", "test", "revision", "v",
+                        "framing", "fixed", "record_length", number));
+                yield List.of(src.records().stream().map(Wave4AuditMatrixTest::raw).toList(), src.offsets());
+            }
+            case "read" -> {
+                var src = Finio.readText(FinioAll.registry(), new Finio.Raw("6" + " ".repeat(93)), options).source();
+                yield List.of(src.records().size(), src.offsets());
+            }
+            case "file" -> {
+                var doc = Finio.readFile(FinioAll.registry(), "tests/finio/nacha/payroll.ach", options, Path.of(".."));
+                var src = (Map<?, ?>) doc.get("source");
+                yield List.of(((List<?>) src.get("records")).size(), src.get("offsets"));
+            }
+            case "set" -> {
+                var first = Finio.record("kind", "file_header", "raw", "1a", "fields", Map.of());
+                var second = Finio.record("kind", "batch_header", "raw", "5b", "fields", Map.of());
+                var doc = (Map<?, ?>) FinioNacha.setField(Map.of("records", List.of(first, second)),
+                        number, "record_type", "9");
+                yield ((List<?>) doc.get("records")).stream().map(r -> ((Map<?, ?>) r).get("raw"))
+                        .map(r -> r instanceof Finio.Raw bytes ? raw(bytes) : r).toList();
+            }
+            case "batch" -> {
+                var records = List.of("1", "2").stream().map(id -> Finio.record("fields",
+                        Finio.record("receiving_dfi_identification", Map.of("status", "ok", "value", id),
+                                "amount", Map.of("status", "missing"), "transaction_code", Map.of()))).toList();
+                yield FinioNacha.batchTotals(records,
+                        Map.of("entries", List.of(Map.of("entry", number, "addenda", List.of()))));
+            }
+            case "read-field" -> {
+                var src = Finio.record("records", List.of("abc", "xyz"), "offsets", List.of(0, 10),
+                        "format", "test", "revision", "v");
+                var result = Finio.readField(src, List.of(new Finio.Field("x", 0, 1)), number, "x", "text");
+                yield List.of(result.status(), raw((Finio.Raw) result.value()), raw(result.raw()), result.source().location());
+            }
+            case "render-offset" -> raw(Finio.render(List.of(Finio.record("concept", "x", "offset", number, "length", 1)),
+                    Map.of("x", "A")));
+            case "render-length" -> raw(Finio.render(List.of(Finio.record("concept", "x", "offset", 0, "length", number)),
+                    Map.of("x", "A")));
+            case "layout-offset" -> Finio.layout((Object) List.of(Finio.record("concept", "x", "offset", number, "length", 1)));
+            case "layout-length" -> Finio.layout((Object) List.of(Finio.record("concept", "x", "offset", 0, "length", number)));
+            case "location" -> Finio.describeLocation(Finio.record("kind", "fixed_width", "record", 0,
+                    "byte_offset", number, "byte_length", 1));
+            case "coverage-offset" -> coverage(number, 1, 4);
+            case "coverage-length" -> coverage(0, number, 4);
+            case "coverage-width" -> coverage(0, 1, number);
+            default -> throw new AssertionError(kind);
         };
     }
 
