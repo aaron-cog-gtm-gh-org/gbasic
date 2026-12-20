@@ -1,5 +1,8 @@
 package org.gbasic.migration.stdlib;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
@@ -156,6 +159,62 @@ class ScheduleTest {
         assertError(112, 23, "date/time comparison requires date/time values",
                 () -> Schedule.layout(Map.of("sessions", List.of(session("A", "30 minutes"),
                         session("B", "30 minutes")), "gap", "text"), List.of(MONDAY), ONE_HOUR));
+    }
+
+    // stdlib/schedule.bas:67-68; stdlib/dates.bas:465-470
+    @Test
+    void slotsReportLocatedOpeningAndClosingClockErrors() {
+        var spec = Map.of("length", literal("30 minutes"));
+        assertClockFailure("466:33: number conversion failed: invalid numeric string",
+                () -> Schedule.slots(MONDAY, spec, calendar("not a clock", "10:00")));
+        assertClockFailure("466:33: number conversion failed: invalid numeric string",
+                () -> Schedule.slots(MONDAY, spec, calendar("", "10:00")));
+        assertClockFailure("470:9: that duration would be 32400.5 seconds, and a duration holds whole seconds; "
+                        + "round the seconds first, such as (1 second) * round(n)",
+                () -> Schedule.slots(MONDAY, spec, calendar("09:00:00.5", "10:00")));
+        assertClockFailure("470:9: that duration would be 32400.12346 seconds, and a duration holds whole seconds; "
+                        + "round the seconds first, such as (1 second) * round(n)",
+                () -> Schedule.slots(MONDAY, spec, calendar("09:00:00.123456789", "10:00")));
+        assertClockFailure("466:54: array index out of range",
+                () -> Schedule.slots(MONDAY, spec, calendar("9:00", "10")));
+        assertClockFailure("465:9: split expects a string",
+                () -> Schedule.slots(MONDAY, spec, Map.of("hours", Map.of("open", 9, "close", "10:00"))));
+    }
+
+    // stdlib/schedule.bas:38,104-106; stdlib/dates.bas:466-470
+    @Test
+    void layoutReportsLocatedWindowAndBreakClockErrors() {
+        var sessions = List.of(session("A", "20 minutes"));
+        var days = List.of(MONDAY);
+        assertClockFailure("470:9: that duration would be 32400.5 seconds, and a duration holds whole seconds; "
+                        + "round the seconds first, such as (1 second) * round(n)",
+                () -> Schedule.layout(Map.of("sessions", sessions), days, calendar("9:00:00.5", "10:00")));
+        assertClockFailure("466:59: number conversion failed: invalid numeric string",
+                () -> Schedule.layout(Map.of("sessions", sessions), days, calendar("9:00", "9:bad")));
+        var breaks = List.of(aBreak("09:05:bad", "10 minutes"));
+        assertClockFailure("468:25: number conversion failed: invalid numeric string",
+                () -> Schedule.layout(Map.of("sessions", sessions, "breaks", breaks), days, ONE_HOUR));
+    }
+
+    private static void assertClockFailure(String locationAndMessage, Runnable action) {
+        var stderr = new ByteArrayOutputStream();
+        try (var stream = new PrintStream(stderr, true, StandardCharsets.UTF_8)) {
+            assertEquals(1, runScheduleCaller(action, stream));
+        }
+        assertEquals("runtime error at stdlib/dates.bas:" + locationAndMessage + "\n",
+                stderr.toString(StandardCharsets.UTF_8));
+    }
+
+    private static int runScheduleCaller(Runnable action, PrintStream stderr) {
+        try {
+            action.run();
+            return 0;
+        } catch (GbError error) {
+            assertEquals(1003, error.code());
+            GbPrint.print(stderr, "runtime error at " + error.source() + ":" + error.line() + ":"
+                    + error.column() + ": " + error.getMessage());
+            return 1;
+        }
     }
 
     private static void assertError(int line, int column, String message, Runnable action) {

@@ -10,6 +10,7 @@ import java.util.Map;
 
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbDuration;
+import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 
@@ -299,14 +300,27 @@ public final class Dates {
         throw error("dates: within must be week, month, quarter, or year");
     }
 
-    private static GbDuration timeOfDay(Object t) {
+    private static GbDuration timeOfDay(Object t, boolean located) {
         if (t instanceof GbDuration duration) {
             return duration;
         }
-        String[] parts = splitTime(t);
-        double seconds = part(parts, 0) * 3600 + part(parts, 1) * 60;
+        String[] parts;
+        try {
+            parts = splitTime(t);
+        } catch (IllegalArgumentException e) {
+            throw clockError(e.getMessage(), 465, 9, located);
+        }
+        double seconds = clockPart(parts, 0, 466, 33, located) * 3600
+                + clockPart(parts, 1, 466, 59, located) * 60;
         if (parts.length > 2) {
-            seconds += part(parts, 2);
+            seconds += clockPart(parts, 2, 468, 25, located);
+        }
+        if (located) {
+            try {
+                return GbDuration.exactSeconds(1).scale(GbNumber.inexact(seconds), false);
+            } catch (IllegalArgumentException e) {
+                throw clockError(e.getMessage(), 470, 9, true);
+            }
         }
         long whole = seconds < 0 ? -Math.round(-seconds) : Math.round(seconds);
         if (!Double.isFinite(seconds) || Math.abs(seconds - whole) > 1e-9 * Math.max(1, Math.abs(seconds))) {
@@ -316,8 +330,24 @@ public final class Dates {
         return GbDuration.exactSeconds(whole);
     }
 
+    private static double clockPart(String[] parts, int index, int line, int column, boolean located) {
+        try {
+            return part(parts, index);
+        } catch (IllegalArgumentException e) {
+            throw clockError(e.getMessage(), line, index >= parts.length ? 54 : column, located);
+        }
+    }
+
+    private static RuntimeException clockError(String message, int line, int column, boolean located) {
+        return located ? new GbError(message, 1003, "stdlib/dates.bas", line, column) : error(message);
+    }
+
     public static GbDateTime at(Object date, Object time) {
-        return day(date).plus(timeOfDay(time));
+        return day(date).plus(timeOfDay(time, false));
+    }
+
+    static GbDateTime atLocated(GbDateTime date, Object time) {
+        return day(date).plus(timeOfDay(time, true));
     }
 
     private static double nth(Object value) {

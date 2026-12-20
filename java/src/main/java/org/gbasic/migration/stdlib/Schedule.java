@@ -23,8 +23,8 @@ public final class Schedule {
     public static List<Map<String, Object>> slots(Object day, Map<?, ?> spec, Map<?, ?> cal) {
         Object hours = hoursOrError(cal);
         GbDateTime dd = day(day, 66, 9);
-        Object cur = Dates.at(dd, field(hours, "open", 67, 33));
-        GbDateTime closing = Dates.at(dd, field(hours, "close", 68, 37));
+        Object cur = Dates.atLocated(dd, field(hours, "open", 67, 33));
+        GbDateTime closing = Dates.atLocated(dd, field(hours, "close", 68, 37));
         Object gap = spec.containsKey("gap") ? spec.get("gap") : ZERO;
         List<BreakWindow> breaks = dayBreaks(dd, spec);
         List<Map<String, Object>> out = new ArrayList<>();
@@ -55,8 +55,8 @@ public final class Schedule {
                 break;
             }
             GbDateTime dd = day(days.get(di - 1), 103, 13);
-            GbDateTime opening = Dates.at(dd, field(hours, "open", 104, 41));
-            GbDateTime closing = Dates.at(dd, field(hours, "close", 105, 41));
+            GbDateTime opening = Dates.atLocated(dd, field(hours, "open", 104, 41));
+            GbDateTime closing = Dates.atLocated(dd, field(hours, "close", 105, 41));
             List<BreakWindow> breaks = dayBreaks(dd, plan);
             Object cur = opening;
             while (si < sessions.size()) {
@@ -100,7 +100,7 @@ public final class Schedule {
         if (holder.containsKey("breaks")) {
             for (Object item : array(holder.get("breaks"),
                     "for in expects an array, a file, an sql block or a csv source", 37, 9)) {
-                GbDateTime start = Dates.at(dd, field(item, "at", 38, 32));
+                GbDateTime start = Dates.atLocated(dd, field(item, "at", 38, 32));
                 out.add(new BreakWindow(start, plus(start, field(item, "length", 39, 45), 39, 42)));
             }
         }
