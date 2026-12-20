@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -152,15 +153,114 @@ class XlsxWorkbookTest {
 
         // End-to-end through XlsxWorkbook with currency-formatted Ledger!B2
         XlsxWorkbook wb = XlsxWorkbook.open("examples/fixtures/xlsx/basic.xlsx");
-        wb.set("Ledger", "B2", balance);
-        XlsxWorkbook.Cell b2 = wb.cell("Ledger", "B2");
-        assertEquals(balance, b2.value());
-        XlsxFormulaEngine.EvalOutcome wbPow = XlsxFormulaEngine.evaluate("B2^-1", "Ledger", (sh, r) -> {
-            XlsxWorkbook.Cell c = wb.cell(sh, r);
-            return c == null ? XlsxFormulaEngine.Val.EMPTY
-                    : XlsxFormulaEngine.Val.num((BigDecimal) c.value(), c.format() != null && c.format().contains("$"));
-        });
-        assertEquals(expected, wbPow.value().num());
+        wb.set("Ledger", "B2", Money.of("USD", "4000000000000.000004"));
+        assertEquals(balance, wb.cell("Ledger", "B2").value());
+        assertEquals(expected, wb.evaluateFormula("Ledger", "B2^-1").value().num());
+        assertEquals("#VALUE!", wb.evaluateFormula("Ledger", "B2^0.5").value().str());
+    }
+
+    @Test
+    void moneyProvenanceAndAllOperatorsFunctionsMatchBigDecimalControlAcrossAllCellFormats() {
+        Money sampleMoney = Money.of("USD", "4000000000000.000004");
+        BigDecimal sampleDecimal = new BigDecimal("4000000000000.000004");
+
+        // Cell formats in basic.xlsx: currency ("$"#,##0.00), General (new cell), General (overwritten text), date (yyyy-mm-dd)
+        record CellTarget(String sheet, String ref, String label) {}
+        List<CellTarget> targets = List.of(
+                new CellTarget("Ledger", "B2", "currency"),
+                new CellTarget("Ledger", "C2", "general-new"),
+                new CellTarget("Ledger", "A1", "general-existing"),
+                new CellTarget("Ledger", "A6", "date-overwritten")
+        );
+
+        record Case(String exprTemplate, boolean expectMoneyRefusal) {}
+        List<Case> cases = List.of(
+                // Arithmetic operators
+                new Case("{R}+0", false),
+                new Case("{R}+0.10", false),
+                new Case("{R}-0.000004", false),
+                new Case("{R}*2", false),
+                new Case("{R}/2", false),
+                new Case("1/{R}", false),
+                new Case("+{R}", false),
+                new Case("-{R}", false),
+                new Case("{R}%", false),
+                // Exponentiation (exact integer powers vs non-integer refusal)
+                new Case("{R}^0", false),
+                new Case("{R}^1", false),
+                new Case("{R}^2", false),
+                new Case("{R}^-1", false),
+                new Case("{R}^-2", false),
+                new Case("{R}^0.5", true),
+                // Comparisons & concatenation
+                new Case("{R}=4000000000000.000004", false),
+                new Case("{R}<>0", false),
+                new Case("{R}>4000000000000", false),
+                new Case("{R}>=4000000000000.000004", false),
+                new Case("{R}<5000000000000", false),
+                new Case("{R}<=4000000000000.000004", false),
+                new Case("{R}&\"\"", false),
+                // Built-in functions
+                new Case("SUM({R}:{R})", false),
+                new Case("AVERAGE({R}:{R})", false),
+                new Case("MIN({R}:{R})", false),
+                new Case("MAX({R}:{R})", false),
+                new Case("COUNT({R}:{R})", false),
+                new Case("COUNTA({R}:{R})", false),
+                new Case("IF(TRUE,{R},0)", false),
+                new Case("IFERROR({R},0)", false),
+                new Case("ROUND({R},2)", false),
+                new Case("ABS(-{R})", false),
+                new Case("INT({R})", false),
+                new Case("AND({R}>0,TRUE)", false),
+                new Case("OR(FALSE,{R}>0)", false),
+                new Case("NOT({R}=0)", false),
+                new Case("LEN({R})", false),
+                new Case("ISERROR({R})", false),
+                new Case("ISBLANK({R})", false),
+                // Derived expressions must preserve money provenance through non-integer exponentiation
+                new Case("({R}+0)^0.5", true),
+                new Case("({R}-0)^0.5", true),
+                new Case("({R}*1)^0.5", true),
+                new Case("({R}/1)^0.5", true),
+                new Case("(-(-{R}))^0.5", true),
+                new Case("({R}%)^0.5", true),
+                new Case("({R}^1)^0.5", true),
+                new Case("SUM({R}:{R})^0.5", true),
+                new Case("AVERAGE({R}:{R})^0.5", true),
+                new Case("MIN({R}:{R})^0.5", true),
+                new Case("MAX({R}:{R})^0.5", true),
+                new Case("ROUND({R},2)^0.5", true),
+                new Case("ABS({R})^0.5", true),
+                new Case("INT({R})^0.5", true),
+                new Case("IF(TRUE,{R},0)^0.5", true),
+                new Case("IFERROR({R},0)^0.5", true)
+        );
+
+        for (CellTarget target : targets) {
+            XlsxWorkbook wbMoney = XlsxWorkbook.open("examples/fixtures/xlsx/basic.xlsx");
+            XlsxWorkbook wbControl = XlsxWorkbook.open("examples/fixtures/xlsx/basic.xlsx");
+            wbMoney.set(target.sheet(), target.ref(), sampleMoney);
+            wbControl.set(target.sheet(), target.ref(), sampleDecimal);
+
+            for (Case tc : cases) {
+                String formula = tc.exprTemplate().replace("{R}", target.ref());
+                XlsxFormulaEngine.EvalOutcome moneyOut = wbMoney.evaluateFormula(target.sheet(), formula);
+                XlsxFormulaEngine.EvalOutcome controlOut = wbControl.evaluateFormula(target.sheet(), formula);
+                String desc = target.label() + " (" + target.sheet() + "!" + target.ref() + "): " + formula;
+
+                assertFalse(moneyOut.unsupported(), desc);
+                assertFalse(controlOut.unsupported(), desc);
+                if (tc.expectMoneyRefusal()) {
+                    assertEquals(XlsxFormulaEngine.Kind.ERROR, moneyOut.value().kind(), desc);
+                    assertEquals("#VALUE!", moneyOut.value().str(), desc);
+                    assertEquals(XlsxFormulaEngine.Kind.NUMBER, controlOut.value().kind(), desc);
+                } else {
+                    assertEquals(controlOut.value().kind(), moneyOut.value().kind(), desc);
+                    assertEquals(controlOut.value().toJavaValue(), moneyOut.value().toJavaValue(), desc);
+                }
+            }
+        }
     }
 
     @Test

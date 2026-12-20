@@ -24,6 +24,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -89,6 +90,9 @@ public final class XlsxWorkbook {
     private boolean date1904 = false;
     private final Map<Integer, String> customNumFmts = new HashMap<>();
     private final List<Integer> cellXfNumFmtIds = new ArrayList<>();
+    private final Set<String> moneyCells = new HashSet<>();
+    private final Set<String> nonMoneyCells = new HashSet<>();
+    private final Set<String> explicitNumericCells = new HashSet<>();
 
     private XlsxWorkbook() {}
 
@@ -298,7 +302,7 @@ public final class XlsxWorkbook {
             if (!(r instanceof Element rowEl) || !"row".equals(localName(rowEl))) continue;
             for (Node c = rowEl.getFirstChild(); c != null; c = c.getNextSibling()) {
                 if (!(c instanceof Element cellEl) || !"c".equals(localName(cellEl))) continue;
-                Cell cell = decodeCell(cellEl);
+                Cell cell = decodeCell(sheetName, cellEl);
                 if (cell != null) {
                     result.add(cell);
                 }
@@ -325,7 +329,7 @@ public final class XlsxWorkbook {
             for (Node c = rowEl.getFirstChild(); c != null; c = c.getNextSibling()) {
                 if (!(c instanceof Element cellEl) || !"c".equals(localName(cellEl))) continue;
                 if (upperRef.equalsIgnoreCase(cellEl.getAttribute("r"))) {
-                    return decodeCell(cellEl);
+                    return decodeCell(sheetName, cellEl);
                 }
             }
         }
@@ -348,6 +352,12 @@ public final class XlsxWorkbook {
             throw new XlsxException("xlsx.evaluate: unsupported function " + out.blockedBy());
         }
         return out.value().toJavaValue();
+    }
+
+    XlsxFormulaEngine.EvalOutcome evaluateFormula(String sheetName, String formula) {
+        requireSheet(sheetName);
+        Map<String, Map<String, XlsxFormulaEngine.Val>> cache = new HashMap<>();
+        return XlsxFormulaEngine.evaluate(formula, sheetName, (sh, r) -> lookupVal(cache, sh, r));
     }
 
     public boolean set(String sheetName, String ref, Object value) {
@@ -458,6 +468,21 @@ public final class XlsxWorkbook {
             cellEl.appendChild(is);
         }
 
+        String cellKey = cellKey(sheetName, ref);
+        if (value instanceof Money) {
+            moneyCells.add(cellKey);
+            nonMoneyCells.remove(cellKey);
+            explicitNumericCells.add(cellKey);
+        } else {
+            moneyCells.remove(cellKey);
+            nonMoneyCells.add(cellKey);
+            if (serial == null && (value instanceof BigDecimal || value instanceof GbNumber || value instanceof Number)) {
+                explicitNumericCells.add(cellKey);
+            } else {
+                explicitNumericCells.remove(cellKey);
+            }
+        }
+
         sp.data = serializeXml(doc);
         return true;
     }
@@ -498,7 +523,7 @@ public final class XlsxWorkbook {
             if (c.formula() == null) {
                 continue;
             }
-            XlsxFormulaEngine.Val cachedVal = cellToVal(c);
+            XlsxFormulaEngine.Val cachedVal = cellToVal(sheetName, c);
             if (XlsxFormulaEngine.isVolatileFormula(c.formula())) {
                 volatileSkipped++;
                 notes.add(new CheckNote(c.ref(), "volatile", c.formula(),
@@ -553,7 +578,7 @@ public final class XlsxWorkbook {
 
         for (Cell c : sheetCells) {
             String key = c.ref().toUpperCase(Locale.ROOT);
-            sheetVals.put(key, cellToVal(c));
+            sheetVals.put(key, cellToVal(sheetName, c));
             if (c.formula() != null) {
                 formulaIndex.put(key, formulaCells.size());
                 formulaCells.add(c);
@@ -594,6 +619,14 @@ public final class XlsxWorkbook {
             evaluated++;
             XlsxFormulaEngine.Val nextVal = out.value();
             sheetVals.put(key, nextVal);
+            String fullKey = cellKey(sheetName, key);
+            if (nextVal.money()) {
+                moneyCells.add(fullKey);
+                nonMoneyCells.remove(fullKey);
+            } else {
+                moneyCells.remove(fullKey);
+                nonMoneyCells.add(fullKey);
+            }
             if (!valuesAgree(nextVal, prev)) {
                 changed++;
                 updatedCells.put(key, nextVal);
@@ -689,7 +722,7 @@ public final class XlsxWorkbook {
             Map<String, XlsxFormulaEngine.Val> m = new HashMap<>();
             if (findSheet(sh) != null) {
                 for (Cell c : cells(sh)) {
-                    m.put(c.ref().toUpperCase(Locale.ROOT), cellToVal(c));
+                    m.put(c.ref().toUpperCase(Locale.ROOT), cellToVal(sh, c));
                 }
             }
             return m;
@@ -697,9 +730,9 @@ public final class XlsxWorkbook {
         return sheetMap.getOrDefault(ref.toUpperCase(Locale.ROOT), XlsxFormulaEngine.Val.EMPTY);
     }
 
-    private static XlsxFormulaEngine.Val cellToVal(Cell c) {
+    private XlsxFormulaEngine.Val cellToVal(String sheetName, Cell c) {
         return switch (c.kind()) {
-            case "number" -> XlsxFormulaEngine.Val.num((BigDecimal) c.value(), isCurrencyFormat(c.format()));
+            case "number" -> XlsxFormulaEngine.Val.num((BigDecimal) c.value(), isMoneyCell(sheetName, c));
             case "date", "datetime", "time", "duration" ->
                     XlsxFormulaEngine.Val.num(c.serial() != null ? c.serial() : BigDecimal.ZERO);
             case "boolean" -> XlsxFormulaEngine.Val.bool((Boolean) c.value());
@@ -707,6 +740,21 @@ public final class XlsxWorkbook {
             case "error" -> XlsxFormulaEngine.Val.err((String) c.value());
             default -> XlsxFormulaEngine.Val.EMPTY;
         };
+    }
+
+    private boolean isMoneyCell(String sheetName, Cell c) {
+        String key = cellKey(sheetName, c.ref());
+        if (moneyCells.contains(key)) {
+            return true;
+        }
+        if (nonMoneyCells.contains(key)) {
+            return false;
+        }
+        return isCurrencyFormat(c.format());
+    }
+
+    private static String cellKey(String sheetName, String ref) {
+        return sheetName + "\0" + ref.toUpperCase(Locale.ROOT);
     }
 
     private static boolean isCurrencyFormat(String formatCode) {
@@ -737,7 +785,7 @@ public final class XlsxWorkbook {
         };
     }
 
-    private Cell decodeCell(Element cellEl) {
+    private Cell decodeCell(String sheetName, Element cellEl) {
         String ref = cellEl.getAttribute("r");
         if (ref.isEmpty()) {
             return null;
@@ -775,7 +823,7 @@ public final class XlsxWorkbook {
         BigDecimal num = XlsxFormulaEngine.normalize(new BigDecimal(vText.trim()));
         String fmtCode = resolveFormatCode(sAttr);
         int numFmtId = resolveNumFmtId(sAttr);
-        if (isDateFormat(numFmtId, fmtCode)) {
+        if (!explicitNumericCells.contains(cellKey(sheetName, ref)) && isDateFormat(numFmtId, fmtCode)) {
             LocalDate date = serialToLocalDate(num, date1904);
             return new Cell(ref, "date", GbDateTime.date(date, GbDateTime.Precision.DAY), formula, num, fmtCode);
         }
