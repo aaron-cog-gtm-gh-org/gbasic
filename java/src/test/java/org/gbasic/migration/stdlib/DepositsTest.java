@@ -342,6 +342,46 @@ class DepositsTest {
         assertEquals("arithmetic operator '*' expected number but got string",
                 assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 169, 33,
                         () -> Deposits.apply(badBalance, List.of(), EOM)).getMessage());
+
+        // Native-checked null / missing-field guards
+        assertEquals("field access expects a record",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 165, 20,
+                        () -> Deposits.apply(null, List.of(), EOM)).getMessage());
+        assertEquals("unknown record field: opened",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 165, 26,
+                        () -> Deposits.apply(Map.of(), List.of(), EOM)).getMessage());
+        assertEquals("unknown record field: balance",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 168, 23,
+                        () -> Deposits.apply(Map.of("opened", OPENED), List.of(), EOM)).getMessage());
+        assertEquals("unknown record field: crediting",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 173, 32,
+                        () -> Deposits.apply(Map.of("opened", OPENED, "balance", usd("100.00")), List.of(), EOM))
+                        .getMessage());
+        assertEquals("field access expects a record",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 272, 28,
+                        () -> Deposits.matures(null)).getMessage());
+        assertEquals("unknown record field: opened",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 272, 20,
+                        () -> Deposits.matures(Map.of())).getMessage());
+        assertEquals("field access expects a record",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 283, 18,
+                        () -> Deposits.redeem(null, EOM)).getMessage());
+        assertEquals("unknown record field: opened",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 283, 24,
+                        () -> Deposits.redeem(Map.of(), EOM)).getMessage());
+        Map<String, Object> noPenaltyCert = new LinkedHashMap<>(mk("daily"));
+        noPenaltyCert.put("term_days", GbNumber.integer(365));
+        assertEquals("unknown record field: penalty_days",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 293, 57,
+                        () -> Deposits.redeem(noPenaltyCert, EOM)).getMessage());
+        assertEquals("money comparison requires money values",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 228, 24,
+                        () -> Deposits.tieredRate(List.of(Map.of("from", usd("0.00"), "rate", GbNumber.parse("0.01"))),
+                                null, "whole")).getMessage());
+        assertEquals("arithmetic operator '*' expected number but got nothing",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 238, 25,
+                        () -> Deposits.tieredInterest(List.of(Map.of("from", usd("0.00"), "rate", GbNumber.parse("0.01"))),
+                                null, OPENED, EOM, "actual/365")).getMessage());
     }
 
     private static void assertOnlyGbRuntimeOrSuccess(Runnable action) {

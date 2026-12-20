@@ -351,6 +351,74 @@ class LendingTest {
                 assertLocatedRuntimeError(1003, 294, 18,
                         () -> Lending.payoff(emptyOpenedBad, List.of(), GbDateTime.parseCivil("2026-01-01")))
                         .getMessage());
+
+        // Native-checked field/null guards for periodRate, payment, schedule, loan, apply, entries
+        assertEquals("field access expects a record",
+                assertLocatedRuntimeError(1003, 88, 9, () -> Lending.periodRate(null)).getMessage());
+        assertEquals("unknown record field: rate",
+                assertLocatedRuntimeError(1003, 88, 34, () -> Lending.periodRate(Map.of())).getMessage());
+        assertEquals("unknown record field: periods_per_year",
+                assertLocatedRuntimeError(1003, 88, 42,
+                        () -> Lending.periodRate(Map.of("rate", GbNumber.parse("0.12")))).getMessage());
+        assertEquals("unknown record field: term",
+                assertLocatedRuntimeError(1003, 95, 45,
+                        () -> Lending.payment(Map.of("rate", GbNumber.parse("0.12"), "periods_per_year", GbNumber.integer(12))))
+                        .getMessage());
+        assertEquals("unknown record field: principal",
+                assertLocatedRuntimeError(1003, 95, 53,
+                        () -> Lending.payment(Map.of("rate", GbNumber.parse("0.12"),
+                                "periods_per_year", GbNumber.integer(12), "term", GbNumber.integer(12))))
+                        .getMessage());
+        assertEquals("unknown record field: term",
+                assertLocatedRuntimeError(1003, 99, 50,
+                        () -> Lending.schedule(Map.of("rate", GbNumber.parse("0.12"), "periods_per_year", GbNumber.integer(12))))
+                        .getMessage());
+        assertEquals("unknown record field: principal",
+                assertLocatedRuntimeError(1003, 99, 58,
+                        () -> Lending.schedule(Map.of("rate", GbNumber.parse("0.12"),
+                                "periods_per_year", GbNumber.integer(12), "term", GbNumber.integer(12))))
+                        .getMessage());
+        assertEquals("field access expects a record",
+                assertLocatedRuntimeError(1003, 234, 9, () -> Lending.apply(null, List.of(), false)).getMessage());
+        assertEquals("unknown record field: principal",
+                assertLocatedRuntimeError(1003, 234, 26, () -> Lending.apply(Map.of(), List.of(), false)).getMessage());
+        assertEquals("unknown record field: opened",
+                assertLocatedRuntimeError(1003, 237, 15,
+                        () -> Lending.apply(Map.of("principal", usd("100.00")), List.of(), false)).getMessage());
+        Map<String, Object> noPpyLoan = new LinkedHashMap<>(loan);
+        noPpyLoan.remove("periods_per_year");
+        assertEquals("unknown record field: periods_per_year",
+                assertLocatedRuntimeError(1003, 164, 37,
+                        () -> Lending.apply(noPpyLoan, List.of(event(FEB, "payment", usd("100.00"))), false))
+                        .getMessage());
+        assertEquals("indexing expected array or record but got nothing",
+                assertLocatedRuntimeError(1003, 357, 35,
+                        () -> Lending.entries(books, loan, List.of(), null)).getMessage());
+        GbRuntimeException badEntriesDate = assertThrows(GbRuntimeException.class,
+                () -> Lending.entries(books, Map.of("principal", usd("100.00"), "opened", "bad"), List.of(), acc));
+        assertEquals(2000, badEntriesDate.code());
+        assertEquals("stdlib/accounting.bas", badEntriesDate.source());
+        assertEquals(126, badEntriesDate.line());
+        assertEquals(13, badEntriesDate.column());
+        assertEquals("accounting.entry expects a date", badEntriesDate.getMessage());
+
+        // day_count delegates to Finance.yearFraction (exact finance.bas:389:9 diagnostic)
+        Map<String, Object> dayCount5 = new LinkedHashMap<>(loan);
+        dayCount5.put("day_count", GbNumber.integer(5));
+        org.gbasic.migration.runtime.GbError dc5 = assertThrows(
+                org.gbasic.migration.runtime.GbError.class, () -> Lending.loan(dayCount5));
+        assertEquals(389, dc5.line());
+        assertEquals(9, dc5.column());
+        assertEquals("finance.year_fraction: unknown convention \"5\" -- use actual/360, actual/365, actual/actual or 30/360",
+                dc5.getMessage());
+        Map<String, Object> dayCountMap = new LinkedHashMap<>(loan);
+        dayCountMap.put("day_count", Map.of());
+        org.gbasic.migration.runtime.GbError dcMap = assertThrows(
+                org.gbasic.migration.runtime.GbError.class, () -> Lending.loan(dayCountMap));
+        assertEquals(389, dcMap.line());
+        assertEquals(9, dcMap.column());
+        assertEquals("finance.year_fraction: unknown convention \"{}\" -- use actual/360, actual/365, actual/actual or 30/360",
+                dcMap.getMessage());
     }
 
     private static void assertOnlyGbRuntimeOrSuccess(Runnable action) {

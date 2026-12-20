@@ -166,7 +166,7 @@ public final class AriAdvisor {
 
     public static String nameSystem(Map<String, Object> o) {
         if (o == null) {
-            throw runtimeErr(205, 16, "field access expects a record");
+            throw runtimeErr(205, 16, "has: first argument must be a record");
         }
         String about = "";
         Object domain = o.get("domain");
@@ -201,7 +201,7 @@ public final class AriAdvisor {
             throw err(233, 9, "ari_advisor.advise_names: mode is off; do not call the advisor");
         }
         if (proposal == null) {
-            throw runtimeErr(248, 8, "field access expects a record");
+            throw runtimeErr(248, 28, "has: first argument must be a record");
         }
         if (proposal.containsKey("ok") && !Boolean.TRUE.equals(proposal.get("ok"))) {
             throw err(249, 9,

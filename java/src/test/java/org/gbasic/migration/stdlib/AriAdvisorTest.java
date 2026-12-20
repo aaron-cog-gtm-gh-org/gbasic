@@ -205,6 +205,11 @@ class AriAdvisorTest {
         assertEquals("field access expects a record",
                 assertLocatedRuntimeError(1003, 314, 27,
                         () -> AriAdvisor.adopt(Map.of("fields", List.of("bad")), "x")).getMessage());
+        assertEquals("has: first argument must be a record",
+                assertLocatedRuntimeError(1003, 205, 16, () -> AriAdvisor.nameSystem(null)).getMessage());
+        assertEquals("has: first argument must be a record",
+                assertLocatedRuntimeError(1003, 248, 28,
+                        () -> AriAdvisor.adviseNames(null, Map.of(), Map.of("mode", "redacted"))).getMessage());
     }
 
     private static void assertOnlyGbRuntimeOrSuccess(Runnable action) {
