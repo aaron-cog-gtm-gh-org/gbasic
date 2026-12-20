@@ -573,7 +573,7 @@ close (`7e47ca60`) and the integrated Wave 3 tip (`5d92c03e`), before the audit 
 | Suite | Baseline failure signature |
 | --- | --- |
 | `run_csv` | `FAIL roundtrip`: `csv.records` truncates a record with embedded CR/LF; 770 records were written and 800 were read. |
-| `run_doc_examples` | `FAIL every exemption is earned (2 stale)`; the `docs/reference.md:8447` subprocess also reports `process.start: could not execute 'gbasic': No such file or directory`. |
+| `run_doc_examples` | Both bases report `FAIL every exemption is earned (2 stale)` for `docs/tutorial.md:1537` and `:1614`. The reference has a separate failing stale-exemption check: `docs/reference.md:6352` on both bases, plus `:4861` at `7e47ca60` (one stale at `5d92c03e`, two at `7e47ca60`). The `docs/reference.md:8447` subprocess also reports `process.start: could not execute 'gbasic': No such file or directory`. |
 | `run_limitations` | `FAIL COVER: live bullet with no probe` for “Rules' node and call counters stay zero”. |
 | `run_net` | `FAIL the kernel's keepalive timers were 0.006952 and 10, wanting at most 7 and 11`. |
 | `run_stdlib_docs` | `finance.gl_entry` and `tools.double` are written as calls in specs but no library defines them. |
