@@ -142,11 +142,11 @@ The in-process tests are complemented by the CLI status captures above.
 | Check | Observed result |
 | --- | --- |
 | `make dev` | Exit 0; no compiler warnings. |
-| `cd java && mvn -B verify` | `Tests run: 1140, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`. Twelve tests in `Wave2StatsBatch05ParityTest`; all 29 existing `StatsNativeParityTest` cases also passed. |
-| Coverage | Diff against the branch point intersected with executable lines in `java/target/site/jacoco/jacoco.xml`: 280 of 290 added/changed executable production lines covered (96.6%, above the 80% plan target). The plugin's `coverage_gate.py check` reports it does not apply because the repo has no `.aidlc/config.yml`. |
+| `cd java && mvn -B verify` | After merging base `e38b813c38d8c86c30debfb309c2f53a87023b2a`: `Tests run: 1217, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`. All 12 batch-05 `Wave2StatsBatch05ParityTest` cases, all 14 upstream `StatsExamplesParityTest` cases, and all 29 `StatsNativeParityTest` cases passed. |
+| Coverage | Original batch measurement before the base merge, from the diff against the branch point intersected with executable lines in `java/target/site/jacoco/jacoco.xml`: 280 of 290 added/changed executable production lines covered (96.6%, above the 80% plan target). The plugin's `coverage_gate.py check` reports it does not apply because the repo has no `.aidlc/config.yml`. |
 | Secure coding | Semgrep 1.190.0, `p/owasp-top-ten`, `p/secrets`, `p/java`, metrics off: 99 rules, 11 changed Java files, 0 findings. The existing deterministic RNG is for statistical sampling, not credentials or identifiers. |
 | Data handling | `scan_diff.py "$PWD" --base origin/devin/1797735878-java-migration`: clean. Only fixed source/demo data; no personal data, secrets, live clients, or persistent writes. |
-| End to end | Eight standalone JAR runs as above from outside the checkout; no services, UI, or recording apply. |
+| End to end | Reran all eight native/standalone JAR comparisons after the base merge. All eight still matched the tracked stdout goldens and each other byte-for-byte, with empty stderr and exit 0 on both sides. No services, UI, or recording apply. |
 
 ## Risks, gaps and rollback
 
