@@ -3,13 +3,13 @@ package org.gbasic.migration.stdlib;
 import org.gbasic.migration.runtime.GbCalendar;
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbDuration;
-import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbValues;
+import org.gbasic.migration.runtime.GbWarnings;
 import org.gbasic.migration.runtime.Money;
 
 import java.math.BigDecimal;
@@ -374,25 +374,9 @@ public final class FinioWatch {
         if ((a instanceof GbDateTime) != (b instanceof GbDateTime)) throw runtimeError(line, column, "date/time comparison requires date/time values");
         if (a instanceof GbDuration || b instanceof GbDuration) return sameLocation(a, b);
         if ((a instanceof Money) != (b instanceof Money)) throw runtimeError(line, column, "money comparison requires money values");
-        Object numeric = a instanceof String ? b : a;
-        Object string = a instanceof String ? a : b;
-        if (string instanceof String value && number(numeric) != null && readsAsNumber(value)) {
-            warning.accept("warning: the number " + text(numeric) + " and the text \""
-                    + value.substring(0, Math.min(40, value.length()))
-                    + "\" are not equal, since text is never a number; convert one side with number() or {number}"
-                    + " to compare them as numbers at " + SOURCE + ":" + line + ":" + column + " [2122]");
-        }
+        GbWarnings.numericTextComparison(new GbOps.Site(SOURCE, line, column), a, b, warning);
         GbNumber x = number(a), y = number(b);
         return x != null && y != null ? GbValues.numEquals(x, y) : sameLocation(a, b);
-    }
-
-    private static boolean readsAsNumber(String text) {
-        try {
-            GbValues.number(text);
-            return true;
-        } catch (GbError error) {
-            return false;
-        }
     }
 
     private static boolean sameLocation(Object a, Object b) {

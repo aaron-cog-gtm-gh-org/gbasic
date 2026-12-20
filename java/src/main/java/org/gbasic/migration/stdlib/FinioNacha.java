@@ -5,7 +5,6 @@ import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbText;
-import org.gbasic.migration.runtime.GbWarnings;
 import org.gbasic.migration.runtime.Money;
 
 import java.io.ByteArrayOutputStream;
@@ -735,10 +734,7 @@ public final class FinioNacha {
     }
 
     private static Object validationComparison(GbOps.Comparison op, Object a, Object b, int line, int col) {
-        var site = validationSite(line, col);
-        Object result = GbOps.compare(op, a, b, site);
-        GbWarnings.numericTextComparison(site, a, b);
-        return result;
+        return GbOps.compare(op, a, b, validationSite(line, col));
     }
 
     private static Object validationAdd(Object a, Object b, int line, int col) {
