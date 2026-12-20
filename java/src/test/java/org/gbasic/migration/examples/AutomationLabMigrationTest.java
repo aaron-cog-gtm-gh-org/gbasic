@@ -3,16 +3,23 @@ package org.gbasic.migration.examples;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.stream.Stream;
 import org.gbasic.migration.examples.automation_lab.Example01SalesDecline;
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class AutomationLabMigrationTest {
     private static final Path ROOT = Path.of(System.getProperty("gbasic.repo.root")).normalize();
@@ -44,6 +51,44 @@ class AutomationLabMigrationTest {
         } finally {
             System.setErr(prior);
         }
+    }
+
+    @TestFactory Stream<DynamicTest> mdnaReadDiagnostics() {
+        return Stream.of(2024, 2025).flatMap(year -> Stream.of("missing", "directory", "denied", "empty")
+                .map(mode -> DynamicTest.dynamicTest(year + " " + mode, () -> compareReadFailure(year, mode))));
+    }
+
+    private void compareReadFailure(int year, String mode) throws Exception {
+        Path work = Files.createDirectory(scratch.resolve(year + "-" + mode));
+        Path fixtures = Files.createDirectories(work.resolve("examples/fixtures/edgar"));
+        Path input = fixtures.resolve("tenk_crox_" + year + "_sample.htm");
+        if (year == 2025) Files.writeString(fixtures.resolve("tenk_crox_2024_sample.htm"),
+                "<html><body>test filing</body></html>\n");
+        String expected = switch (mode) {
+            case "missing" -> "No such file or directory";
+            case "directory" -> {
+                Files.createDirectory(input);
+                yield "Is a directory";
+            }
+            case "denied" -> {
+                assumeTrue(Files.getFileStore(fixtures).supportsFileAttributeView("posix"));
+                Files.createFile(input, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("---------")));
+                assumeFalse(Files.isReadable(input), "process can bypass POSIX permissions");
+                yield "Permission denied";
+            }
+            case "empty" -> {
+                Files.createFile(input);
+                yield "";
+            }
+            default -> throw new IllegalArgumentException(mode);
+        };
+        assertEquals(1, run(MdnaPrepassTest.class, work));
+        assertEquals(0, Files.size(scratch.resolve("stdout")));
+        String diagnostic = mode.equals("empty")
+                ? "runtime error at examples/../stdlib/mdna.bas:33:9: xml: could not parse HTML\n"
+                : "runtime error at examples/mdna_prepass_test.bas:" + (year == 2024 ? 10 : 11)
+                    + ":5: could not read file: examples/fixtures/edgar/" + input.getFileName() + " (" + expected + ")\n";
+        assertEquals(diagnostic, Files.readString(scratch.resolve("stderr")));
     }
 
     private void golden(String golden, Runnable run) throws Exception {

@@ -1,0 +1,225 @@
+package org.gbasic.migration.stdlib;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Stream;
+import org.gbasic.migration.runtime.GbError;
+import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbRuntimeException;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.TestFactory;
+
+import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
+import static org.gbasic.migration.runtime.GbValues.record;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+class AutomationLabDiagnosticsTest {
+    private static final Path ROOT = Path.of(System.getProperty("gbasic.repo.root")).normalize();
+    private static final Function<GbNumber, Object> IDENTITY = x -> x;
+    private static final Function<GbNumber, Object> LIMITED = x -> x.doubleValue() > 1 ? UNKNOWN : x;
+
+    @TestFactory Stream<DynamicTest> nativeDiagnostics() throws Exception {
+        var path = ROOT.resolve("java/src/test/resources/wave-2-08-diagnostics.tsv");
+        return Files.readAllLines(path).stream().map(line -> line.split("\t", -1)).map(expected ->
+                DynamicTest.dynamicTest(expected[0], () -> compare(expected)));
+    }
+
+    private static void compare(String[] expected) throws Exception {
+        var out = new ByteArrayOutputStream();
+        var err = new ByteArrayOutputStream();
+        var previousOut = System.out;
+        var previousErr = System.err;
+        int status = 0;
+        try (var stdout = new PrintStream(out, true, StandardCharsets.UTF_8);
+             var stderr = new PrintStream(err, true, StandardCharsets.UTF_8)) {
+            System.setOut(stdout);
+            System.setErr(stderr);
+            try {
+                invoke(expected[0]);
+            } catch (GbError e) {
+                diagnostic(e.source(), e.line(), e.column(), e.getMessage());
+                status = 1;
+            } catch (GbRuntimeException e) {
+                diagnostic(e.source(), e.line(), e.column(), e.getMessage());
+                status = 1;
+            }
+        } finally {
+            System.setOut(previousOut);
+            System.setErr(previousErr);
+        }
+        assertEquals(expected[2].replace("\\n", "\n"), out.toString(StandardCharsets.UTF_8), "stdout");
+        assertEquals(expected[3].equals("-") ? "" : expected[3].replace("\\n", "\n"),
+                err.toString(StandardCharsets.UTF_8), "stderr");
+        assertEquals(Integer.parseInt(expected[1]), status, "status");
+    }
+
+    private static void diagnostic(String source, long line, long column, String message) {
+        System.err.printf("runtime error at %s:%d:%d: %s%n", source, line, column, message);
+    }
+
+    private static Map<String, Object> combine(Map<String, Object> initial, Map<String, Object> overrides) {
+        var result = new java.util.LinkedHashMap<>(initial);
+        result.putAll(overrides);
+        return result;
+    }
+
+    private static Frame makeFrame(int count) {
+        var rows = new ArrayList<Map<String, Object>>();
+        int[] deltas = {-40, 1, 2, 3, 4};
+        for (int i = 0; i < count; i++) {
+            rows.add(record("cell", Integer.toString(i), "p", "old", "v", 100));
+            rows.add(record("cell", Integer.toString(i), "p", "new", "v", 100 + deltas[i]));
+        }
+        return Frame.fromRows(rows);
+    }
+
+    private static void invoke(String scenario) throws Exception {
+        var ev = record("kind", "prior_action", "controlled", true, "effect", 1, "about", record("measure", "v", "intervention", "a"));
+        var ev2 = combine(ev, record("about", record("measure", "other", "intervention", "a")));
+        var ev3 = combine(ev, record("about", record("measure", "v", "intervention", "b")));
+        var ctx = record("authority", record("spend_limit", 5));
+        var opts = List.of(record("name", "action", "cost", 0, "recovers", 1));
+        var df = makeFrame(5);
+        var s = record("measure", "v", "period", "p", "baseline", "old", "current", "new", "dimensions", List.of("cell"),
+                "comparison", "period_over_period", "null", "siblings");
+        var f = Insight.explainChange(df, s);
+        switch (scenario) {
+            case "scoring.38" -> GbPrint.print(Scoring.woeTable(List.of(record("goods", 1, "bads", 1, "n", 2)), record("orientation", "invalid")));
+            case "scoring.50" -> GbPrint.print(Scoring.auc(List.of(), List.of()));
+            case "scoring.61" -> GbPrint.print(Scoring.auc(List.of(1, 2), List.of(0, 2)));
+            case "scoring.66" -> GbPrint.print(Scoring.auc(List.of(1, 2), List.of(0, 0)));
+            case "scoring.86" -> GbPrint.print(Scoring.binNumeric(List.of(1), List.of(0, 1), List.of()));
+            case "scoring.91" -> GbPrint.print(Scoring.binNumeric(List.of(1, 2), List.of(0, 1), List.of()));
+            case "scoring.95" -> GbPrint.print(Scoring.binNumeric(List.of(1, 2), List.of(0, 1), List.of(2, 1)));
+            case "scoring.94" -> GbPrint.print(Scoring.binNumeric(List.of(1, 2), List.of(0, 1), List.of(2, record())));
+            case "scoring.121" -> GbPrint.print(Scoring.binNumeric(List.of(record(), 2), List.of(0, 1), List.of(1)));
+            case "scoring.134" -> GbPrint.print(Scoring.binCategorical(List.of(1), List.of(0, 1), List.of()));
+            case "scoring.139" -> GbPrint.print(Scoring.binCategorical(List.of(1, 2), List.of(0, 1), List.of()));
+            case "scoring.144" -> GbPrint.print(Scoring.binCategorical(List.of(1, 2), List.of(0, 1), List.of(record())));
+            case "scoring.147" -> GbPrint.print(Scoring.binCategorical(List.of(1, 2), List.of(0, 1), List.of(record("label", "a", "values", List.of(1)), record("label", "a", "values", List.of(2)))));
+            case "scoring.162" -> GbPrint.print(Scoring.binCategorical(List.of(1, 2), List.of(0, 1), List.of(record("label", "a", "values", List.of(1)))));
+            case "scoring.209" -> GbPrint.print(Scoring.woeTable(List.of(), record()));
+            case "scoring.212" -> GbPrint.print(Scoring.woeTable(List.of(record()), null));
+            case "scoring.216" -> GbPrint.print(Scoring.woeTable(List.of(record()), record()));
+            case "scoring.226" -> GbPrint.print(Scoring.woeTable(List.of(record()), record("orientation", "good_bad", "smoothing", -1)));
+            case "scoring.236" -> GbPrint.print(Scoring.woeTable(List.of(record("goods", 0, "bads", 1, "n", 1)), record("orientation", "good_bad")));
+            case "scoring.250" -> GbPrint.print(Scoring.woeTable(List.of(record("label", "a", "goods", 0, "bads", 1, "n", 1), record("label", "b", "goods", 1, "bads", 0, "n", 1)), record("orientation", "good_bad")));
+            case "scoring.267" -> GbPrint.print(Scoring.woeTable(List.of(record("label", "a", "goods", 1, "bads", 1, "n", 0)), record("orientation", "good_bad")));
+            case "scoring.281" -> GbPrint.print(Scoring.woeOf(record("rows", List.of()), "absent"));
+            case "scoring.299" -> GbPrint.print(Scoring.auc(List.of(1), List.of(0, 1)));
+            case "scoring.328" -> GbPrint.print(Scoring.auc(List.of(record(), 1), List.of(0, 1)));
+            case "scoring.360" -> GbPrint.print(Scoring.ks(List.of(1), List.of(0, 1)));
+            case "scoring.370" -> GbPrint.print(Scoring.ks(List.of(record(), 1), List.of(0, 1)));
+            case "scoring.403" -> GbPrint.print(Scoring.scaling(null));
+            case "scoring.407" -> GbPrint.print(Scoring.scaling(record()));
+            case "scoring.412" -> GbPrint.print(Scoring.scaling(record("base_score", 1, "base_odds", 0, "pdo", 0)));
+            case "scoring.415" -> GbPrint.print(Scoring.scaling(record("base_score", 1, "base_odds", 2, "pdo", 0)));
+            case "scoring.430" -> GbPrint.print(Scoring.logOddsOf(record("offset", 0, "factor", GbNumber.parse("1e-400")), 1));
+            case "scoring.440" -> GbPrint.print(Scoring.psi(List.of(1), List.of()));
+            case "scoring.450" -> GbPrint.print(Scoring.psi(List.of(0), List.of(1)));
+            case "scoring.458" -> GbPrint.print(Scoring.psi(List.of(0, 1), List.of(1, 1)));
+            case "decision.50" -> GbPrint.print(Decision.calibrate(0));
+            case "decision.54" -> GbPrint.print(Decision.calibrate(List.of(record())));
+            case "decision.63" -> GbPrint.print(Decision.calibrate(List.of(record("kind", "other"), record())));
+            case "decision.62" -> GbPrint.print(Decision.calibrate(List.of(record(), record())));
+            case "decision.67" -> GbPrint.print(Decision.calibrate(List.of(record("kind", "prior_action", "controlled", false), record())));
+            case "decision.66" -> GbPrint.print(Decision.calibrate(List.of(record("kind", "prior_action"), record())));
+            case "decision.72" -> GbPrint.print(Decision.calibrate(List.of(record("kind", "prior_action", "controlled", true), record())));
+            case "decision.88" -> GbPrint.print(Decision.calibrate(List.of(record("kind", "prior_action", "controlled", true, "effect", 1), record())));
+            case "decision.96" -> GbPrint.print(Decision.calibrate(List.of(ev, ev2)));
+            case "decision.103" -> GbPrint.print(Decision.calibrate(List.of(ev, ev3)));
+            case "decision.129" -> GbPrint.print(Decision.evaluate(record(), record(), List.of(), record()));
+            case "decision.133" -> GbPrint.print(Decision.evaluate(f, ctx, List.of(), record()));
+            case "decision.136" -> GbPrint.print(Decision.evaluate(f, ctx, opts, 0));
+            case "decision.140" -> GbPrint.print(Decision.evaluate(f, record(), opts, record()));
+            case "decision.159" -> GbPrint.print(Decision.evaluate(f, ctx, opts, record()));
+            case "decision.165" -> GbPrint.print(Decision.evaluate(f, ctx, opts, record("sizing", "invalid")));
+            case "decision.170" -> GbPrint.print(Decision.evaluate(f, ctx, opts, record("sizing", "aggregate")));
+            case "decision.182" -> GbPrint.print(Decision.evaluate(f, ctx, List.of(record()), record()));
+            case "decision.219" -> GbPrint.print(Decision.evaluate(f, ctx, opts, record("sizing", "leading_cell", "calibration", record())));
+            case "decision.224" -> GbPrint.print(Decision.evaluate(f, ctx, opts, record("sizing", "leading_cell", "calibration", record("low", 1, "high", 2, "estimate", 0))));
+            case "decision.239" -> GbPrint.print(Decision.evaluate(f, ctx, opts, record("sizing", "leading_cell")));
+            case "decision.246" -> GbPrint.print(Decision.evaluate(f, ctx, opts, record("sizing", "leading_cell", "sensitivity_range", List.of(2, 3))));
+            case "decision.294" -> GbPrint.print(Decision.evaluate(f, ctx, List.of(record("name", "action", "cost", 2000000000000L, "recovers", 0)), record("sizing", "leading_cell", "sensitivity_range", List.of(0, 2))));
+            case "decision.372" -> GbPrint.print(Decision.quantity(0));
+            case "decision.376" -> GbPrint.print(Decision.quantity(record()));
+            case "decision.385" -> GbPrint.print(Decision.quantity(record("parameter", record(), "map", IDENTITY, "model", "m")));
+            case "decision.392" -> GbPrint.print(Decision.quantity(record("parameter", record("estimate", 0, "low", 1, "high", 0), "map", IDENTITY, "model", "m")));
+            case "decision.405" -> GbPrint.print(Decision.quantity(record("parameter", record("estimate", 0, "low", 0, "high", 1), "map", 0, "model", "m")));
+            case "decision.436" -> GbPrint.print(Decision.quantity(record("parameter", record("estimate", 2, "low", 0, "high", 1), "map", LIMITED, "model", "m")));
+            case "decision.443" -> GbPrint.print(Decision.quantity(record("parameter", record("estimate", 1, "low", GbNumber.parse("1e-300"), "high", GbNumber.parse("1e300")), "map", IDENTITY, "model", "m")));
+            case "insight.38" -> GbPrint.print(Insight.explainChange(df, 0));
+            case "insight.48" -> GbPrint.print(Insight.explainChange(df, combine(s, record("null", UNKNOWN))));
+            case "insight.56" -> GbPrint.print(Insight.explainChange(df, combine(s, record("comparison", UNKNOWN))));
+            case "insight.62" -> GbPrint.print(Insight.explainChange(df, record()));
+            case "insight.66" -> GbPrint.print(Insight.explainChange(df, combine(s, record("comparison", "invalid"))));
+            case "insight.73" -> GbPrint.print(Insight.explainChange(df, combine(s, record("null", "invalid"))));
+            case "insight.79" -> GbPrint.print(Insight.explainChange(df, combine(s, record("dimensions", List.of()))));
+            case "insight.84" -> GbPrint.print(Insight.explainChange(Frame.fromRows(List.of()), s));
+            case "insight.89" -> GbPrint.print(Insight.explainChange(df, combine(s, record("dimensions", List.of("missing")))));
+            case "insight.95" -> GbPrint.print(Insight.explainChange(df, combine(s, record("measure", "missing"))));
+            case "insight.104" -> GbPrint.print(Insight.explainChange(df, combine(s, record("associations", List.of("missing")))));
+            case "insight.114" -> GbPrint.print(Insight.explainChange(makeFrame(1), s));
+            case "insight.155" -> GbPrint.print(Insight.explainChange(df, combine(s, record("alpha", 0))));
+            case "insight.177" -> GbPrint.print(Insight.explainChange(makeFrame(2), s));
+            case "insight.219" -> GbPrint.print(Insight.explainChange(df, combine(s, record("repetitions", GbNumber.parse("1.00000000000000001")))));
+            case "insight.230" -> GbPrint.print(Insight.explainChange(df, combine(s, record("max_causes", GbNumber.parse("1.99999999999999999")))));
+            case "insight.235" -> GbPrint.print(Insight.explainChange(df, combine(s, record("max_causes", GbNumber.parse("9223372036854775808")))));
+            case "insight.250" -> GbPrint.print(Insight.explainChange(df, combine(s, record("max_causes", 2))));
+            case "insight.278" -> GbPrint.print(Insight.explainChange(df, combine(s, record("null", "siblings_permuted", "draws", 199))));
+            case "insight.562" -> GbPrint.print(Insight.weigh(record(), List.of()));
+            case "insight.565" -> GbPrint.print(Insight.weigh(f, List.of()));
+            case "insight.575" -> GbPrint.print(Insight.weigh(record("contributors", List.of(record("clears", false)), "search", record("dimensions", List.of("cell"))), List.of(record())));
+            case "insight.584" -> GbPrint.print(Insight.weigh(f, List.of(record())));
+            case "insight.682" -> GbPrint.print(Insight.weigh(f, List.of(record("predicts", record("missing", "0"), "discriminator", "test"))));
+            case "insight.1040" -> GbPrint.print(Insight.explainChange(df, combine(s, record("null", "siblings_permuted", "permute_seed", GbNumber.parse("0.5")))));
+            case "finio_pain001.449" -> GbPrint.print(FinioPain001.writeDoc(AutomationLabLibraryWitness.read(ROOT.resolve("tests/finio/pain/wrong_currency.xml"))));
+            case "finio_pain001.251", "finio_pain001.188" -> {
+                var transaction = "<CdtTrfTxInf><Amt><InstdAmt Ccy=\"EUR\">4611686018427.387904</InstdAmt></Amt></CdtTrfTxInf>";
+                var blocks = scenario.endsWith(".251") ? "<PmtInf>" + transaction + transaction + "</PmtInf>"
+                        : ("<PmtInf>" + transaction + "</PmtInf>").repeat(2);
+                var xml = "<Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.001.001.03\"><CstmrCdtTrfInitn>"
+                        + blocks + "</CstmrCdtTrfInitn></Document>";
+                var registry = AutomationLabLibraryWitness.registry();
+                var doc = Finio.readText(registry, new Finio.Raw(xml), Map.of());
+                GbPrint.print(FinioPain001.validateDoc(doc));
+            }
+            case "scoring.woe-overflow" -> {
+                GbPrint.print(Scoring.woeTable(List.of(record("label", "x", "goods", 9223372036854775807L, "bads", 9223372036854775807L, "n", 2)), record("orientation", "good_bad", "smoothing", 1)));
+                GbPrint.print(Scoring.woeTable(List.of(record("label", "x", "goods", 9223372036854775806L, "bads", 9223372036854775806L, "n", 2), record("label", "y", "goods", 2, "bads", 2, "n", 4)), record("orientation", "good_bad")));
+            }
+            case "scoring.points-overflow" -> {
+                GbPrint.print(Scoring.pointsOf(record("offset", 0, "factor", 9223372036854775807L), 2));
+                GbPrint.print(Scoring.pointsOf(record("offset", 9223372036854775807L, "factor", 1), 1));
+                GbPrint.print(Scoring.logOddsOf(record("offset", -1, "factor", 2), 9223372036854775807L));
+            }
+            case "decision.benefit-overflow" -> GbPrint.print(Decision.evaluate(f, ctx, List.of(record("name", "action", "cost", 0, "recovers", 9223372036854775807L)), record("sizing", "leading_cell", "sensitivity_range", List.of(1, 1))).get("expected_value"));
+            case "decision.ev-overflow" -> GbPrint.print(Decision.evaluate(f, ctx, List.of(record("name", "action", "cost", -1, "benefit", 9223372036854775807L)), record()).get("expected_value"));
+            case "decision.quantity-overflow" -> GbPrint.print(Decision.quantity(record("parameter", record("estimate", 1, "low", 1, "high", 9223372036854775807L), "map", IDENTITY, "model", "m")));
+            case "insight.wide-repetitions" -> GbPrint.print(Insight.explainChange(df, combine(s, record("repetitions", 9223372036854775807L))).get("search"));
+            case "insight.insufficient-wide-draws" -> GbPrint.print(Insight.explainChange(df, combine(s, record("null", "siblings_permuted", "repetitions", 9223372036854775807L, "draws", 2147483648L))).get("search"));
+            case "insight.wide-changes" -> {
+                var rows = List.of(record("cell", "a", "p", "old", "v", -1), record("cell", "a", "p", "new", "v", 9223372036854775807L), record("cell", "b", "p", "new", "v", 4000000000L), record("cell", "c", "p", "new", "v", 1), record("cell", "d", "p", "new", "v", 2));
+                GbPrint.print(Insight.explainChange(Frame.fromRows(rows), s).get("observation"));
+            }
+            case "insight.square" -> {
+                var rows = List.of(record("cell", "a", "p", "new", "v", 4000000000L), record("cell", "b", "p", "new", "v", 1), record("cell", "c", "p", "new", "v", 2), record("cell", "d", "p", "new", "v", 3));
+                GbPrint.print(Insight.explainChange(Frame.fromRows(rows), s).get("strength"));
+            }
+            case "boundary.scoring" -> {
+                GbPrint.print(Scoring.binNumeric(List.of(GbNumber.parse("0.99999999999999999"), GbNumber.parse("1.00000000000000001"), GbNumber.parse("0.99999999999999999e0")), List.of(0, 1, 0), List.of(1)));
+                GbPrint.print(Scoring.auc(List.of(9223372036854775807L, GbNumber.parse("9223372036854775808"), GbNumber.parse("9223372036854775809")), List.of(0, 1, 0)));
+                GbPrint.print(Scoring.psi(List.of(2147483647, 2147483648L, 2147483649L), List.of(2147483647, 2147483648L, 2147483649L)));
+            }
+            default -> throw new IllegalArgumentException(scenario);
+        }
+    }
+}

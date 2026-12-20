@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.gbasic.migration.runtime.GbFunction;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
@@ -27,30 +28,34 @@ public final class Decision {
     }
 
     public static Map<String, Object> calibrate(Object evidences) {
-        if (!(evidences instanceof List<?> es)) throw error(50, "decision.calibrate expects an array of evidence");
+        if (!(evidences instanceof List<?> es)) throw M.error(50, 13, "decision.calibrate expects an array of evidence");
         int n = es.size();
-        if (n < 2) throw error(54, "decision.calibrate: " + n + " observation is not a calibration -- an interval needs"
+        if (n < 2) throw M.error(54, 13, "decision.calibrate: " + n + " observation is not a calibration -- an interval needs"
                 + " at least two, and a single measurement offers no way to tell a real effect from the one time it happened to work");
         List<Object> effects = new ArrayList<>();
         Object about = UNKNOWN;
         for (int i = 0; i < n; i++) {
             Object e = es.get(i);
             String label = "decision.calibrate: item " + (i + 1);
+            if (e instanceof Map<?, ?> && get(e, "kind") == UNKNOWN)
+                throw M.error(1003, 62, 13, "unknown cannot be used as a condition");
             if (!(e instanceof Map<?, ?>) || !"prior_action".equals(get(e, "kind")))
-                throw error(63, label + " is not evidence from reasoning.as_evidence");
-            if (!Boolean.TRUE.equals(get(e, "controlled"))) throw error(67, label
+                throw M.error(63, 17, label + " is not evidence from reasoning.as_evidence");
+            if (get(e, "controlled") == UNKNOWN)
+                throw M.error(1003, 66, 13, "unknown cannot be used as a condition");
+            if (!Boolean.TRUE.equals(get(e, "controlled"))) throw M.error(67, 17, label
                     + " is not controlled -- calibrating from what merely happened next reproduces the regression it measured (R10)");
             Object effect = get(e, "effect");
-            if (effect == UNKNOWN) throw error(72, label + " has no measured effect");
+            if (effect == UNKNOWN) throw M.error(72, 17, label + " has no measured effect");
             effects.add(effect);
             Object a = get(e, "about");
-            if (!(a instanceof Map<?, ?>) || get(a, "measure") == UNKNOWN) throw error(88, label
+            if (!(a instanceof Map<?, ?>) || get(a, "measure") == UNKNOWN) throw M.error(88, 17, label
                     + " does not say what it was about, so nothing can tell whether it belongs in this pool (design R16)");
             if (i == 0) about = a;
-            if (!eq(get(a, "measure"), get(about, "measure"))) throw error(96, label + " measures "
+            if (!eq(get(a, "measure"), get(about, "measure"))) throw M.error(96, 17, label + " measures "
                     + text(get(a, "measure")) + " and item 1 measures " + text(get(about, "measure"))
                     + " -- these are not observations of one quantity, and their average is not an estimate of anything (design R16)");
-            if (!eq(get(a, "intervention"), get(about, "intervention"))) throw error(103, label + " is about "
+            if (!eq(get(a, "intervention"), get(about, "intervention"))) throw M.error(103, 17, label + " is about "
                     + text(get(a, "intervention")) + " and item 1 about " + text(get(about, "intervention"))
                     + " -- calibrating one intervention from another's outcomes answers a question nobody asked, confidently (design R16)");
         }
@@ -62,14 +67,18 @@ public final class Decision {
     }
 
     public static Map<String, Object> evaluate(Object finding, Object context, Object alternatives, Object spec) {
+        return M.withWarnings(() -> evaluateImpl(finding, context, alternatives, spec));
+    }
+
+    private static Map<String, Object> evaluateImpl(Object finding, Object context, Object alternatives, Object spec) {
         Object observation = get(finding, "observation");
-        if (!(finding instanceof Map<?, ?>) || observation == UNKNOWN) throw error(129, "decision.evaluate expects a Finding");
+        if (!(finding instanceof Map<?, ?>) || observation == UNKNOWN) throw M.error(129, 13, "decision.evaluate expects a Finding");
         Reasoning.checkContext(context, "decision.evaluate");
         if (!(alternatives instanceof List<?> options) || options.isEmpty())
-            throw error(133, "decision.evaluate expects a non-empty array of alternatives");
-        if (!(spec instanceof Map<?, ?>)) throw error(136, "decision.evaluate expects a spec record");
+            throw M.error(133, 13, "decision.evaluate expects a non-empty array of alternatives");
+        if (!(spec instanceof Map<?, ?>)) throw M.error(136, 13, "decision.evaluate expects a spec record");
         Object authority = get(context, "authority"), limit = get(authority, "spend_limit");
-        if (authority == UNKNOWN || limit == UNKNOWN) throw error(140, "decision.evaluate: the context needs an authority with a"
+        if (authority == UNKNOWN || limit == UNKNOWN) throw M.error(140, 13, "decision.evaluate: the context needs an authority with a"
                 + " spend_limit -- an unset authority means NOTHING may execute, and leaving it out would silently mean the opposite (design §7)");
 
         boolean recovery = options.stream().anyMatch(a -> get(a, "recovers") != UNKNOWN);
@@ -77,10 +86,10 @@ public final class Decision {
         Object loss = integer(0);
         String quantity = "none";
         if (recovery) {
-            if (sizing == UNKNOWN) throw error(159, "decision.evaluate: an alternative sized by `recovers` needs a declared"
+            if (sizing == UNKNOWN) throw M.error(158, 17, "decision.evaluate: an alternative sized by `recovers` needs a declared"
                     + " `sizing` -- one of " + String.join(", ", sizings())
                     + ". They are different numbers and pick opposite actions (design R9)");
-            if (!sizings().contains(sizing)) throw error(165, "decision.evaluate: sizing must be one of "
+            if (!sizings().contains(sizing)) throw M.error(164, 17, "decision.evaluate: sizing must be one of "
                     + String.join(", ", sizings()) + " (got " + text(sizing) + ")");
             quantity = (String) sizing;
             loss = size(finding, quantity);
@@ -89,13 +98,13 @@ public final class Decision {
         Map<String, Object> best = null;
         for (int i = 0; i < options.size(); i++) {
             Object a = options.get(i), name = get(a, "name"), cost = get(a, "cost");
-            if (name == UNKNOWN || cost == UNKNOWN) throw error(182, "decision.evaluate: alternative " + (i + 1) + " needs a name and a cost");
-            Object benefit = benefit(a, loss, null, 189);
-            Object value = M.sub(benefit, cost, 193);
+            if (name == UNKNOWN || cost == UNKNOWN) throw M.error(183, 17, "decision.evaluate: alternative " + (i + 1) + " needs a name and a cost");
+            Object benefit = benefit(a, loss, null, 190);
+            Object value = M.sub(benefit, cost, 194);
             var row = record("name", name, "cost", cost, "benefit", benefit, "expected_value", value,
-                    "within_authority", M.le(cost, limit, 194));
+                    "within_authority", M.le(cost, limit, 195));
             scored.add(row);
-            if (best == null || M.lt(best.get("expected_value"), value, 199)) best = row;
+            if (best == null || M.lt(best.get("expected_value"), value, 200)) best = row;
         }
         Object recommendation = best.get("name"), cost = best.get("cost");
         boolean within = Boolean.TRUE.equals(best.get("within_authority"));
@@ -109,19 +118,19 @@ public final class Decision {
             String from = "a range the caller declared";
             if (calibration != UNKNOWN) {
                 Object low = get(calibration, "low"), high = get(calibration, "high"), base = get(calibration, "estimate");
-                if (low == UNKNOWN || high == UNKNOWN) throw error(219, "decision.evaluate: a calibration needs low and high");
-                if (eq(base, integer(0))) throw error(224,
+                if (low == UNKNOWN || high == UNKNOWN) throw M.error(233, 21, "decision.evaluate: a calibration needs low and high");
+                if (eq(base, integer(0))) throw M.error(237, 21,
                         "decision.evaluate: the calibrated estimate is zero, so it cannot scale an assumed recovery");
                 from = "the calibrated interval, from " + text(get(calibration, "n")) + " controlled outcomes";
-                GbNumber lo = M.div(low, base, 230), hi = M.div(high, base, 230);
-                range = List.of(M.lt(integer(1), lo, 231) ? integer(1) : lo,
-                        M.lt(hi, integer(1), 234) ? integer(1) : hi);
+                GbNumber lo = M.div(low, base, 242, 35), hi = M.div(high, base, 242, 55);
+                range = List.of(M.lt(integer(1), lo, 243) ? integer(1) : lo,
+                        M.lt(hi, integer(1), 246) ? integer(1) : hi);
             }
-            if (range == UNKNOWN) throw error(239, "decision.evaluate: an alternative sized by `recovers` needs a"
+            if (range == UNKNOWN) throw M.error(251, 17, "decision.evaluate: an alternative sized by `recovers` needs a"
                     + " `sensitivity_range` to be assured over. A recommendation with no sensitivity is the"
                     + " \"Option A is best\" output this layer exists to improve on");
-            if (!(range instanceof List<?> rng) || rng.size() != 2 || M.lt(integer(1), rng.get(0), 245)
-                    || M.lt(rng.get(1), integer(1), 245)) throw error(246, "decision.evaluate: sensitivity_range must be [lo, hi]"
+            if (!(range instanceof List<?> rng) || rng.size() != 2 || M.lt(integer(1), rng.get(0), 264, 42)
+                    || M.lt(rng.get(1), integer(1), 264, 56)) throw M.error(265, 17, "decision.evaluate: sensitivity_range must be [lo, hi]"
                     + " with lo <= 1 <= hi -- it scales the assumed recoveries, so a range excluding 1 never visits the"
                     + " assumption the recommendation was made under");
             Object previous = "";
@@ -141,7 +150,7 @@ public final class Decision {
                             "the cost of every alternative", "the set of alternatives considered"),
                     "is_not", "not a probability that the recommendation is right, and not a statement about anything held fixed above");
             Object nominal = winner(options, loss, integer(1), 574);
-            if (!eq(nominal, recommendation)) throw error(294, "decision.evaluate: the sensitivity sweep disagrees with"
+            if (!eq(nominal, recommendation)) throw M.error(305, 17, "decision.evaluate: the sensitivity sweep disagrees with"
                     + " the point estimate at the nominal assumption (" + text(nominal) + " against " + text(recommendation)
                     + ") -- one of them is wrong and the recommendation cannot be trusted either way");
         }
@@ -186,7 +195,7 @@ public final class Decision {
                     + text(get(get(finding, "search"), "cells")) + " cells";
             value = get(((List<?>) get(finding, "contributors")).get(0), "change");
         }
-        if (!established) throw error(170, "decision.evaluate: sized off the " + sizing + ", which"
+        if (!established) throw M.error(170, 17, "decision.evaluate: sized off the " + sizing + ", which"
                 + " this finding did not establish -- " + text(why)
                 + ". Size off something the evidence supports, or gather more evidence (design R9)");
         return value;
@@ -196,9 +205,10 @@ public final class Decision {
         Object benefit = get(option, "benefit"), recovers = get(option, "recovers");
         if (benefit != UNKNOWN) return benefit;
         if (recovers == UNKNOWN) return integer(0);
-        GbNumber product = M.mul(loss, recovers, line);
-        if (scale != null) product = M.mul(product, scale, line);
-        return M.sub(integer(0), product, line);
+        int offset = line == 543 ? 4 : 0;
+        GbNumber product = M.mul(loss, recovers, line, 40 + offset);
+        if (scale != null) product = M.mul(product, scale, line, 56 + offset);
+        return M.sub(integer(0), product, line, 33 + offset);
     }
 
     private static Object winner(List<?> options, Object loss, GbNumber scale, int line) {
@@ -215,18 +225,22 @@ public final class Decision {
     }
 
     public static Map<String, Object> quantity(Object spec) {
-        if (!(spec instanceof Map<?, ?>)) throw error(372, "decision.quantity expects a record");
+        return M.withWarnings(() -> quantityImpl(spec));
+    }
+
+    private static Map<String, Object> quantityImpl(Object spec) {
+        if (!(spec instanceof Map<?, ?>)) throw M.error(372, 13, "decision.quantity expects a record");
         for (String f : List.of("parameter", "map", "model")) {
-            if (get(spec, f) == UNKNOWN) throw error(376, "decision.quantity needs a " + f
+            if (get(spec, f) == UNKNOWN) throw M.error(376, 17, "decision.quantity needs a " + f
                     + " -- `model` names the relationship being relied on, which is the thing a reader has to be able to argue with");
         }
         Object par = get(spec, "parameter");
         for (String f : List.of("estimate", "low", "high")) {
-            if (get(par, f) == UNKNOWN) throw error(385, "decision.quantity: the parameter needs a " + f
+            if (get(par, f) == UNKNOWN) throw M.error(385, 17, "decision.quantity: the parameter needs a " + f
                     + " -- a point estimate alone cannot say whether the model still applies across the range the evidence supports");
         }
         Object low = get(par, "low"), high = get(par, "high"), f = get(spec, "map"), model = get(spec, "model");
-        if (M.lt(high, low, 391)) throw error(392, "decision.quantity: the parameter interval is inverted");
+        if (M.lt(high, low, 391)) throw M.error(392, 13, "decision.quantity: the parameter interval is inverted");
         Object broke = UNKNOWN, min = UNKNOWN, max = UNKNOWN;
         for (int k = 0; k <= 100; k++) {
             GbNumber v = point(low, high, k, 100, 404);
@@ -245,7 +259,7 @@ public final class Decision {
                         + ", where this model is undefined, so there is no quantity to recommend. A point estimate would have answered "
                         + (estimate == UNKNOWN ? "nothing" : text(M.n(estimate, 424).round(2))) + " with a straight face",
                 "parameter", par);
-        if (estimate == UNKNOWN) throw error(436, "decision.quantity: the model is undefined at the estimate itself");
+        if (estimate == UNKNOWN) throw M.error(436, 13, "decision.quantity: the model is undefined at the estimate itself");
         GbNumber ps = integer(1), qs = integer(1);
         if (!eq(low, integer(0)) && !eq(high, integer(0))) {
             ps = M.abs(M.div(low, high, 441), 441);
@@ -261,11 +275,15 @@ public final class Decision {
     private static Object apply(Object map, GbNumber value) {
         if (map instanceof Function<?, ?> fn) return ((Function<GbNumber, ?>) fn).apply(value);
         if (map instanceof GbFunction fn) return fn.invoke(value);
-        throw error(405, "expected a function");
+        throw M.error(1003, 405, 13, "undefined function: f -- no function, library function or builtin of that name is in scope"
+                + " at this call (has_builtin(\"f\") asks without raising)");
     }
 
     private static GbNumber point(Object low, Object high, int k, int steps, int line) {
-        return M.add(low, M.div(M.mul(M.sub(high, low, line), integer(k), line), integer(steps), line), line);
+        boolean quantity = line == 404;
+        var span = M.sub(high, low, line, quantity ? 43 : 30);
+        var scaled = M.mul(span, integer(k), line, quantity ? 57 : 36);
+        return M.add(low, M.div(scaled, integer(steps), line, quantity ? 61 : 40), line, quantity ? 28 : 24);
     }
 
     static Object get(Object map, String name) {
@@ -281,17 +299,29 @@ public final class Decision {
         return x != null && y != null ? x.compare(y) == GbNumber.Order.EQUAL : java.util.Objects.equals(a, b);
     }
 
-    private static GbRuntimeException error(int line, String message) {
-        return M.error(line, 13, message);
-    }
-
     static final class Numbers {
         private final String source;
+        private final ThreadLocal<java.util.Set<Long>> warningSites = new ThreadLocal<>();
 
         Numbers(String source) { this.source = source; }
 
+        <T> T withWarnings(Supplier<T> run) {
+            var previous = warningSites.get();
+            if (previous != null) return run.get();
+            warningSites.set(new java.util.HashSet<>());
+            try {
+                return run.get();
+            } finally {
+                warningSites.remove();
+            }
+        }
+
         GbRuntimeException error(int line, int col, String message) {
-            return new GbRuntimeException(2000, message, source, line, col);
+            return error(2000, line, col, message);
+        }
+
+        GbRuntimeException error(int code, int line, int col, String message) {
+            return new GbRuntimeException(code, message, source, line, col);
         }
 
         static GbNumber number(Object v) {
@@ -305,31 +335,114 @@ public final class Decision {
 
         GbNumber n(Object v, int line) {
             GbNumber n = number(v);
-            if (n == null) throw error(line, 9, "expected a number");
+            if (n == null) throw error(1003, line, column(line), "expected a number");
             return n;
         }
 
         double d(Object v, int line) { return n(v, line).doubleValue(); }
 
-        boolean lt(Object a, Object b, int line) { return n(a, line).compare(n(b, line)) == GbNumber.Order.LESS; }
+        boolean lt(Object a, Object b, int line) { return lt(a, b, line, column(line)); }
+        boolean lt(Object a, Object b, int line, int column) {
+            if (a instanceof Map<?, ?> || b instanceof Map<?, ?>)
+                throw error(1003, line, column, "records support only = and !=");
+            return n(a, line).compare(n(b, line)) == GbNumber.Order.LESS;
+        }
         boolean le(Object a, Object b, int line) { return lt(a, b, line) || eq(a, b); }
-        GbNumber add(Object a, Object b, int line) { return op(a, b, ADD, line); }
-        GbNumber sub(Object a, Object b, int line) { return op(a, b, SUBTRACT, line); }
-        GbNumber mul(Object a, Object b, int line) { return op(a, b, MULTIPLY, line); }
+        GbNumber add(Object a, Object b, int line) { return add(a, b, line, column(line)); }
+        GbNumber sub(Object a, Object b, int line) { return sub(a, b, line, column(line)); }
+        GbNumber mul(Object a, Object b, int line) { return mul(a, b, line, column(line)); }
+        GbNumber add(Object a, Object b, int line, int col) { return op(a, b, ADD, line, col); }
+        GbNumber sub(Object a, Object b, int line, int col) { return op(a, b, SUBTRACT, line, col); }
+        GbNumber mul(Object a, Object b, int line, int col) { return op(a, b, MULTIPLY, line, col); }
         GbNumber abs(Object v, int line) { GbNumber x = n(v, line); return lt(x, integer(0), line) ? x.negate() : x; }
 
         GbNumber div(Object a, Object b, int line) {
-            try { return n(a, line).divide(n(b, line)); }
-            catch (ArithmeticException ex) { throw error(line, 9, ex.getMessage()); }
+            return div(a, b, line, column(line));
         }
 
-        private GbNumber op(Object a, Object b, GbNumber.Operator op, int line) {
-            GbNumber x = n(a, line), y = n(b, line);
-            return x.calculate(op, y, code -> System.err.println("warning: this " + switch (op) {
-                case ADD -> "sum"; case SUBTRACT -> "difference"; case MULTIPLY -> "product";
-            } + " of two exact " + (x.kind() == GbNumber.Kind.INTEGER && y.kind() == GbNumber.Kind.INTEGER ? "integers" : "numbers")
-                    + " does not fit a whole number the runtime can hold, so the answer is approximate from here on at "
-                    + source + ":" + line + ":9 [" + code + "]"));
+        GbNumber div(Object a, Object b, int line, int col) {
+            try { return operand(a, b, "/", line, col).divide(operand(b, a, "/", line, col)); }
+            catch (ArithmeticException ex) { throw error(1002, line, col, ex.getMessage()); }
+        }
+
+        private GbNumber operand(Object value, Object other, String op, int line, int col) {
+            if (value == UNKNOWN || other == UNKNOWN)
+                throw error(1003, line, col, "unknown cannot be used in arithmetic");
+            GbNumber n = number(value);
+            if (n != null) return n;
+            String kind = value instanceof Map<?, ?> ? "record" : value instanceof List<?> ? "array"
+                    : value instanceof String ? "string" : value instanceof Boolean ? "boolean" : "nothing";
+            throw error(1003, line, col, "arithmetic operator '" + op + "' expected number but got " + kind);
+        }
+
+        private GbNumber op(Object a, Object b, GbNumber.Operator op, int line, int col) {
+            String symbol = switch (op) { case ADD -> "+"; case SUBTRACT -> "-"; case MULTIPLY -> "*"; };
+            GbNumber x = operand(a, b, symbol, line, col), y = operand(b, a, symbol, line, col);
+            return x.calculate(op, y, code -> {
+                var sites = warningSites.get();
+                if (sites != null && !sites.add(((long) line << 32) | col)) return;
+                System.err.println("warning: this " + switch (op) {
+                    case ADD -> "sum"; case SUBTRACT -> "difference"; case MULTIPLY -> "product";
+                } + " of two exact " + (x.kind() == GbNumber.Kind.INTEGER && y.kind() == GbNumber.Kind.INTEGER ? "integers" : "numbers")
+                        + " does not fit a whole number the runtime can hold, so the answer is approximate from here on at "
+                        + source + ":" + line + ":" + col + " [" + code + "]");
+            });
+        }
+
+        private int column(int line) {
+            if (source.equals("stdlib/decision.bas")) {
+                return switch (line) {
+                    case 110, 111, 115, 420 -> 9;
+                    case 194 -> 54;
+                    case 195 -> 58;
+                    case 200, 391 -> 23;
+                    case 243, 442 -> 27;
+                    case 246 -> 27;
+                    case 411, 414 -> 42;
+                    case 424 -> 17;
+                    case 429 -> 62;
+                    case 441 -> 41;
+                    case 443 -> 32;
+                    case 448 -> 33;
+                    case 454 -> 41;
+                    case 476 -> 73;
+                    case 546 -> 30;
+                    case 547 -> 23;
+                    case 577 -> 26;
+                    case 578 -> 19;
+                    default -> throw new IllegalArgumentException("No decision source position for line " + line);
+                };
+            }
+            return switch (line) {
+                case 121 -> 46;
+                case 123, 124, 310, 381, 888, 900, 901, 985, 1050, 1051 -> 9;
+                case 129 -> 37;
+                case 130 -> 35;
+                case 1004 -> 36;
+                case 132 -> 25;
+                case 154 -> 45;
+                case 219, 230 -> 12;
+                case 233, 446, 467 -> 27;
+                case 234 -> 18;
+                case 276 -> 26;
+                case 361, 364 -> 18;
+                case 442 -> 9;
+                case 454 -> 34;
+                case 506 -> 23;
+                case 766 -> 47;
+                case 772, 780 -> 59;
+                case 775 -> 45;
+                case 799, 1027 -> 31;
+                case 820 -> 30;
+                case 821 -> 30;
+                case 822 -> 24;
+                case 823 -> 15;
+                case 912, 913 -> 19;
+                case 999, 1001 -> 33;
+                case 1010 -> 31;
+                case 1072 -> 52;
+                default -> throw new IllegalArgumentException("No insight source position for line " + line);
+            };
         }
 
         double mean(List<?> values, int line) {

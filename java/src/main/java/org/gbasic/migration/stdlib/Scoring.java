@@ -107,8 +107,8 @@ public final class Scoring {
         GbNumber totalGood = ZERO;
         GbNumber totalBad = ZERO;
         for (Object b : bins) {
-            totalGood = add(add(totalGood, get(b, "goods"), 232), smoothing, 232);
-            totalBad = add(add(totalBad, get(b, "bads"), 233), smoothing, 233);
+            totalGood = arithmetic(arithmetic(totalGood, get(b, "goods"), ADD, 232, 37), smoothing, ADD, 232, 47);
+            totalBad = arithmetic(arithmetic(totalBad, get(b, "bads"), ADD, 233, 35), smoothing, ADD, 233, 44);
         }
         if (le(totalGood, ZERO, 235) || le(totalBad, ZERO, 235))
             throw error(236, "scoring.woe_table: the population has " + totalGood + " goods and " + totalBad + " bads");
@@ -279,6 +279,8 @@ public final class Scoring {
 
     private static boolean lt(Object a, Object b, int line) {
         if (a instanceof String x && b instanceof String y) return x.compareTo(y) < 0;
+        if (a instanceof Map<?, ?> || b instanceof Map<?, ?>)
+            throw new GbError("records support only = and !=", 1003, "stdlib/scoring.bas", line, column(line));
         return num(a, line).compare(num(b, line)) == GbNumber.Order.LESS;
     }
 
@@ -310,14 +312,11 @@ public final class Scoring {
     }
 
     private static GbNumber arithmetic(Object a, Object b, GbNumber.Operator action, int line) {
+        return arithmetic(a, b, action, line, line == 426 && action == MULTIPLY ? 38 : column(line));
+    }
+
+    private static GbNumber arithmetic(Object a, Object b, GbNumber.Operator action, int line, int column) {
         GbNumber x = num(a, line), y = num(b, line);
-        int column = switch (line) {
-            case 446, 447 -> 21;
-            case 418 -> 29;
-            case 426 -> action == MULTIPLY ? 48 : 31;
-            case 430 -> 24;
-            default -> 9;
-        };
         return x.calculate(action, y, code -> System.err.println("warning: this " + switch (action) {
             case ADD -> "sum"; case SUBTRACT -> "difference"; case MULTIPLY -> "product";
         } + " of two exact " + (x.kind() == GbNumber.Kind.INTEGER && y.kind() == GbNumber.Kind.INTEGER
@@ -329,7 +328,7 @@ public final class Scoring {
         try {
             return num(a, line).divide(num(b, line));
         } catch (ArithmeticException ex) {
-            throw error(line, ex.getMessage());
+            throw new GbError(ex.getMessage(), 1002, "stdlib/scoring.bas", line, line == 430 ? 34 : column(line));
         }
     }
 
@@ -348,6 +347,27 @@ public final class Scoring {
     }
 
     private static GbError error(int line, String message) {
-        return new GbError(message, 0, "stdlib/scoring.bas", line, line == 38 ? 13 : 13);
+        return new GbError(message, 2000, "stdlib/scoring.bas", line, column(line));
+    }
+
+    private static int column(int line) {
+        return switch (line) {
+            case 61, 95, 144, 147, 162, 250, 407, 458 -> 17;
+            case 281 -> 9;
+            case 94, 244 -> 24;
+            case 121 -> 18;
+            case 243 -> 25;
+            case 255, 456, 463 -> 27;
+            case 256, 426 -> 26;
+            case 264, 430, 446, 447 -> 21;
+            case 267 -> 45;
+            case 328 -> 46;
+            case 370 -> 50;
+            case 411, 417 -> 30;
+            case 418 -> 37;
+            case 449 -> 15;
+            case 455 -> 29;
+            default -> 13;
+        };
     }
 }

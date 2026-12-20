@@ -125,7 +125,7 @@ public final class FinioPain001 {
                 if (total == null) {
                     total = t.total;
                     currency = t.currency;
-                } else if (currency.equals(t.currency)) total = total.add(t.total);
+                } else if (currency.equals(t.currency)) total = addMoney(total, t.total, 188);
                 else {
                     usable = false;
                     issues.add(issue("mixed_currency_message", index, "this payment block is in " + t.currency
@@ -180,9 +180,17 @@ public final class FinioPain001 {
                 problems.add(issue("mixed_currency_block", i, "this payment block mixes " + ccy + " and "
                         + GbPrint.format(a.get("currency"))
                         + ", and a control sum carries no currency of its own -- so it can total only one"));
-            } else total = total.add((Money) a.get("value"));
+            } else total = addMoney(total, (Money) a.get("value"), 251);
         }
         return new BlockTotal(total, ccy, usable, problems);
+    }
+
+    private static Money addMoney(Money left, Money right, int line) {
+        try {
+            return left.add(right);
+        } catch (ArithmeticException ex) {
+            throw new GbRuntimeException(1003, ex.getMessage(), "stdlib/finio_pain001.bas", line, 35);
+        }
     }
 
     private static void checkCount(List<Map<String, Object>> issues, Map<?, ?> f, long want, int i, String code, String phrase) {
@@ -274,7 +282,7 @@ public final class FinioPain001 {
         var c = classifyWrite(doc);
         if ("impossible".equals(c.get("classification"))) throw new GbRuntimeException(2000,
                 "finio_pain001: this document cannot be written under the SEPA credit transfer scheme -- " + c.get("why"),
-                "stdlib/finio_pain001.bas", 449, 9);
+                "stdlib/finio_pain001.bas", 446, 9);
         List<Map<String, Object>> notes = new ArrayList<>();
         for (Object obj : (List<?>) c.get("losses")) {
             Map<?, ?> l = (Map<?, ?>) obj;

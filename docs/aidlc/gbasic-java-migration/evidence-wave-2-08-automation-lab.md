@@ -75,7 +75,7 @@ No original BASIC source or golden was edited.
 The staged data-handling diff scan against
 `origin/devin/1797735878-java-migration` reported clean.
 
-This is fixture-level parity, not a claim of parity for every input.
+At the original migration commit, this was fixture-level parity, not a claim of parity for every input.
 Some Java library refusals and arithmetic warning sites use generic column
 positions rather than token positions; only the measured witnesses establish
 diagnostic parity. Extreme permutation seeds/draw counts and other Finio
@@ -85,3 +85,95 @@ stderr parity. The prepass differential covers missing FY2024 input but
 not other OS read failures. These are verification gaps, not scope deferrals.
 Snyk CLI, Semgrep and Gitleaks were not installed; the repository's full
 two-lane native push gate was not run.
+
+## PR #53 diagnostic follow-up
+
+After installing `bison libpcre2-dev pkg-config libxml2-dev
+libcurl4-openssl-dev libssl-dev`, `make clean && make` exited 0 and
+`./gbasic --modules` reported `crypto built OpenSSL's libcrypto`.
+`cd java && mvn -B verify`: **1251 tests, 0 failures, 0 errors, 0 skipped;
+BUILD SUCCESS**.
+
+The [native caller](../../../java/src/test/resources/wave-2-08-diagnostics.bas)
+and [probe table](../../../java/src/test/resources/wave-2-08-diagnostics.tsv)
+cover 102 scenarios. The four TSV fields are scenario, exit status, stdout,
+and stderr; literal `\n` encodes a newline and `-` marks empty stderr.
+JUnit compares the full strings
+and status, including warning order. To reproduce one row, from the repo root:
+
+```sh
+case_id=scoring.woe-overflow # or any first-column table ID
+GBASIC_PATH=stdlib ./gbasic java/src/test/resources/wave-2-08-diagnostics.bas "$case_id" \
+  > "$HOME/native.out" 2> "$HOME/native.err"
+printf '%s\n' "$?" > "$HOME/native.status"
+(cd java && mvn -B -Dtest=AutomationLabDiagnosticsTest,AutomationLabMigrationTest test)
+```
+
+| Source | Previous Java location | Native locations exercised by the probe table (line:column) |
+|---|---|---|
+| `stdlib/scoring.bas` | Generic refusal/warning columns and unlocated division | 38:13, 50:13, 61:17, 66:13, 86:13, 91:13, 94:24, 95:17, 121:18, 134:13, 139:13, 144:17, 147:17, 162:17, 209:13, 212:13, 216:13, 226:13, 232:37, 232:47, 233:35, 233:44, 236:13, 243:25, 244:24, 250:17, 267:45, 281:9, 299:13, 328:46, 360:13, 370:50, 403:13, 407:17, 412:13, 415:13, 426:26, 426:38, 430:21, 430:34, 440:13, 450:13, 458:17 |
+| `stdlib/decision.bas` | Generic :13 refusals and :9 arithmetic | 50:13, 54:13, 62:13, 63:17, 66:13, 67:17, 72:17, 88:17, 96:17, 103:17, 129:13, 133:13, 136:13, 140:13, 158:17, 164:17, 170:17, 183:17, 190:40, 194:54, 233:21, 237:21, 251:17, 265:17, 305:17, 372:13, 376:17, 385:17, 392:13, 404:57, 405:13, 436:13, 443:32, 543:44, 574:40 |
+| `stdlib/insight.bas` | Generic :13 refusals and shared :9 arithmetic | 38:13, 48:21, 56:21, 62:17, 66:13, 73:13, 79:13, 84:13, 89:17, 95:17, 104:17, 114:13, 121:46, 130:35, 155:13, 177:13, 219:13, 230:13, 235:13, 250:13, 278:17, 281:41, 310:61, 454:34, 478:13, 562:13, 565:13, 575:13, 584:17, 682:17, 821:34, 822:38, 913:23, 1040:9 |
+| `stdlib/finio_pain001.bas` | Unlocated Money overflow and write refusal at 449:9 | 188:35, 251:35, 446:9 |
+| `examples/mdna_prepass_test.bas`, `examples/../stdlib/mdna.bas` | Missing-file case only | 10:5, 11:5, and 33:9 (file matrix below) |
+| `examples/edgar/monitor_alerts.bas` | Already located | 51:5 [2102], original witness |
+| Sales decline and MD&A panel | No generic diagnostic renderer in these ports | Original standalone goldens unchanged |
+
+Boundary cases in the probe table include exact decimals on both sides of 1
+and exponent spelling of the below-1 cutoff (scoring binning); counts around
+2^31 (PSI and the early draw-coverage guard); integer values on both sides of
+2^63 (AUC and max causes); overflow in scoring, decision, insight, and payment
+totals; a direct zero guard, an underflowed `1e-400` divisor, and a ratio
+that reaches zero before the next division. The caller and TSV give the exact
+input and output strings. This is not an exhaustive cross-product of numeric
+paths and kinds.
+
+The prepass JUnit matrix compares two file sites across missing, mode 000,
+directory, and empty inputs. Both executables produce empty stdout and exit 1
+in each of these eight controlled cases. Permission probes run as an unprivileged
+user. The first three modes yield the same path and respectively `No such file
+or directory`, `Permission denied`, and `Is a directory`. The empty case
+yields `xml: could not parse HTML` at 33:9 when no previous parser error
+exists. To reproduce (from the repository root; use a new scratch directory):
+
+```sh
+repo=$PWD
+work=$(mktemp -d "$HOME/mdna-diagnostic.XXXXXX")
+mkdir -p "$work/examples/fixtures/edgar"
+ln -s "$repo/examples/mdna_prepass_test.bas" "$work/examples/mdna_prepass_test.bas"
+ln -s "$repo/stdlib" "$work/stdlib"
+inputs="$work/examples/fixtures/edgar"
+printf '<html><body>test filing</body></html>\n' > "$inputs/tenk_crox_2024_sample.htm"
+touch "$inputs/tenk_crox_2025_sample.htm" # omit for missing; chmod 000 or replace with a directory
+(cd "$work" && GBASIC_PATH=stdlib "$repo/gbasic" examples/mdna_prepass_test.bas) > "$work/native.out" 2> "$work/native.err"
+printf '%s\n' "$?" > "$work/native.status"
+(cd "$work" && env -u JDK_JAVA_OPTIONS java -cp "$repo/java/target/classes" org.gbasic.migration.examples.MdnaPrepassTest) > "$work/java.out" 2> "$work/java.err"
+printf '%s\n' "$?" > "$work/java.status"
+diff -u "$work/native.out" "$work/java.out"
+diff -u "$work/native.err" "$work/java.err"
+diff -u "$work/native.status" "$work/java.status"
+```
+
+Remaining differences and limits:
+
+* Replacing the synthetic FY2024 HTML in the command above with the tracked
+  FY2024 filing changes native's subsequent empty-FY2025 diagnostic to
+  `runtime error at examples/../stdlib/mdna.bas:33:9: xml: Tag ix:nonfraction invalid (line 8, column 2279194)`.
+  Java still reports `xml: could not parse HTML` at the same location. The
+  native text comes from libxml2's previous parse; Java's HTML parser does not
+  preserve that native state. Both exit 1 with empty stdout.
+* The table does not establish parity for every low-level operator or malformed
+  operand. Untested examples include Decision sweep arithmetic beyond the
+  measured product sites, Insight shuffle overflow before the shift, and
+  Scoring's generic numeric type error. Decision and Insight suppress duplicate
+  warnings within a Java call, not across independent calls in one process as
+  native does; Scoring has no per-site warning suppression.
+* pain.001 itself accepts a source, not a file path. OS read errors through the
+  already integrated `Finio.readFile` and parser-specific malformed XML text
+  were not brought into parity in this batch.
+* The data-handling scanner flagged the same synthetic number,
+  `9223372036854775809`, in the native caller and Java test. It is the
+  integer two above 2^63 used as an AUC score, not a card number.
+* `tools/push_ready.sh` reported `NOT READY`: neither full lane had a stamp.
+  The full native gate was not run for this Java follow-up; the earlier waiver
+  did not establish that a gate would now pass.

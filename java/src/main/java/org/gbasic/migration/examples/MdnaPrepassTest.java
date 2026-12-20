@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbXmlException;
 import org.gbasic.migration.stdlib.Mdna;
 
 public final class MdnaPrepassTest {
@@ -58,15 +59,27 @@ public final class MdnaPrepassTest {
 
     private static Map<String, Object> sections(Path root, int year, int line) {
         String path = "examples/fixtures/edgar/tenk_crox_" + year + "_sample.htm";
+        Path file = root.resolve(path);
         try {
-            return Mdna.sections(String.join("\n", Files.readAllLines(root.resolve(path))));
+            if (Files.isDirectory(file)) {
+                readError(line, path, "Is a directory");
+                return null;
+            }
+            return Mdna.sections(String.join("\n", Files.readAllLines(file)));
         } catch (IOException ex) {
             String reason = ex instanceof NoSuchFileException ? "No such file or directory"
                     : ex instanceof AccessDeniedException ? "Permission denied" : ex.getMessage();
-            System.err.println("runtime error at examples/mdna_prepass_test.bas:" + line
-                    + ":5: could not read file: " + path + " (" + reason + ")");
+            readError(line, path, reason);
+            return null;
+        } catch (GbXmlException ex) {
+            System.err.println("runtime error at examples/../stdlib/mdna.bas:33:9: " + ex.getMessage());
             return null;
         }
+    }
+
+    private static void readError(int line, String path, String reason) {
+        System.err.println("runtime error at examples/mdna_prepass_test.bas:" + line
+                + ":5: could not read file: " + path + " (" + reason + ")");
     }
 
     private static void printCounts(Map<String, Object> diff) {

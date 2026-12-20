@@ -14773,3 +14773,9 @@ fumble"), so each mistake below is a finding about where a newcomer trips.
 - **Severity:** medium
 - **What:** With `m{USD}= "300.00"`, native `m / 9223372036854775806` refuses with `money value is out of range`: the cached binary64 scalar rounds to 2^63. A factor of that size also refuses when multiplied by zero Money.
 - **Workaround:** Check the native scalar and operator before calculating a successful result with exact Java Money arithmetic.
+
+## 2026-12-20 — Codex — while: probing MD&A file-read failures
+- **Type:** bug
+- **Severity:** low
+- **What:** Parsing empty FY2025 HTML immediately after the tracked FY2024 filing reports libxml2's previous `Tag ix:nonfraction invalid` error, not the empty-input error.
+- **Workaround:** Use valid synthetic FY2024 HTML to isolate the empty-input behavior. Record the tracked-fixture diagnostic difference separately.
