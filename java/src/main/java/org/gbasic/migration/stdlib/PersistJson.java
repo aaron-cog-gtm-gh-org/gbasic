@@ -3,7 +3,6 @@ package org.gbasic.migration.stdlib;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -48,8 +47,6 @@ final class PersistJson {
             out.append(value);
         } else if (value instanceof String text) {
             quote(text, out);
-        } else if (value instanceof BigDecimal n) {
-            out.append(n.toPlainString());
         } else if (value instanceof GbNumber n && (n.kind() != GbNumber.Kind.INEXACT || Double.isFinite(n.doubleValue()))) {
             out.append(n);
         } else if (value instanceof Double n && Double.isFinite(n)) {

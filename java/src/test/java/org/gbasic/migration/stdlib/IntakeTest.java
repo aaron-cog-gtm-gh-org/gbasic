@@ -3,12 +3,12 @@ package org.gbasic.migration.stdlib;
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbDuration;
 import org.gbasic.migration.runtime.GbError;
+import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GoldenTestSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -131,7 +131,7 @@ class IntakeTest {
         assertFalse(Intake.seen(empty, record("path", root.resolve("one.csv").toString())));
         refused(558, () -> Intake.taken(empty, "one.csv", NOTHING));
         refused(566, () -> Intake.taken(empty, entries.get(0), List.of(DAY)));
-        var first = Intake.taken(empty, entries.get(0), record("decimal", new BigDecimal("0.100001")));
+        var first = Intake.taken(empty, entries.get(0), record("decimal", GbNumber.parse("0.100001")));
         Intake.taken(first, entries.get(1), NOTHING);
         Intake.taken(empty, entries.get(0), record("revision", 3));
         assertEquals(0, Intake.countTaken(empty));
