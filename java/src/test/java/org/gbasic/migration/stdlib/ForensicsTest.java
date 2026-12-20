@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.gbasic.migration.runtime.GbCodec;
+import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 import org.junit.jupiter.api.Test;
@@ -18,8 +19,59 @@ import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ForensicsTest {
+    @Test
+    void submissionsRefusalsCarryNativeCodeAndCoordinates() {
+        assertRefusal(738, 37, "array index out of range",
+                () -> Forensics.events(Map.of("form", List.of("NT 10-K"), "filed", List.of())));
+        assertRefusal(661, 9, "number conversion failed: invalid numeric string",
+                () -> Forensics.events(Map.of("form", List.of("8-K"), "items", List.of("5.02"),
+                        "filed", List.of("not-a-date"))));
+        assertRefusal(729, 9, "count: argument must be a string, array, or record",
+                () -> Forensics.events(Map.of("form", false)));
+        assertRefusal(923, 23, "indexing a record expected string but got number",
+                () -> Forensics.events(Map.of("form", List.of("8-K"), "items", Map.of("bad", "4.01"))));
+    }
+
+    @Test
+    void classicPriceFrameRefusalsFollowNativeIndexOrder() throws IOException {
+        var facts = fixture("companyfacts_CIK0000320193");
+        var date = List.of("2025-09-27");
+        assertRefusal(485, 31, "indexing an array expected number but got string",
+                () -> Forensics.altmanClassic(facts, List.of()));
+        assertRefusal(485, 17, "count: argument must be a string, array, or record",
+                () -> Forensics.altmanClassic(facts, Map.of()));
+        assertRefusal(486, 30, "indexing a record expected string but got number",
+                () -> Forensics.altmanClassic(facts, Map.of("date", Map.of("bad", "bad"))));
+        assertRefusal(487, 39, "indexing expected array or record but got unknown",
+                () -> Forensics.altmanClassic(facts, Map.of("date", date)));
+        assertRefusal(487, 39, "array index out of range",
+                () -> Forensics.altmanClassic(facts, Map.of("date", date, "close", List.of())));
+        assertSame(UNKNOWN, last(Forensics.altmanClassic(facts, Map.of("date", List.of("1900-01-01"))), "x4_market_equity"));
+    }
+
+    @Test
+    void nestedFactRefusalKeepsFundamentalsCoordinatesForCallers() {
+        var facts = Map.of("facts", Map.of("us-gaap", Map.of("Assets", Map.of("units", Map.of()))));
+        GbError error = assertThrows(GbError.class, () -> Forensics.altman(facts));
+        assertEquals(1003, error.code());
+        assertEquals("stdlib/fundamentals.bas", error.source());
+        assertEquals(89, error.line());
+        assertEquals(20, error.column());
+        assertEquals("array index out of range", error.getMessage());
+    }
+
+    private static void assertRefusal(int line, int column, String message, Runnable call) {
+        GbError error = assertThrows(GbError.class, call::run);
+        assertEquals(1003, error.code());
+        assertEquals("stdlib/forensics.bas", error.source());
+        assertEquals(line, error.line());
+        assertEquals(column, error.column());
+        assertEquals(message, error.getMessage());
+    }
+
     @Test
     void mscoreOverflowReportsTheNativeProductWarning() {
         var stderr = new ByteArrayOutputStream();

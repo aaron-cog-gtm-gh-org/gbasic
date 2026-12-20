@@ -16,11 +16,13 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -78,6 +80,7 @@ public final class GbXlsx {
         final String name;
         byte[] data;
         boolean modelled;
+        final Set<String> exactDecimals = new HashSet<>();
 
         Part(String name, byte[] data) {
             this.name = name;
@@ -111,6 +114,8 @@ public final class GbXlsx {
         String inlineText;
         boolean arrayFormula;
         boolean money;
+        boolean exactDecimal;
+        boolean legacyDecimal;
 
         RawCell(String ref, int row, int col) {
             this.ref = ref;
@@ -324,21 +329,29 @@ public final class GbXlsx {
     }
 
     public GridSheet gridSheet(String sheetName) {
+        return gridSheet(sheetName, false);
+    }
+
+    public GridSheet gridSheetWithNativeNumbers(String sheetName) {
+        return gridSheet(sheetName, true);
+    }
+
+    private GridSheet gridSheet(String sheetName, boolean nativeNumbers) {
         SheetModel model = loadSheetModel(requireSheet(sheetName));
         ensureStylesLoaded();
         var rows = new LinkedHashMap<Integer, List<GridCell>>();
         for (var entry : model.rows.entrySet()) {
             var cells = new ArrayList<GridCell>();
             for (RawCell cell : entry.getValue().values()) {
-                cells.add(toGridCell(cell));
+                cells.add(toGridCell(cell, nativeNumbers));
             }
             rows.put(entry.getKey(), List.copyOf(cells));
         }
         return new GridSheet(Collections.unmodifiableMap(rows), List.copyOf(model.merges));
     }
 
-    private GridCell toGridCell(RawCell cell) {
-        CellInfo info = toCellInfo(cell);
+    private GridCell toGridCell(RawCell cell, boolean nativeNumbers) {
+        CellInfo info = toCellInfo(cell, nativeNumbers);
         if (info.value == GbPrint.Missing.UNKNOWN) {
             return new GridCell(cell.col, info.value, "blank");
         }
@@ -371,7 +384,7 @@ public final class GbXlsx {
                             : new GridCell(cell.col, new GbDateTime(date.atTime(clock), GbDateTime.Precision.SECOND,
                                     false), "datetime");
                 }
-                return new GridCell(cell.col, XlsxFormatUtil.normalizeNumeric(serial), "number");
+                return new GridCell(cell.col, gridNumber(cell, "", serial, nativeNumbers), "number");
             }
         }
         return new GridCell(cell.col, info.value, info.kind);
@@ -614,7 +627,7 @@ public final class GbXlsx {
                     && !Objects.equals(v.str(), old.str())) {
                 differs = true;
             }
-            if (differs || v.money() != old.money()) {
+            if (differs || v.money() != c.money || c.legacyDecimal) {
                 if (differs) changed++;
                 applyValToRawCell(c, v);
                 dirty = true;
@@ -688,6 +701,7 @@ public final class GbXlsx {
         RawCell cell = new RawCell(XlsxFormatUtil.formatCellRef(rc[0], rc[1]), rc[1], rc[0]);
 
         String effectiveFormat = opts.format();
+        cell.exactDecimal = !formulaMode && XlsxMoneyMetadata.isExactDecimal(value);
         if (formulaMode) {
             cell.formula = String.valueOf(value);
             cell.type = "";
@@ -828,6 +842,10 @@ public final class GbXlsx {
     }
 
     private CellInfo toCellInfo(RawCell c) {
+        return toCellInfo(c, false);
+    }
+
+    private CellInfo toCellInfo(RawCell c, boolean nativeNumbers) {
         String fmt = styleFormat(c.style);
         XlsxFormatUtil.FormatClass cls = XlsxFormatUtil.classifyFormat(fmt);
 
@@ -859,12 +877,21 @@ public final class GbXlsx {
                 return new CellInfo(c.ref, "date", c.style, fmt, c.formula, GbDateTime.date(date, GbDateTime.Precision.DAY));
             }
         }
-        Object numericVal = bd == null ? GbPrint.Missing.UNKNOWN
-                : c.money || XlsxFormatUtil.isCurrencyFormat(fmt) ? bd : XlsxFormatUtil.normalizeNumeric(bd);
+        Object numericVal = bd == null ? GbPrint.Missing.UNKNOWN : gridNumber(c, fmt, bd, nativeNumbers);
         if (cls == XlsxFormatUtil.FormatClass.PERCENT) {
             return new CellInfo(c.ref, "percent", c.style, fmt, c.formula, numericVal);
         }
         return new CellInfo(c.ref, "number", c.style, fmt, c.formula, numericVal);
+    }
+
+    private static Object gridNumber(RawCell cell, String format, BigDecimal decimal, boolean nativeNumbers) {
+        if (cell.money || (nativeNumbers && cell.exactDecimal)) return decimal;
+        if (!nativeNumbers) {
+            return XlsxFormatUtil.isCurrencyFormat(format) ? decimal : XlsxFormatUtil.normalizeNumeric(decimal);
+        }
+        double binary = decimal.doubleValue();
+        return Math.abs(binary) <= 0x1.0p53 && binary == Math.floor(binary)
+                ? GbNumber.integer((long) binary) : GbNumber.inexact(binary);
     }
 
     private XlsxFormulaEngine.Val rawToFormulaVal(RawCell c) {
@@ -901,6 +928,7 @@ public final class GbXlsx {
 
     private static void applyValToRawCell(RawCell c, XlsxFormulaEngine.Val v) {
         c.money = v.money();
+        c.exactDecimal = false;
         switch (v.kind()) {
             case NUMBER -> {
                 c.type = "";
@@ -1156,6 +1184,8 @@ public final class GbXlsx {
             }
             RawCell raw = new RawCell(ref, rc[1], rc[0]);
             raw.money = XlsxMoneyMetadata.hasMoney(cel);
+            raw.exactDecimal = sp.exactDecimals.contains(ref);
+            raw.legacyDecimal = XlsxMoneyMetadata.hasLegacyDecimal(cel);
             raw.type = cel.getAttribute("t");
             raw.style = parseIntAttr(cel, "s", 0);
             NodeList kids = cel.getChildNodes();
@@ -1212,7 +1242,11 @@ public final class GbXlsx {
     }
 
     private void saveSheetModel(SheetEntry sheet, SheetModel model) {
-        parts.put(sheet.partPath, modelledPart(sheet.partPath, buildWorksheetXml(model)));
+        Part part = modelledPart(sheet.partPath, buildWorksheetXml(model));
+        model.rows.values().forEach(row -> row.values().forEach(cell -> {
+            if (cell.exactDecimal) part.exactDecimals.add(cell.ref);
+        }));
+        parts.put(sheet.partPath, part);
     }
 
     private SheetEntry findSheet(String name) {
@@ -1455,10 +1489,7 @@ public final class GbXlsx {
                 if (c.type != null && !c.type.isEmpty()) {
                     sb.append(" t=\"").append(escapeXml(c.type)).append("\"");
                 }
-                if (c.money && (!XlsxFormatUtil.isCurrencyFormat(styleFormat(c.style))
-                        || "str".equals(c.type) || "b".equals(c.type))) {
-                    sb.append(XlsxMoneyMetadata.attributes);
-                }
+                sb.append(XlsxMoneyMetadata.attributes(c.money));
                 sb.append(">");
                 if (c.formula != null) {
                     sb.append("<f>").append(escapeXml(c.formula)).append("</f>");
