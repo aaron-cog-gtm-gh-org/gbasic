@@ -20,6 +20,7 @@ import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 
 public final class MdnaSectionsTest {
     private static final String SOURCE = "examples/mdna_sections_test.bas";
+    private static final GbFs.ReadSite READ_SITE = new GbFs.ReadSite(SOURCE, 13, 9);
     private static final String FIXTURES = "examples/fixtures/edgar/";
     private static final List<String> FILINGS = List.of("tenk_crox_2025_sample.htm", "tenk_crox_2024_sample.htm");
 
@@ -31,9 +32,11 @@ public final class MdnaSectionsTest {
     }
 
     static int run(Path cwd, PrintStream out, PrintStream err) {
+        var fs = new GbFs(cwd);
+        var warnings = new GbFs.ReadWarnings(err);
         try {
             for (String name : FILINGS) {
-                var sections = sections(readHtml(cwd, FIXTURES + name, err));
+                var sections = sections(readHtml(fs, cwd, FIXTURES + name, warnings));
                 GbPrint.print(out, "== " + name + " ==");
                 report(out, "mdna", sections.get("mdna"), 16, 24);
                 report(out, "risk", sections.get("risk_factors"), 17, 24);
@@ -53,25 +56,17 @@ public final class MdnaSectionsTest {
         }
     }
 
-    private static Map<String, Object> sections(String html) {
+    private static Map<String, Object> sections(byte[] html) {
         try {
-            return Mdna.sections(html);
+            return Mdna.sectionsFromHtmlBytes(html);
         } catch (GbXmlException error) {
             throw new GbError(error.getMessage(), 2000, "examples/../stdlib/mdna.bas", 33, 9);
         }
     }
 
-    private static String readHtml(Path cwd, String file, PrintStream err) {
+    private static byte[] readHtml(GbFs fs, Path cwd, String file, GbFs.ReadWarnings warnings) {
         try {
-            String text = new GbFs(cwd).read(new GbFs.FileRef(file));
-            if (text.startsWith("\ufeff")) {
-                GbPrint.print(err, "warning: read_lines: the text begins with a UTF-8 byte-order mark "
-                        + "(EF BB BF, written by Windows tools before the first character); it was skipped at "
-                        + SOURCE + ":13:9 [2132]");
-                text = text.substring(1);
-            }
-            if (text.endsWith("\n")) text = text.substring(0, text.length() - 1);
-            return text.replaceAll("\r(?=\n|\\z)", "");
+            return fs.readJoinedLines(new GbFs.FileRef(file), READ_SITE, warnings);
         } catch (IOException error) {
             String reason;
             if (error instanceof NoSuchFileException) {
@@ -85,7 +80,8 @@ public final class MdnaSectionsTest {
             } else {
                 reason = error.getMessage();
             }
-            throw new GbError("could not read file: " + file + " (" + reason + ")", 1004, SOURCE, 13, 9);
+            throw new GbError("could not read file: " + file + " (" + reason + ")", 1004,
+                    READ_SITE.source(), READ_SITE.line(), READ_SITE.column());
         }
     }
 

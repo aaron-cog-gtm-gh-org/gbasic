@@ -3,6 +3,8 @@ package org.gbasic.migration.runtime;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -34,6 +36,19 @@ public final class GbXml {
 
     public static LinkedHashMap<String, Object> parseHtml(String html) {
         return GbHtml.parse(html);
+    }
+
+    /** Parse file-backed HTML using the native undeclared-encoding fallback for malformed UTF-8. */
+    public static LinkedHashMap<String, Object> parseHtmlBytes(byte[] html) {
+        var bytes = ByteBuffer.wrap(html);
+        var chars = CharBuffer.allocate(html.length);
+        var result = StandardCharsets.UTF_8.newDecoder().decode(bytes, chars, true);
+        chars.flip();
+        String text = chars.toString();
+        if (result.isError()) {
+            text += new String(html, bytes.position(), bytes.remaining(), StandardCharsets.ISO_8859_1);
+        }
+        return parseHtml(text);
     }
 
     static LinkedHashMap<String, Object> element(String name, String qname, String ns,

@@ -19,15 +19,20 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.gbasic.migration.runtime.GbDuration.exactSeconds;
 import static org.gbasic.migration.runtime.GbValues.record;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class MdnaScheduleWaveTest {
     private static final String SOURCE = "examples/mdna_sections_test.bas";
     private static final String FOLDER = "examples/fixtures/edgar/";
     private static final String NAME = "tenk_crox_2025_sample.htm";
+    private static final String PRIOR_NAME = "tenk_crox_2024_sample.htm";
     private static final String FILING = "<p>ITEM 1A. Risk here ITEM 2. ITEM 7. Results today ITEM 8.</p>";
     private static final String TITLE = "== tenk_crox_2025_sample.htm ==\n";
     private static final String MDNA = "mdna [21 chars]: ITEM 7. Results today\n";
+    private static final String RISK = "risk [18 chars]: ITEM 1A. Risk here\n";
+    private static final String SUCCESS_TAIL = RISK + "== " + PRIOR_NAME + " ==\n" + MDNA + RISK
+            + "== headerless synthetic ==\nmdna unknown? true\nrisk unknown? true\nwhole-doc fallback text len=51\n";
 
     @TempDir Path fixtureRoot;
 
@@ -80,6 +85,49 @@ class MdnaScheduleWaveTest {
         writeFixture("");
         assertEquals(new Result("", "runtime error at examples/../stdlib/mdna.bas:33:9: xml: could not parse HTML\n", 1),
                 runMdna());
+    }
+
+    @Test
+    void mdV07OneOrBothBomsWarnOnceAtTheSharedReadSite() throws IOException {
+        Path first = writeFixture("\ufeff" + FILING + "\r\n");
+        Path second = Files.writeString(first.resolveSibling(PRIOR_NAME), FILING + "\r\n");
+        String warning = "warning: read_lines: the text begins with a UTF-8 byte-order mark "
+                + "(EF BB BF, written by Windows tools before the first character); it was skipped at "
+                + SOURCE + ":13:9 [2132]\n";
+        assertMdnaBytes(TITLE + MDNA + SUCCESS_TAIL, warning);
+        Files.writeString(second, "\ufeff" + FILING + "\r\n");
+        assertMdnaBytes(TITLE + MDNA + SUCCESS_TAIL, warning);
+        Files.writeString(first, FILING + "\r\n");
+        assertMdnaBytes(TITLE + MDNA + SUCCESS_TAIL, warning);
+    }
+
+    @Test
+    void mdV08InvalidVisibleByteUsesHtmlFallback() throws IOException {
+        writeMdnaBytes(FILING.replace("Results", "Résults"));
+        assertMdnaBytes(TITLE + "mdna [21 chars]: ITEM 7. Résults today\n" + SUCCESS_TAIL, "");
+    }
+
+    @Test
+    void mdV09InvalidCommentByteIsNotPrintedOrRefused() throws IOException {
+        writeMdnaBytes("<!-- ÿ -->" + FILING);
+        assertMdnaBytes(TITLE + MDNA + SUCCESS_TAIL, "");
+    }
+
+    private void writeMdnaBytes(String input) throws IOException {
+        Path first = writeFixture("");
+        Files.write(first, (input + "\r\n").getBytes(StandardCharsets.ISO_8859_1));
+        Files.writeString(first.resolveSibling(PRIOR_NAME), FILING + "\r\n");
+    }
+
+    private void assertMdnaBytes(String expectedOut, String expectedErr) {
+        var stdout = new ByteArrayOutputStream();
+        var stderr = new ByteArrayOutputStream();
+        try (var out = new PrintStream(stdout, true, StandardCharsets.UTF_8);
+             var err = new PrintStream(stderr, true, StandardCharsets.UTF_8)) {
+            assertEquals(0, MdnaSectionsTest.run(fixtureRoot, out, err));
+        }
+        assertArrayEquals(expectedOut.getBytes(StandardCharsets.UTF_8), stdout.toByteArray());
+        assertArrayEquals(expectedErr.getBytes(StandardCharsets.UTF_8), stderr.toByteArray());
     }
 
     @Test
