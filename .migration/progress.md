@@ -592,6 +592,16 @@ commit (`./tests/run_all.sh`, then `GBASIC_COMPILE=all ./tests/run_all.sh`).
   negotiation, and echoed headers/response bodies are outside the program's
   control. The loopback fixture exercises the HTTP client without a public
   endpoint, including the HTTP/1.1 status reason.
-- The two crypto program deferrals above are unchanged. Audit findings
-  W0-04 (GOTO shadowing note) and W0-05 (native XLSX ampersand diagnostic)
-  were nonblocking and outside this fix list; they were not changed.
+- **W0-04:** GOTO now emits native note `[2102]` on stderr; its stdout
+  golden is unchanged.
+- **W0-05 (intentional divergence):** In
+  `examples/xlsx_cookbook/14_a_readable_report.bas`, native libxml2 treats
+  the ampersand in `Brant & Sons` as the start of an entity, emitting
+  `part.xml:-1: error : unterminated entity reference            Sons`.
+  Java XML-escapes the ampersand so the supplier text is preserved, and
+  does not reproduce that diagnostic. Both programs match the stdout
+  golden, which does not inspect the affected cell.
+- **W0-09:** Both Java WebClient transports enforce a single timeout
+  across redirects and body reads. The loopback regression covers the
+  audit's four 250 ms responses with a 0.60 s budget and a 3 s control.
+- The two approved crypto program deferrals above are unchanged.

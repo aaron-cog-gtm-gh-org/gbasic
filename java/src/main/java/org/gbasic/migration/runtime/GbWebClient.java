@@ -1,5 +1,6 @@
 package org.gbasic.migration.runtime;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -9,7 +10,6 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -18,6 +18,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * The webclient module (src/eval.c webclient_*): request validation, the
@@ -208,17 +212,68 @@ public final class GbWebClient {
     static final class JdkTransport implements Transport {
         @Override
         public Exchange send(Request request) throws IOException {
+            long started = System.nanoTime();
+            long millis = Math.max(1, (long) Math.ceil(request.timeoutSeconds() * 1000.0));
+            var transfer = new Transfer(request, millis);
+            var result = new FutureTask<>(transfer::send);
+            startDaemon(result);
+            try {
+                long remaining = TimeUnit.MILLISECONDS.toNanos(millis) - (System.nanoTime() - started);
+                return result.get(remaining, TimeUnit.NANOSECONDS);
+            } catch (TimeoutException e) {
+                if (result.cancel(true)) transfer.abort();
+                throw new IOException("Timeout was reached", e);
+            } catch (InterruptedException e) {
+                if (result.cancel(true)) transfer.abort();
+                Thread.currentThread().interrupt();
+                throw new IOException("interrupted", e);
+            } catch (ExecutionException e) {
+                if (e.getCause() instanceof IOException io) throw io;
+                if (e.getCause() instanceof RuntimeException runtime) throw runtime;
+                if (e.getCause() instanceof Error error) throw error;
+                throw new IOException(e.getCause());
+            }
+        }
+
+        private static void startDaemon(Runnable action) {
+            var thread = new Thread(action, "gbasic-webclient");
+            thread.setDaemon(true);
+            thread.start();
+        }
+    }
+
+    private static final class Transfer {
+        private final Request request;
+        private final long millis;
+        private volatile Runnable close;
+
+        Transfer(Request request, long millis) {
+            this.request = request;
+            this.millis = millis;
+        }
+
+        void abort() {
+            Runnable action = close;
+            if (action != null) JdkTransport.startDaemon(action);
+        }
+
+        private void onCancel(Runnable action) throws IOException {
+            close = action;
+            if (Thread.currentThread().isInterrupted()) throw new IOException("interrupted");
+        }
+
+        Exchange send() throws IOException {
             if (request.body() != null && request.method().equals("GET")) {
-                return sendWithoutReason(request);
+                return sendWithoutReason();
             }
             HttpURLConnection connection = (HttpURLConnection) URI.create(request.url()).toURL().openConnection();
             try {
                 try {
                     connection.setRequestMethod(request.method());
                 } catch (ProtocolException unsupportedMethod) {
-                    return sendWithoutReason(request);
+                    return sendWithoutReason();
                 }
-                long millis = Math.max(1, (long) Math.ceil(request.timeoutSeconds() * 1000.0));
+                onCancel(connection::disconnect);
                 connection.setConnectTimeout((int) Math.min(millis, 10_000));
                 connection.setReadTimeout((int) Math.min(millis, Integer.MAX_VALUE));
                 connection.setInstanceFollowRedirects(request.follow());
@@ -236,8 +291,9 @@ public final class GbWebClient {
                 for (int i = 1; connection.getHeaderFieldKey(i) != null; i++) {
                     headers.add(Map.entry(connection.getHeaderFieldKey(i), connection.getHeaderField(i)));
                 }
-                InputStream body = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
-                return new Exchange(status, reason == null ? "" : reason, headers, readBody(body));
+                try (InputStream body = status >= 400 ? connection.getErrorStream() : connection.getInputStream()) {
+                    return new Exchange(status, reason == null ? "" : reason, headers, readBody(body));
+                }
             } catch (SocketTimeoutException e) {
                 throw new IOException("Timeout was reached", e);
             } finally {
@@ -260,23 +316,25 @@ public final class GbWebClient {
 
         private static byte[] readBody(InputStream body) throws IOException {
             if (body == null) return new byte[0];
-            try (body) {
-                byte[] bytes = body.readNBytes(MAX_RESPONSE_BYTES + 1);
-                if (bytes.length > MAX_RESPONSE_BYTES) {
+            var bytes = new ByteArrayOutputStream();
+            var buffer = new byte[8192];
+            while (true) {
+                if (Thread.currentThread().isInterrupted()) throw new IOException("interrupted");
+                int count = body.read(buffer, 0, Math.min(buffer.length, MAX_RESPONSE_BYTES - bytes.size() + 1));
+                if (count < 0) return bytes.toByteArray();
+                if (count > MAX_RESPONSE_BYTES - bytes.size()) {
                     throw new GbError("webclient response exceeds the 32 MiB limit");
                 }
-                return bytes;
+                bytes.write(buffer, 0, count);
             }
         }
 
-        private static Exchange sendWithoutReason(Request request) throws IOException {
-            long millis = Math.max(1, (long) Math.ceil(request.timeoutSeconds() * 1000.0));
+        private Exchange sendWithoutReason() throws IOException {
             HttpClient client = HttpClient.newBuilder()
                     .connectTimeout(Duration.ofMillis(Math.min(millis, 10_000)))
                     .followRedirects(request.follow() ? HttpClient.Redirect.NORMAL : HttpClient.Redirect.NEVER)
                     .build();
-            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(request.url()))
-                    .timeout(Duration.ofMillis(millis));
+            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(request.url()));
             requestHeaders(request).forEach(builder::header);
             HttpRequest.BodyPublisher publisher = request.body() == null
                     ? (request.method().equals("POST") ? HttpRequest.BodyPublishers.ofString("")
@@ -286,7 +344,16 @@ public final class GbWebClient {
             try {
                 HttpResponse<InputStream> response = client.send(builder.build(),
                         HttpResponse.BodyHandlers.ofInputStream());
-                byte[] body = readBody(response.body());
+                byte[] body;
+                try (InputStream stream = response.body()) {
+                    onCancel(() -> {
+                        try {
+                            stream.close();
+                        } catch (IOException ignored) {
+                        }
+                    });
+                    body = readBody(stream);
+                }
                 List<Map.Entry<String, String>> headers = new ArrayList<>();
                 response.headers().map().forEach((name, values) -> {
                     if (!name.startsWith(":")) {
@@ -294,8 +361,6 @@ public final class GbWebClient {
                     }
                 });
                 return new Exchange(response.statusCode(), "", headers, body);
-            } catch (HttpTimeoutException e) {
-                throw new IOException("Timeout was reached", e);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new IOException("interrupted", e);

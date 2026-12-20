@@ -10,7 +10,7 @@ No command-line arguments or stdin. One local function, `normalize(x)`, reads nu
 
 ## 3. Files, Keys & Record Layouts
 
-No files, channels, keys, or I/O templates. Output is stdout only.
+No files, channels, keys, or I/O templates. Results go to stdout; the builtin-shadowing note `[2102]` goes to stderr.
 
 ## 4. Precision, Date & Quirk Notes
 
@@ -35,7 +35,7 @@ No seeded file records.
 | Vector | Rules (suffixes) | Input / setup | Expected |
 | --- | --- | --- | --- |
 | V01 | 01–02 | `normalize(-3)`, `normalize(0)`, `normalize(5)` | 0, 0, 5 |
-| V02 | 03 | Run fixture | Tracked golden |
+| V02 | 03 | Run fixture | Tracked stdout golden and native stderr note `[2102]` at `examples/goto_test.gb:1:1` |
 
 ## 8. Open Questions, Dead Code & Risks
 
