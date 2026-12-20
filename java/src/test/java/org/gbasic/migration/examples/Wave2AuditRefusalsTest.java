@@ -1,5 +1,6 @@
 package org.gbasic.migration.examples;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -11,6 +12,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -128,6 +130,41 @@ class Wave2AuditRefusalsTest {
     }
 
     @Test
+    void inferUsesNativeFieldProjectionForArrayRootsAndRows() throws Exception {
+        Files.createDirectories(cwd.resolve(FIXTURES));
+        var empty = new Fault(2000, "stdlib/ari_discover.bas", 951, 9, "ari_discover.profile_corpus: no sources");
+        for (String text : List.of("[]", "{\"sources\":[]}", "{\"sources\":{}}", "{\"sources\":\"\"}")) {
+            assertTruth(text, empty, "1");
+        }
+        for (String text : List.of("true", "20", "\"str\"", "unknown")) {
+            assertTruth(text, new Fault(1003, INFER, 28, 14, "field access expects a record"), "1");
+        }
+        assertTruth("[{}]", new Fault(1003, INFER, 29, 27, "field access expects a record"), "1");
+        assertTruth("[{},null]", new Fault(1003, INFER, 28, 14,
+                "projection `.sources` expects every element to be a record; element 1 is nothing"), "1");
+        assertTruth("[[]]", new Fault(1003, INFER, 28, 14,
+                "projection `.sources` expects every element to be a record; element 0 is an array"), "1");
+        assertTruth("[{\"sources\":[3]}]", new Fault(1003, INFER, 29, 27,
+                "projection `.file` expects every element to be a record; element 0 is a number"), "1");
+        assertTruth("[{\"sources\":{\"id\":\"x\",\"file\":\"missing.rpt\"}}]",
+                missing(INFER, 30, 13, FIXTURES + "missing.rpt"), "1");
+        assertTruth("{\"sources\":[[{\"id\":\"x\",\"file\":\"missing.rpt\"}]]}",
+                missing(INFER, 30, 13, FIXTURES + "[\"missing.rpt\"]"), "1");
+    }
+
+    @Test
+    void inferDoesNotReplaceMalformedBytesInAProjectedFileName() throws Exception {
+        Path truth = cwd.resolve(FIXTURES + "truth.json");
+        Files.createDirectories(truth.getParent());
+        byte[] raw = "{\"sources\":[{\"id\":\"x\",\"file\":\"missing~.rpt\"}]}".getBytes(StandardCharsets.UTF_8);
+        raw[new String(raw, StandardCharsets.UTF_8).indexOf('~')] = (byte) 0xff;
+        Files.write(truth, raw);
+        byte[] stderr = missing(INFER, 30, 13, FIXTURES + "missing~.rpt").stderr().getBytes(StandardCharsets.UTF_8);
+        stderr[new String(stderr, StandardCharsets.UTF_8).indexOf('~')] = (byte) 0xff;
+        assertCliBytes(AriDiscoverInfer.class, 1, new byte[0], stderr, "1");
+    }
+
+    @Test
     void profileReadsRawTextIncludingBomAndMalformedUtf8() throws Exception {
         byte[] original = Files.readAllBytes(ROOT.resolve(REPORT));
         Path file = cwd.resolve(REPORT);
@@ -164,6 +201,26 @@ class Wave2AuditRefusalsTest {
             }
         }
         assertReview(FIXTURES + "variants/t01_teller_session.rpt", 71);
+    }
+
+    @Test
+    void reviewPreservesMalformedBytesAndNativeCharacterCounts() throws Exception {
+        try (var files = Files.walk(ROOT.resolve(FIXTURES))) {
+            for (Path report : files.filter(f -> f.toString().endsWith(".rpt")).toList()) {
+                copy(ROOT.relativize(report).toString());
+            }
+        }
+        Path report = cwd.resolve(REPORT);
+        byte[] original = Files.readAllBytes(report);
+        for (String hex : List.of("ff", "ed-a0-80")) {
+            byte[] prefix = HexFormat.ofDelimiter("-").parseHex(hex);
+            byte[] bytes = Arrays.copyOf(prefix, prefix.length + original.length);
+            System.arraycopy(original, 0, bytes, prefix.length, original.length);
+            Files.write(report, bytes);
+            try (var golden = getClass().getResourceAsStream("/ari-review-invalid-" + hex + ".stdout")) {
+                assertCliBytes(AriDiscoverReview.class, 0, golden.readAllBytes(), new byte[0]);
+            }
+        }
     }
 
     @Test
@@ -230,10 +287,10 @@ class Wave2AuditRefusalsTest {
                 + "  in load_corpus  " + REVIEW + ":28:9\n  in main  " + REVIEW + ":" + mainLine + ":5\n");
     }
 
-    private void assertTruth(String text, Fault fault) throws Exception {
+    private void assertTruth(String text, Fault fault, String... args) throws Exception {
         Files.writeString(cwd.resolve(FIXTURES + "truth.json"), text);
-        fault.check(() -> AriDiscoverInfer.run(cwd, new String[0]));
-        assertCli(AriDiscoverInfer.class, 1, "", fault.stderr());
+        fault.check(() -> AriDiscoverInfer.run(cwd, args));
+        assertCli(AriDiscoverInfer.class, 1, "", fault.stderr(), args);
     }
 
     private void copy(String file) throws IOException {
@@ -243,6 +300,10 @@ class Wave2AuditRefusalsTest {
     }
 
     private void assertCli(Class<?> entry, int status, String stdout, String stderr, String... args) throws Exception {
+        assertCliBytes(entry, status, stdout.getBytes(StandardCharsets.UTF_8), stderr.getBytes(StandardCharsets.UTF_8), args);
+    }
+
+    private void assertCliBytes(Class<?> entry, int status, byte[] stdout, byte[] stderr, String... args) throws Exception {
         String cp = ROOT.resolve("java/target/classes") + java.io.File.pathSeparator + ROOT.resolve("java/target/test-classes");
         var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin/java").toString(),
                 "-cp", cp, entry.getName()));
@@ -258,8 +319,8 @@ class Wave2AuditRefusalsTest {
         if (!exited) process.destroyForcibly();
         assertTrue(exited, entry.getSimpleName() + " did not exit");
         assertEquals(status, process.exitValue(), () -> Files.exists(err) ? readUnchecked(err) : "");
-        assertEquals(stdout, Files.readString(out, StandardCharsets.UTF_8));
-        assertEquals(stderr, Files.readString(err, StandardCharsets.UTF_8));
+        assertArrayEquals(stdout, Files.readAllBytes(out), "stdout");
+        assertArrayEquals(stderr, Files.readAllBytes(err), "stderr");
     }
 
     private static String readUnchecked(Path path) {

@@ -4,7 +4,6 @@ import java.io.PrintStream;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -35,7 +34,7 @@ public final class GbPrint {
     }
 
     public static void print(PrintStream out, Object value) {
-        byte[] bytes = (format(value) + "\n").getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = GbText.encodeUtf8(format(value) + "\n");
         out.write(bytes, 0, bytes.length);
     }
 

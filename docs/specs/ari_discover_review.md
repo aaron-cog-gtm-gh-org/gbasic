@@ -29,6 +29,7 @@
 
 ## 4. Precision, Date & Quirk Notes
 - **UTF-8:** Section headers contain `§` (`§13`, `§10`, `§12`).
+- **Report bytes:** A BOM or malformed UTF-8 in a report is not stripped or replaced. Review counts characters as native does and writes the original bytes whenever an excerpt contains them.
 - **`encode` byte length:** `len(on_the_wire)` is the string length of the JSON emitted by gBASIC `encode(...)` (compact JSON, no spaces after `:` or `,`, insertion-ordered keys). Using `GbCodec.encode` preserves exact formatting and byte length.
 - **Zero-padding idiom (`27`):** `mid(string(100 + i), 1, 2)` takes 0-based index 1, length 2 of `"101"`..`"124"` → `"01"`..`"24"`.
 - **Conditional `split` line (`42-45`):** `if not is_unknown(v.split)` prints `"     split serves    " + v.split.served + " / " + v.split.sources`; omitted when `v.split` is `unknown`.
