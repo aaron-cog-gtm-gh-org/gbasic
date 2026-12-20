@@ -66,7 +66,8 @@ class Wave3AuditMatrixTest {
             line = error.line();
             column = error.column();
             message = error.getMessage();
-            stderr = error.addCallerFrame(new GbRuntimeException.Frame("main", null, "<matrix caller>", 12, 1))
+            int callerLine = expected[0].startsWith("callback.") ? 16 : 12;
+            stderr = error.addCallerFrame(new GbRuntimeException.Frame("main", null, "<matrix caller>", callerLine, 1))
                     .diagnostic() + "\n";
         } catch (GbError error) {
             exit = 1;
@@ -153,6 +154,8 @@ class Wave3AuditMatrixTest {
     }
 
     private static Object invoke(String method, String operands) throws Exception {
+        if (method.startsWith("callback_")) return callback(method.substring("callback_".length()));
+        if (method.startsWith("trace_")) return trace(method.substring("trace_".length()));
         if ("eq".equals(method)) {
             String[] terms = operands.split("\t");
             Object lhs = GbCodec.decode(terms[0]);
@@ -238,6 +241,99 @@ class Wave3AuditMatrixTest {
             case "dscr" -> Lending.dscr(a, b);
             default -> throw new IllegalArgumentException(method);
         };
+    }
+
+    private static Object trace(String method) throws Exception {
+        var loan = Map.of("principal", usd("120.004999"), "rate", GbNumber.parse("0.125"), "term", 3,
+                "opened", DATE, "basis", "daily_simple", "waterfall", "interest_principal_fees",
+                "day_count", usd("1"), "periods_per_year", 12);
+        var deposit = Map.of("opened", DATE, "balance", usd("5"), "rate", GbNumber.parse("0.125"),
+                "day_count", usd("1"), "balance_method", "daily", "crediting", 7);
+        var periods = Map.of("rate", GbNumber.parse("0.125"), "periods_per_year", 0);
+        var empty = Finio.registry(List.of());
+        var raw = new Finio.Raw("x");
+        var layout = List.of(new Finio.Field("x", 0, 1));
+        var source = Finio.openText(raw, Map.of("format", "test", "revision", "1"));
+        var doc = new Finio.Document("bad", "1", "exact", List.of(), source,
+                List.of(), Map.of(), List.of(), false);
+        return switch (method) {
+            case "loan" -> Lending.loan(loan);
+            case "loan_local" -> Lending.loan(Map.of());
+            case "payment" -> Lending.payment(periods);
+            case "schedule" -> Lending.schedule(periods);
+            case "service" -> Lending.apply(loan, List.of(Map.of("on", NEXT, "kind", "fee", "amount", usd("1"))), false);
+            case "entries" -> Lending.entries(Map.of(), Map.of("opened", NOTHING, "principal", usd("5")), List.of(),
+                    Map.of("receivable", "recv", "cash", "cash", "interest_income", "interest", "fee_income", "fee"));
+            case "account" -> Deposits.account(Map.of());
+            case "deposit_apply" -> Deposits.apply(deposit, List.of(), NEXT);
+            case "tiered_rate" -> Deposits.tieredRate(List.of(), usd("5"), "whole");
+            case "certificate" -> Deposits.certificate(deposit);
+            case "matures" -> Deposits.matures(Map.of("opened", DATE, "term_days", "bad"));
+            case "redeem" -> Deposits.redeem(deposit, NEXT);
+            case "credit_bucket" -> Credit.bucket(List.of(1), 2, "ots");
+            case "credit_check" -> Credit.check(Map.of());
+            case "credit_migration" -> Credit.migration(List.of(), NEXT, DATE);
+            case "credit_roll_rates" -> Credit.rollRates(List.of(), NEXT, DATE);
+            case "credit_losses" -> Credit.losses(Map.of(), Map.of());
+            case "finio_open_text" -> Finio.openText(raw, Map.of("framing", "fixed"));
+            case "finio_source_text" -> Finio.sourceText(Map.of());
+            case "finio_layout" -> Finio.layout(List.of());
+            case "finio_render" -> Finio.render(layout, Map.of());
+            case "finio_concepts" -> Finio.concepts(List.of(Map.of()));
+            case "finio_location" -> Finio.location("bad", Map.of());
+            case "finio_describe_location" -> Finio.describeLocation(Map.of("kind", "bad"));
+            case "finio_source_value" -> Finio.sourceValue(source, layout, 1, "x");
+            case "finio_semantic_value" -> Finio.semanticValue("x", "x", List.of(), List.of());
+            case "finio_read_field" -> Finio.readField(source, layout, 0, "x", "bad");
+            case "finio_check_specification_source" -> Finio.checkSpecificationSource(Map.of("source_type", "bad"), "source");
+            case "finio_check_test_vector" -> Finio.checkTestVector(Map.of(), "vector");
+            case "finio_check_registry_entry" -> Finio.checkRegistryEntry(Map.of());
+            case "finio_adapter_rule" -> Finio.adapterRule(Map.of());
+            case "finio_adapter" -> Finio.adapter(new Finio.Adapter("dummy", List.of(),
+                    null, null, null, null, null, Map.of(), false));
+            case "finio_registry" -> Finio.registry(List.of(FinioPain001.adapter(), FinioPain001.adapter()));
+            case "finio_find_adapter" -> Finio.findAdapter(FinioAll.registry(), "bad");
+            case "finio_read_text" -> Finio.readText(empty, raw, Map.of());
+            case "finio_validate" -> Finio.validate(empty, doc);
+            case "finio_classify_write" -> Finio.classifyWrite(empty, doc);
+            case "finio_write_text" -> Finio.writeText(empty, doc);
+            case "finio_write_file_local" -> Finio.writeFile(empty, doc, Path.of("unused"));
+            case "finio_loss_note" -> Finio.lossNote("bad", Map.of());
+            case "finio_coverage" -> Finio.coverage(List.of(new Finio.Field("x", -1, 1)), 1);
+            default -> throw new IllegalArgumentException(method);
+        };
+    }
+
+    private static Object callback(String method) throws Exception {
+        var raw = new Finio.Raw("x");
+        var source = Finio.openText(raw, Map.of("format", "audit", "revision", "1"));
+        var doc = new Finio.Document("audit", "1", "exact", List.of(), source,
+                List.of(), Map.of(), List.of(), false);
+        var adapter = new Finio.Adapter("audit", List.of("1"),
+                text -> { throw callbackError(3); }, (src, revision) -> { throw callbackError(6); },
+                input -> { throw callbackError(3); }, input -> { throw callbackError(3); },
+                input -> {
+                    if (method.contains("classify")) throw callbackError(3);
+                    return Map.of("classification", "representable");
+                }, Map.of(), false);
+        var registry = Finio.registry(List.of(adapter));
+        var options = Map.<String, Object>of("adapter", "audit", "framing", "lines");
+        return switch (method) {
+            case "identify" -> Finio.identify(registry, raw);
+            case "read_text_recognise" -> Finio.readText(registry, raw, Map.of("adapter", "audit"));
+            case "read_text" -> Finio.readText(registry, raw, options);
+            case "read_file" -> Finio.readFile(registry, Path.of("pom.xml"), options);
+            case "validate" -> Finio.validate(registry, doc);
+            case "classify_write" -> Finio.classifyWrite(registry, doc);
+            case "write_text", "write_text_classify" -> Finio.writeText(registry, doc);
+            case "write_file" -> Finio.writeFile(registry, doc, Path.of("unused"));
+            case "scan" -> Finio.scan(registry, Path.of("../tests/finio/pain"));
+            default -> throw new IllegalArgumentException(method);
+        };
+    }
+
+    private static GbRuntimeException callbackError(int line) {
+        return new GbRuntimeException(2000, "callback refused", "<audit callback>", line, 5);
     }
 
     private static Object fileOperation(String method) throws Exception {

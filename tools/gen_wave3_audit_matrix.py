@@ -184,6 +184,79 @@ def cases():
     }
     for name, expr in probes.items():
         yield name, name, "-", f"print {expr}"
+    loan = ('{principal:({USD}"120.004999"),rate:0.125,term:3,opened:d,'
+            'basis:"daily_simple",waterfall:"interest_principal_fees",day_count:({USD}"1"),periods_per_year:12}')
+    deposit = ('{opened:d,balance:({USD}"5"),rate:0.125,day_count:({USD}"1"),'
+               'balance_method:"daily",crediting:7}')
+    roles = '{receivable:"recv",cash:"cash",interest_income:"interest",fee_income:"fee"}'
+    pain = '"iso20022.pain001"'
+    layout = '[{concept:"x",offset:0,length:1}]'
+    src = 'finio.open_text("x",{format:"test",revision:"1"})'
+    traces = {
+        "loan": f"lending.loan({loan})",
+        "loan_local": "lending.loan({})",
+        "payment": "lending.payment({rate:0.125,periods_per_year:0})",
+        "schedule": "lending.schedule({rate:0.125,periods_per_year:0})",
+        "service": f'lending.apply({loan},[{{on:next_day,kind:"fee",amount:({{USD}}"1")}}],false)',
+        "entries": f'lending.entries({{}},{{opened:nothing,principal:({{USD}}"5")}},[],{roles})',
+        "account": "deposits.account({})",
+        "deposit_apply": f"deposits.apply({deposit},[],next_day)",
+        "tiered_rate": 'deposits.tiered_rate([],({USD}"5"),"whole")',
+        "certificate": f"deposits.certificate({deposit})",
+        "matures": 'deposits.matures({opened:d,term_days:"bad"})',
+        "redeem": f"deposits.redeem({deposit},next_day)",
+        "credit_bucket": 'credit.bucket([1],2,"ots")',
+        "credit_check": "credit.check({})",
+        "credit_migration": "credit.migration([],next_day,d)",
+        "credit_roll_rates": "credit.roll_rates([],next_day,d)",
+        "credit_losses": "credit.losses({}, {})",
+        "finio_open_text": 'finio.open_text("x",{framing:"fixed"})',
+        "finio_source_text": "finio.source_text({})",
+        "finio_layout": "finio.layout([])",
+        "finio_render": f"finio.render({layout},{{}})",
+        "finio_concepts": "finio.concepts([{}])",
+        "finio_location": 'finio.location("bad",{})',
+        "finio_describe_location": 'finio.describe_location({kind:"bad"})',
+        "finio_source_value": f'finio.source_value({src},{layout},1,"x")',
+        "finio_semantic_value": 'finio.semantic_value("x","x",[],[])',
+        "finio_read_field": f'finio.read_field({src},{layout},0,"x","bad")',
+        "finio_check_specification_source": 'finio.check_specification_source({source_type:"bad"},"source")',
+        "finio_check_test_vector": 'finio.check_test_vector({},"vector")',
+        "finio_check_registry_entry": "finio.check_registry_entry({})",
+        "finio_adapter_rule": "finio.adapter_rule({})",
+        "finio_adapter": 'finio.adapter({id:"dummy",revisions:[],recognise:unknown,read:unknown,registry_entry:{},byte_fidelity:false})',
+        "finio_registry": f'finio.registry([finio.find_adapter(finio_all.registry(),{pain}),finio.find_adapter(finio_all.registry(),{pain})])',
+        "finio_find_adapter": 'finio.find_adapter(finio_all.registry(),"bad")',
+        "finio_read_text": 'finio.read_text(finio.registry([]),"ignored",{})',
+        "finio_validate": 'finio.validate(finio.registry([]),{adapter:"bad"})',
+        "finio_classify_write": 'finio.classify_write(finio.registry([]),{adapter:"bad"})',
+        "finio_write_text": 'finio.write_text(finio.registry([]),{adapter:"bad"})',
+        "finio_write_file_local": 'finio.write_file(finio.registry([]),{adapter:"bad"},"unused")',
+        "finio_loss_note": 'finio.loss_note("bad","bad")',
+        "finio_coverage": 'finio.coverage([{concept:"x",offset:-1,length:1}],1)',
+    }
+    for name, expr in traces.items():
+        yield f"trace.{name}", f"trace_{name}", "-", f"print {expr}"
+    callback_cases = {
+        "identify": 'finio.identify(reg,"x")',
+        "read_text_recognise": 'finio.read_text(reg,"x",{adapter:"audit"})',
+        "read_text": 'finio.read_text(reg,"x",{adapter:"audit",framing:"lines"})',
+        "read_file": 'finio.read_file(reg,"java/pom.xml",{adapter:"audit",framing:"lines"})',
+        "validate": 'finio.validate(reg,doc)',
+        "classify_write": 'finio.classify_write(reg,doc)',
+        "write_text_classify": 'finio.write_text(reg,doc)',
+        "write_text": 'finio.write_text(reg,doc)',
+        "write_file": 'finio.write_file(reg,doc,"unused")',
+        "scan": 'finio.scan(reg,"tests/finio/pain")',
+    }
+    for name, expr in callback_cases.items():
+        classify = "audit_callback.fail_one" if "classify" in name else "audit_callback.representable"
+        probe = ('a = {id:"audit",revisions:["1"],recognise:audit_callback.fail_one,read:audit_callback.fail_two,'
+                 f'validate:audit_callback.fail_one,write:audit_callback.fail_one,classify_write:{classify},byte_fidelity:false}}\n'
+                 'reg = finio.registry([a])\n'
+                 'doc = {adapter:"audit"}\n'
+                 f'print {expr}')
+        yield f"callback.{name}", f"callback_{name}", "-", probe
     for operation in ("write", "scan"):
         for failure in ("missing", "permission", "not_directory", "symlink_loop", "directory"):
             name = f"file_{operation}_{failure}"
@@ -199,6 +272,13 @@ def capture(native, case):
     with tempfile.TemporaryDirectory() as tmp:
         source = Path(tmp) / "probe.bas"
         fixture = Path(tmp) / "fixture"
+        callback = Path(tmp) / "audit_callback.bas"
+        if ident.startswith("callback."):
+            callback.write_text('library audit_callback\n'
+                                'function fail_one(a)\n    error "callback refused"\nend function\n'
+                                'function fail_two(a,b)\n    error "callback refused"\nend function\n'
+                                'function representable(a)\n    return {classification:"representable"}\nend function\n'
+                                'end library\n', encoding="utf-8")
         if ident == "file_permission":
             if os.geteuid() == 0:
                 raise ValueError("capture file permissions as an unprivileged user")
@@ -223,18 +303,21 @@ def capture(native, case):
             if failure == "not_directory" or (ident.startswith("file_write_") and failure in ("missing", "permission")):
                 fixture = fixture / "child"
         probe = probe.replace("@fixture@", str(fixture))
-        source.write_text(SETUP + probe + "\nend program\n", encoding="utf-8")
+        setup = SETUP + ("load audit_callback\n" if ident.startswith("callback.") else "")
+        source.write_text(setup + probe + "\nend program\n", encoding="utf-8")
 
         def run(*flags):
             return subprocess.run([native, *flags, source], cwd=ROOT, timeout=15, capture_output=True,
                                   env={**os.environ, "GBASIC_PATH": "stdlib", "LC_ALL": "C.UTF-8", "TZ": "UTC"})
 
         result = run()
-        err = result.stderr.replace(os.fsencode(source), b"<matrix caller>").replace(os.fsencode(fixture), b"<fixture>")
+        err = (result.stderr.replace(os.fsencode(source), b"<matrix caller>")
+               .replace(os.fsencode(fixture), b"<fixture>").replace(os.fsencode(callback), b"<audit callback>"))
         if result.returncode == 1:
             error = json.loads(run("--json-diagnostics").stderr)
             assert error["code"] == "GB_DIAG_RUNTIME_ERROR", (ident, error)
-            metadata = [error["subcode"], error["path"], error["start"]["line"], error["start"]["column"],
+            metadata = [error["subcode"], error["path"].replace(str(callback), "<audit callback>"),
+                        error["start"]["line"], error["start"]["column"],
                         error["message"].replace(str(fixture), "<fixture>")]
         else:
             assert result.returncode == 0, (ident, result)
