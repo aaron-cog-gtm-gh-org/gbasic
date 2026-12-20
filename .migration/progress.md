@@ -628,3 +628,12 @@ Accepted divergences:
    native libxml2 unterminated-entity diagnostic.
 
 The native final-rollup gate remains open.
+
+## Wave 1 known divergences
+
+- **Ownership fixture with malformed XML (PR #41, OST-R12):**
+  `examples/ownership_stakes_test.bas` reports libxml2's detailed parser
+  diagnostic, while the Java port reports `xml: parse error` from the shared
+  ownership library. Both write the error to stderr at
+  `examples/../stdlib/ownership.bas:227:9`, leave stdout empty, and exit 1.
+  See the [ownership example spec](../docs/specs/OwnershipStakesTest.md).
