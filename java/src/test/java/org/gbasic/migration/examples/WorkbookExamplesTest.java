@@ -1,5 +1,6 @@
 package org.gbasic.migration.examples;
 
+import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.Money;
 import org.gbasic.migration.runtime.XlsxWorkbook;
 import org.junit.jupiter.api.Test;
@@ -9,6 +10,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -82,6 +84,121 @@ class WorkbookExamplesTest {
 
         recalculated.set("Ledger", "B2", new BigDecimal("0.100000000000000001"));
         assertEquals(new BigDecimal("0.300000000000000001"), recalculated.evaluate("Ledger", "B5"));
+    }
+
+    @Test
+    void formulaMatrixPreservesDecimalResultsThroughRecalcAndSave() throws IOException {
+        var wb = XlsxWorkbook.open(fixtures.resolve("basic.xlsx"));
+        String sheet = "Ledger";
+        BigDecimal money = new BigDecimal("1.000001");
+        BigDecimal fraction = new BigDecimal("0.200000000000000001");
+        BigDecimal large = new BigDecimal("123456789012345678901234567890123456789");
+        BigDecimal power = money.pow(1001);
+        assertEquals(new BigDecimal("1.001001500666708091584834994213335"), power.round(MathContext.DECIMAL128));
+        wb.set(sheet, "B2", Money.of("USD", money.toPlainString()));
+        wb.set(sheet, "B3", fraction);
+        wb.set(sheet, "Z1", "  aBc   ABc  ");
+        wb.set(sheet, "Z2", new BigDecimal("0.53125"));
+        wb.set(sheet, "Z3", new BigDecimal("0.500015625"));
+        wb.set(sheet, "Z4", large.multiply(large));
+        wb.set(sheet, "Z5", large);
+        wb.set(sheet, "Z6", new BigDecimal("1.000000000000000001"));
+
+        var cases = List.of(
+                formula("+B2", money), formula("-B3", fraction.negate()),
+                formula("(B2+B3)%", money.add(fraction).movePointLeft(2)),
+                formula("B2-B3", money.subtract(fraction)), formula("B2*B3", money.multiply(fraction)),
+                formula("B3/B2", fraction.divide(money, MathContext.DECIMAL128)),
+                formula("Z4/Z5", large), formula("B2^1001", power),
+                formula("B2^-1001", BigDecimal.ONE.divide(power, MathContext.DECIMAL128)),
+                numeric("B2^0", "1"), formula("0^-1", "#NUM!"), formula("1^1000000000", "#NUM!"),
+                formula("B2>B3", true), formula("B2>=B2", true), formula("B3<B2", true),
+                formula("B2<=B3", false), formula("Z6=1", false), formula("Z6<>1", true),
+                formula("B2&\" USD\"", "1.000001 USD"), formula("'Ledger'!B2", money),
+                formula("IF(B2>B3,B2,B3)", money), formula("IFERROR(B2/0,B3)", fraction),
+                numeric("LEN(B2)", "8"), formula("LEFT(B2,3)", "1.0"),
+                formula("RIGHT(B2,2)", "01"), formula("MID(B2,2,3)", ".00"),
+                numeric("FIND(\"1\",B2,2)", "8"), numeric("SEARCH(\"abc\",Z1)", "3"),
+                formula("TRIM(Z1)", "aBc ABc"), formula("SUBSTITUTE(B2,\"1\",\"9\",2)", "1.000009"),
+                formula("REPLACE(B2,1,1,\"9\")", "9.000001"), formula("REPT(B2,2)", "1.0000011.000001"),
+                formula("UPPER(Z1)", "  ABC   ABC  "), formula("LOWER(Z1)", "  abc   abc  "),
+                formula("PROPER(Z1)", "  Abc   Abc  "), formula("EXACT(B2,\"1.000001\")", true),
+                formula("CHAR(64+B2)", "A"), numeric("CODE(B2)", "49"),
+                formula("VALUE(B3&\"\")", fraction), formula("T(B2)", ""), formula("T(Z1)", "  aBc   ABc  "),
+                formula("SQRT(B2*B2)", money), formula("SQRT(Z4)", large),
+                formula("SQRT(B2)", money.sqrt(MathContext.DECIMAL128)),
+                approximate("EXP(B2)", "2.718284546742232835773"),
+                approximate("LN(B2)", "0.000000999999500000333333083333533333"),
+                approximate("LOG10(B2)", "0.0000004342942647561556"),
+                approximate("LOG(B2,2)", "0.000001442694319541923861067"),
+                approximate("B2^0.5", "1.000000499999875000062499960937527"),
+                approximate("POWER(B2,0.5)", "1.000000499999875000062499960937527"),
+                formula("POWER(B2,2001)", money.pow(2001)),
+                numeric("INT(-B2)", "-2"), numeric("TRUNC(B3,18)", "0.200000000000000001"),
+                numeric("ROUND(B3,17)", "0.2"), formula("MOD(B2,B3)", money.remainder(fraction)),
+                numeric("SIGN(-B3)", "-1"), numeric("PI()", "3.141592653589793238462643383279503"),
+                formula("CEILING.MATH(B2,B3)", fraction.multiply(new BigDecimal("6"))),
+                formula("FLOOR.MATH(B2,B3)", fraction.multiply(new BigDecimal("5"))),
+                formula("SUM(B2:B3)", money.add(fraction)), formula("PRODUCT(B2:B3)", money.multiply(fraction)),
+                formula("AVERAGE(B2:B3)", money.add(fraction).divide(BigDecimal.valueOf(2))),
+                numeric("COUNT(B2:B3)", "2"), formula("MIN(B2:B3)", fraction), formula("MAX(B2:B3)", money),
+                formula("SUMPRODUCT(B2:B3,B2:B3)", money.multiply(money).add(fraction.multiply(fraction))),
+                formula("ABS(-B3)", fraction), numeric("HOUR(Z2)", "12"), numeric("MINUTE(Z2)", "45"),
+                numeric("SECOND(Z3)", "1"), numeric("TIME(12,45,0)", "0.53125"),
+                formula("TIME(0,0,1)", BigDecimal.ONE.divide(new BigDecimal("86400"), MathContext.DECIMAL128)));
+
+        wb.set(sheet, "AA1", "replace me");
+        wb.setFormula(sheet, "AA1", "=0");
+        assertDecimal("0", wb.evaluate(sheet, "AA1"));
+        assertThrows(IllegalArgumentException.class, () -> wb.setFormula(sheet, "AA1", " = "));
+        for (int i = 0; i < cases.size(); i++) {
+            FormulaControl control = cases.get(i);
+            String address = "AA" + (i + 1);
+            wb.setFormula(sheet, address, control.expression());
+            control.check(wb.evaluate(sheet, address));
+        }
+
+        wb.recalc(sheet);
+        Path saved = tmp.resolve("decimal-formulas.xlsx");
+        wb.save(saved);
+        var reopened = XlsxWorkbook.open(saved);
+        for (int i = 0; i < cases.size(); i++) {
+            FormulaControl control = cases.get(i);
+            var cell = reopened.cell(sheet, "AA" + (i + 1));
+            assertEquals(control.expression(), cell.formula());
+            control.check(cell.value());
+        }
+        assertEquals(power.toPlainString(), GbPrint.format(reopened.cell(sheet, "AA8").value()));
+        assertEquals("\"1.000001\"", GbPrint.quoteScalar(reopened.cell(sheet, "B2").value()));
+        assertEquals(0, reopened.recalc(sheet).changed());
+    }
+
+    private record FormulaControl(String expression, Object expected, BigDecimal tolerance) {
+        void check(Object actual) {
+            if (expected instanceof BigDecimal decimal) {
+                if (tolerance == null) {
+                    assertEquals(0, decimal.compareTo(assertInstanceOf(BigDecimal.class, actual, expression)), expression);
+                } else {
+                    BigDecimal observed = new BigDecimal(assertInstanceOf(Number.class, actual, expression).toString());
+                    assertTrue(observed.subtract(decimal).abs().compareTo(tolerance) <= 0,
+                            () -> expression + " expected " + decimal + ", observed " + observed);
+                }
+            } else {
+                assertEquals(expected, actual, expression);
+            }
+        }
+    }
+
+    private static FormulaControl formula(String expression, Object expected) {
+        return new FormulaControl(expression, expected, null);
+    }
+
+    private static FormulaControl numeric(String expression, String expected) {
+        return formula(expression, new BigDecimal(expected));
+    }
+
+    private static FormulaControl approximate(String expression, String expected) {
+        return new FormulaControl(expression, new BigDecimal(expected), new BigDecimal("1e-15"));
     }
 
     @Test

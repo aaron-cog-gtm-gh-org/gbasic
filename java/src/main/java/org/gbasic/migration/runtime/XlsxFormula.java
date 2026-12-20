@@ -12,7 +12,8 @@ import java.util.regex.Pattern;
 final class XlsxFormula {
     private static final MathContext DIVISION = MathContext.DECIMAL128;
     private static final BigDecimal SECONDS_PER_DAY = BigDecimal.valueOf(86400);
-    private static final int MAX_DECIMAL_DIGITS = 10_000;
+    private static final int MAX_ROUND_PLACES = 10_000;
+    private static final BigDecimal PI = new BigDecimal("3.141592653589793238462643383279503");
     static final Pattern ADDRESS = Pattern.compile("(\\$?)([A-Z]{1,3})(\\$?)([1-9][0-9]{0,6})",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern TOKEN = Pattern.compile(
@@ -251,7 +252,7 @@ final class XlsxFormula {
         List<Object> a = expr.stream().map(arg -> arg.evaluate(cells)).toList();
         try {
             return switch (name) {
-                case "LEN" -> (double) text(a.get(0)).length();
+                case "LEN" -> BigDecimal.valueOf(text(a.get(0)).length());
                 case "LEFT", "RIGHT", "MID" -> slice(name, a);
                 case "FIND", "SEARCH" -> find(a, name.equals("SEARCH"));
                 case "TRIM" -> text(a.get(0)).replaceAll(" +", " ").replaceAll("^ | $", "");
@@ -263,7 +264,7 @@ final class XlsxFormula {
                 case "PROPER" -> proper(text(a.get(0)));
                 case "EXACT" -> text(a.get(0)).equals(text(a.get(1)));
                 case "CHAR" -> character(integer(a, 0));
-                case "CODE" -> (double) text(a.get(0)).charAt(0);
+                case "CODE" -> BigDecimal.valueOf(text(a.get(0)).charAt(0));
                 case "VALUE" -> number(a.get(0));
                 case "T" -> a.get(0) instanceof String s ? s : "";
                 case "SQRT" -> sqrt(number(a.get(0)));
@@ -277,15 +278,15 @@ final class XlsxFormula {
                 case "TRUNC" -> scale(a, false);
                 case "ROUND" -> scale(a, true);
                 case "MOD" -> mod(number(a.get(0)), number(a.get(1)));
-                case "SIGN" -> number(a.get(0)).signum();
-                case "PI" -> Math.PI;
+                case "SIGN" -> BigDecimal.valueOf(number(a.get(0)).signum());
+                case "PI" -> PI;
                 case "CEILING.MATH", "FLOOR.MATH" -> multiple(a, name.equals("CEILING.MATH"));
                 case "SUM", "PRODUCT", "AVERAGE", "COUNT", "MIN", "MAX" -> aggregate(name, a);
                 case "SUMPRODUCT" -> sumProduct(a);
                 case "ABS" -> number(a.get(0)).abs();
-                case "HOUR" -> (double) (seconds(a) / 3600);
-                case "MINUTE" -> (double) (seconds(a) / 60 % 60);
-                case "SECOND" -> (double) (seconds(a) % 60);
+                case "HOUR" -> BigDecimal.valueOf(seconds(a) / 3600);
+                case "MINUTE" -> BigDecimal.valueOf(seconds(a) / 60 % 60);
+                case "SECOND" -> BigDecimal.valueOf(seconds(a) % 60);
                 case "TIME" -> divide(mod(number(a.get(0)).multiply(BigDecimal.valueOf(3600))
                         .add(number(a.get(1)).multiply(BigDecimal.valueOf(60))).add(number(a.get(2))),
                         SECONDS_PER_DAY), SECONDS_PER_DAY);
@@ -306,7 +307,7 @@ final class XlsxFormula {
         return s.substring(start, start + Math.min(count, s.length() - start));
     }
 
-    private static double find(List<Object> args, boolean insensitive) {
+    private static BigDecimal find(List<Object> args, boolean insensitive) {
         String needle = text(args.get(0));
         String haystack = text(args.get(1));
         int start = integer(optionalNumber(args, 2, 1)) - 1;
@@ -314,7 +315,7 @@ final class XlsxFormula {
         int found = insensitive ? haystack.toUpperCase(Locale.ROOT).indexOf(needle.toUpperCase(Locale.ROOT), start)
                 : haystack.indexOf(needle, start);
         if (found < 0) throw failure("#VALUE!");
-        return found + 1;
+        return BigDecimal.valueOf(found + 1L);
     }
 
     private static String substitute(List<Object> args) {
@@ -365,7 +366,7 @@ final class XlsxFormula {
 
     private static BigDecimal scale(List<Object> args, boolean round) {
         int places = integer(optionalNumber(args, 1, 0));
-        if (Math.abs((long) places) > MAX_DECIMAL_DIGITS) throw failure("#NUM!");
+        if (Math.abs((long) places) > MAX_ROUND_PLACES) throw failure("#NUM!");
         return decimal(number(args.get(0)).setScale(places, round ? RoundingMode.HALF_UP : RoundingMode.DOWN));
     }
 
@@ -462,16 +463,13 @@ final class XlsxFormula {
     }
 
     private static BigDecimal decimal(BigDecimal number) {
-        if (number.precision() > MAX_DECIMAL_DIGITS || Math.abs((long) number.scale()) > MAX_DECIMAL_DIGITS) {
-            throw failure("#NUM!");
-        }
         return number.stripTrailingZeros();
     }
 
     static String text(Object value) {
         if (value == null) return "";
         if (value instanceof Double d) return GbPrint.formatDouble(d);
-        if (value instanceof BigDecimal d) return d.toPlainString();
+        if (value instanceof BigDecimal d) return GbPrint.format(d);
         if (value instanceof Boolean b) return b ? "TRUE" : "FALSE";
         return value.toString();
     }
@@ -483,7 +481,11 @@ final class XlsxFormula {
 
     private static BigDecimal divide(BigDecimal x, BigDecimal y) {
         if (y.signum() == 0) throw failure("#DIV/0!");
-        return decimal(x.divide(y, DIVISION));
+        try {
+            return decimal(x.divide(y));
+        } catch (ArithmeticException inexact) {
+            return decimal(x.divide(y, DIVISION));
+        }
     }
 
     private static BigDecimal mod(BigDecimal x, BigDecimal y) {
@@ -493,20 +495,22 @@ final class XlsxFormula {
 
     private static BigDecimal sqrt(BigDecimal x) {
         if (x.signum() < 0) throw failure("#NUM!");
-        return decimal(x.sqrt(DIVISION));
+        try {
+            return decimal(x.sqrt(MathContext.UNLIMITED));
+        } catch (ArithmeticException inexact) {
+            return decimal(x.sqrt(DIVISION));
+        }
     }
 
     private static Number power(BigDecimal x, BigDecimal y) {
-        if (y.scale() <= 0 && y.abs().compareTo(BigDecimal.valueOf(1000)) <= 0) {
-            int exponent = y.intValueExact();
-            if (exponent >= 0) {
-                if ((long) Math.max(x.precision(), Math.abs(x.scale())) * exponent > MAX_DECIMAL_DIGITS) {
-                    throw failure("#NUM!");
-                }
-                return decimal(x.pow(exponent));
+        if (y.scale() <= 0) {
+            try {
+                int exponent = y.intValueExact();
+                if (exponent >= 0) return decimal(x.pow(exponent));
+                return decimal(BigDecimal.ONE.divide(x.pow(Math.negateExact(exponent)), DIVISION));
+            } catch (ArithmeticException invalidPower) {
+                throw failure("#NUM!");
             }
-            if (x.signum() == 0) throw failure("#NUM!");
-            return decimal(x.pow(exponent, DIVISION));
         }
         return finite(Math.pow(x.doubleValue(), y.doubleValue()));
     }

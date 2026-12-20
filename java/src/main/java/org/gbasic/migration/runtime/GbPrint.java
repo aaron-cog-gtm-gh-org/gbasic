@@ -36,7 +36,7 @@ public final class GbPrint {
     }
 
     public static String quoteScalar(Object value) {
-        if (value instanceof String || value instanceof GbNumber || value instanceof Double
+        if (value instanceof String || value instanceof GbNumber || value instanceof Double || value instanceof BigDecimal
                 || value instanceof Integer || value instanceof Long || value instanceof Boolean
                 || value instanceof Missing) {
             return quote(format(value));
@@ -71,7 +71,8 @@ public final class GbPrint {
             return formatDouble(number);
         }
         if (value instanceof BigDecimal decimal) {
-            return decimal.toPlainString();
+            long digitsBeforePoint = (long) decimal.precision() - decimal.scale();
+            return digitsBeforePoint > 10_000 || digitsBeforePoint < -10_000 ? decimal.toString() : decimal.toPlainString();
         }
         if (value instanceof GbNumber || value instanceof Money || value instanceof GbDateTime
                 || value instanceof GbDuration || value instanceof Integer || value instanceof Long

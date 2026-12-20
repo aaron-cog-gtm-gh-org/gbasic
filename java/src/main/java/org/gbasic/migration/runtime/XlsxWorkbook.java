@@ -318,6 +318,28 @@ public final class XlsxWorkbook {
         dirty.add(tab);
     }
 
+    public void setFormula(String sheet, String ref, String expression) {
+        Sheet tab = sheet(sheet);
+        if (tab.document == null) throw new IllegalArgumentException("xlsx: sheet has no worksheet part");
+        XlsxFormula.Ref address = XlsxFormula.Ref.parse(ref);
+        String formula = expression.strip();
+        if (formula.startsWith("=")) formula = formula.substring(1).stripLeading();
+        if (formula.isEmpty()) throw new IllegalArgumentException("xlsx.setFormula: empty formula");
+        Entry entry = tab.entries.get(address.name());
+        Element cell = entry == null ? createCell(tab, address) : entry.xml;
+        Element previous = child(cell, "f");
+        if (previous != null && !previous.getAttribute("t").isEmpty() && !"normal".equals(previous.getAttribute("t"))) {
+            throw new IllegalArgumentException("xlsx.setFormula: refusing to overwrite a non-standard formula");
+        }
+        for (Node old; (old = cell.getFirstChild()) != null;) cell.removeChild(old);
+        cell.removeAttribute("t");
+        Element node = element(cell, "f");
+        node.setTextContent(formula);
+        cell.appendChild(node);
+        tab.entries.put(address.name(), new Entry(cell, formula));
+        dirty.add(tab);
+    }
+
     private static Element createCell(Sheet tab, XlsxFormula.Ref address) {
         Element root = tab.document.getDocumentElement();
         Element data = child(root, "sheetData");
