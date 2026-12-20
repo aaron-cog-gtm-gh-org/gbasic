@@ -113,6 +113,12 @@ class MdnaScheduleWaveTest {
         assertMdnaBytes(TITLE + MDNA + SUCCESS_TAIL, "");
     }
 
+    @Test
+    void mdV10DeclaredWindows1252BytePrintsEuro() throws IOException {
+        writeMdnaBytes("<meta charset=windows-1252>" + FILING.replace("Results", "Results\u0080"));
+        assertMdnaBytes(TITLE + "mdna [22 chars]: ITEM 7. Results€ today\n" + SUCCESS_TAIL, "");
+    }
+
     private void writeMdnaBytes(String input) throws IOException {
         Path first = writeFixture("");
         Files.write(first, (input + "\r\n").getBytes(StandardCharsets.ISO_8859_1));

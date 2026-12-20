@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -38,8 +39,34 @@ public final class GbXml {
         return GbHtml.parse(html);
     }
 
-    /** Parse file-backed HTML using the native undeclared-encoding fallback for malformed UTF-8. */
+    /** Parse file-backed HTML, preferring a meta charset over the XML declaration. */
     public static LinkedHashMap<String, Object> parseHtmlBytes(byte[] html) {
+        String probe = new String(html, StandardCharsets.ISO_8859_1);
+        int nul = probe.indexOf(0);
+        if (nul >= 0) probe = probe.substring(0, nul);
+        var encoding = GbHtml.declaredEncoding(probe);
+        Charset charset = encoding == null ? StandardCharsets.UTF_8 : htmlCharset(encoding.name());
+        if (!charset.equals(StandardCharsets.UTF_8)) {
+            var decoder = charset.newDecoder();
+            var decoded = CharBuffer.allocate((int) Math.ceil(html.length * (double) decoder.maxCharsPerByte()));
+            var result = decoder.decode(ByteBuffer.wrap(html), decoded, true);
+            if (result.isUnderflow()) result = decoder.flush(decoded);
+            if (!result.isError() || encoding.meta()) {
+                return parseHtml(decoded.flip().toString());
+            }
+        }
+        return parseHtml(decodeHtmlUtf8(html));
+    }
+
+    private static Charset htmlCharset(String name) {
+        try {
+            return Charset.forName(name);
+        } catch (IllegalArgumentException ignored) {
+            return StandardCharsets.UTF_8;
+        }
+    }
+
+    private static String decodeHtmlUtf8(byte[] html) {
         var bytes = ByteBuffer.wrap(html);
         var chars = CharBuffer.allocate(html.length);
         var result = StandardCharsets.UTF_8.newDecoder().decode(bytes, chars, true);
@@ -48,7 +75,7 @@ public final class GbXml {
         if (result.isError()) {
             text += new String(html, bytes.position(), bytes.remaining(), StandardCharsets.ISO_8859_1);
         }
-        return parseHtml(text);
+        return text;
     }
 
     static LinkedHashMap<String, Object> element(String name, String qname, String ns,

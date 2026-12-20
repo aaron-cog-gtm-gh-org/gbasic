@@ -56,6 +56,30 @@ The malformed-byte fixtures each produced **zero** stderr bytes. Copies of the
 tracked filings with both BOMs, a visible `E9`, or a comment `FF` also matched
 between engines on stdout, stderr and status.
 
+### PR #56 second review: declared encodings and empty FY2024
+
+All successful charset probes exited 0 with empty stderr on both engines.
+With a windows-1252 meta charset or Content-Type pragma, byte `80` produced
+`mdna [22 chars]: ITEM 7. Results€ today`. With ISO-8859-1, `E9` printed
+`é` and `80` printed U+0080. Declared UTF-8 decoded the Euro bytes
+`E2 82 AC`; on malformed `E9 20 63 61 66 C3 A9 20 FF`, both engines
+printed `é cafÃ© ÿ`. An unknown charset fell back to the lenient decoder.
+The first meta declaration won over a later meta or a conflicting XML
+declaration. Meta lookalikes in comments and scripts did not select the
+charset.
+
+Two differences remain:
+
+- **XML-only charset:** Java honors the requested XML declaration when no
+  meta declaration is present. With a lone XML `encoding="windows-1252"`,
+  libxml2 2.9.13 printed U+0080 for byte `80`; Java printed `€`. Stderr,
+  exit status, and the rest of stdout matched.
+- **Accepted parser-message difference:** tracked FY2025 followed by empty
+  FY2024 produced identical FY2025 stdout and exit 1. Both diagnostics began
+  `runtime error at examples/../stdlib/mdna.bas:33:9: `. The native message
+  was `xml: Tag ix:nonfraction invalid (line 8, column 2238306)`; Java reported
+  `xml: could not parse HTML`.
+
 SHA-256 of each supplied synthetic HTML file was unchanged across the
 paired runs. No program produces an output artifact.
 
@@ -174,6 +198,99 @@ PY
 )
 ```
 
+Then run the second-review matrix from the checkout root. Together these
+repro blocks make **35 comparisons**: 33 byte-exact on all three streams
+and the two documented differences. An expanded rerun of the earlier BOM
+and malformed-byte probes made 45 comparisons in total (43 byte-exact).
+
+```bash
+(
+    cd "$out/fixture"
+    python3 - "$repo" <<'PY'
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+repo = Path(sys.argv[1])
+source = "examples/mdna_sections_test.bas"
+folder = Path("examples/fixtures/edgar")
+first, second = [folder / f"tenk_crox_{year}_sample.htm" for year in (2025, 2024)]
+good = b"<p>ITEM 1A. Risk here ITEM 2. ITEM 7. Results today ITEM 8.</p>\r\n"
+
+def meta(name):
+    return b'<meta charset="' + name + b'">'
+
+def http(name):
+    return b'<meta content="text/html; charset=' + name + b'" http-equiv="Content-Type">'
+
+def xml(name):
+    return b'<?xml version="1.0" encoding="' + name + b'"?>'
+
+w, latin, utf, unknown = b"windows-1252", b"iso-8859-1", b"utf-8", b"unknown-charset"
+bad_utf = b"\xe9 caf\xc3\xa9 \xff"
+cases = {
+    "windows-meta": (meta(w), b"\x80"),
+    "windows-http": (http(w), b"\x80"),
+    "windows-xml": (xml(w), b"\x80"),
+    "latin1": (http(latin), b"\xe9"),
+    "latin1-c1": (meta(latin), b"\x80"),
+    "utf8-valid": (http(utf), b"\xe2\x82\xac"),
+    "utf8-invalid": (http(utf), bad_utf),
+    "utf8-invalid-meta": (meta(utf), bad_utf),
+    "utf8-invalid-xml": (xml(utf), bad_utf),
+    "utf8-invalid-c1": (http(utf), b"\x80"),
+    "unknown": (http(unknown), b"\xe9"),
+    "unknown-meta": (meta(unknown) + meta(w), b"\x80"),
+    "script-decoy": (b"<script>" + meta(latin) + b"</script>" + meta(w), b"\x80"),
+    "comment-decoy": (b"<!--" + meta(latin) + b"-->" + meta(w), b"\x80"),
+    "http-no-equiv": (b'<meta content="text/html; charset=windows-1252">', b"\x80"),
+    "meta-both-attrs": (b'<meta charset="windows-1252" http-equiv="Content-Type" '
+                        b'content="text/html; charset=iso-8859-1">', b"\x80"),
+    "windows-undefined": (meta(w), b"\x81"),
+    "xml-meta": (xml(latin) + meta(w), b"\x80"),
+    "xml-meta-http": (xml(latin) + http(w), b"\x80"),
+    "meta-http": (meta(w) + http(latin), b"\x80"),
+}
+engines = {
+    "native": [repo / "gbasic", source],
+    "java": ["env", "-u", "JDK_JAVA_OPTIONS", "java", "-cp", repo / "java/target/classes",
+             "org.gbasic.migration.examples.MdnaSectionsTest"],
+}
+inputs = {name: (prefix + good.replace(b"Results", b"Results" + raw), good)
+          for name, (prefix, raw) in cases.items()}
+inputs["actual-empty-second"] = ((repo / first).read_bytes(), b"")
+count = 0
+for name, (a, b) in inputs.items():
+    first.write_bytes(a)
+    second.write_bytes(b)
+    captures = {}
+    for engine, cmd in engines.items():
+        result = subprocess.run(cmd, capture_output=True, env={**os.environ, "GBASIC_PATH": "stdlib"})
+        captures[engine] = (result.stdout, result.stderr, result.returncode)
+        for stream, value in zip(("stdout", "stderr", "status"),
+                                 (result.stdout, result.stderr, f"{result.returncode}\n".encode())):
+            Path("..", f"{name}.{engine}.{stream}").write_bytes(value)
+        assert (first.read_bytes(), second.read_bytes()) == (a, b)
+    native, java = captures["native"], captures["java"]
+    if name == "windows-xml":
+        assert native[1:] == java[1:] == (b"", 0)
+        assert b"Results\xc2\x80 today" in native[0]
+        assert java[0] == native[0].replace(b"Results\xc2\x80 today", b"Results\xe2\x82\xac today")
+    elif name == "actual-empty-second":
+        prefix = b"runtime error at examples/../stdlib/mdna.bas:33:9: "
+        assert native[0] == java[0] and native[2] == java[2] == 1
+        assert native[1] == prefix + b"xml: Tag ix:nonfraction invalid (line 8, column 2238306)\n"
+        assert java[1] == prefix + b"xml: could not parse HTML\n"
+    else:
+        assert native == java, name
+        assert native[1:] == (b"", 0), name
+        count += 1
+print(f"Charset/empty FY2024 repro: {count} byte-exact, {len(inputs) - count} documented differences")
+PY
+)
+```
+
 ## Rule-to-test coverage
 
 Method prefixes identify the test vectors in the corresponding spec.
@@ -182,6 +299,7 @@ Method prefixes identify the test vectors in the corresponding spec.
 |---|---|
 | MD-R01–03 | `MdnaScheduleWaveTest.mdV01` through `mdV06`: tracked goldens, first-words selection, two file-read refusals, two missing-section refusals, BOM warning with read-only input, empty HTML refusal |
 | MD-R01–02 (PR #56 follow-up) | `MdnaScheduleWaveTest.mdV07` through `mdV09`: one or two BOMs, malformed visible text, malformed comment; all three outcomes compared to native. `GbFsReadLinesTest`: byte preservation, line boundaries, distinct sites, a fresh warning scope, and unchanged input. |
+| MD-R01–02 (second review) | `MdnaScheduleWaveTest.mdV10` compares the exact windows-1252 stdout, stderr and status; `GbXmlTest.htmlBytes*` exercises the declaration formats, precedence, and malformed-byte fallback. |
 | ST-R01–04 | `MdnaScheduleWaveTest.stV01`–`stV03`: golden checks, render-equal values and mismatch, injected interval violations and legal endpoints |
 | CL-R01–03 | `MdnaScheduleWaveTest.clV01`: ordered placement, lunch, rollover and rejection |
 | AS-R01–02 | `MdnaScheduleWaveTest.asV01`: full exact-slot grid around lunch |
@@ -192,6 +310,8 @@ Method prefixes identify the test vectors in the corresponding spec.
 
 ## Checks and remaining gaps
 
+- After the second PR #56 review fixes, `mvn -B verify`:
+  `Tests run: 1276, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`.
 - After the signed no-fast-forward merge of `d75081b6` (no conflicts) and the
   PR #56 fixes, `mvn -B verify`: `Tests run: 1272, Failures: 0, Errors: 0, Skipped: 0`;
   `BUILD SUCCESS`. The follow-up adds four JUnit tests. The full native gate
@@ -212,7 +332,7 @@ Method prefixes identify the test vectors in the corresponding spec.
   finance inputs are outside these examples' literal-input contract; existing
   Finance and shared numeric tests ran as part of Maven. This is not a claim of
   arbitrary replacement-HTML parser parity or blanket parity for other OS I/O
-  errors. The Java byte decoder matches the probed UTF-8/ISO-8859-1 behavior,
-  not libxml2's full handling of declared encodings.
+  errors. Java charset names and decoder behavior need not match libxml2
+  for encodings or malformed markup outside the fixture matrix.
 - Rollback: revert this batch commit; no schemas, data migrations or external
   services are affected. Implementation and evidence are AI-assisted.

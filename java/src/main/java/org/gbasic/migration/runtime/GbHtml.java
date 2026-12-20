@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import javax.swing.text.html.parser.DTD;
 import javax.swing.text.html.parser.Entity;
@@ -28,6 +29,13 @@ final class GbHtml {
     private static final Set<String> PARAGRAPH = Set.of("p");
     private static final Set<String> TABLE = Set.of("table");
     private static final Set<String> RAW_TEXT = Set.of("script", "style");
+    private static final Pattern CONTENT_CHARSET = Pattern.compile(
+            "(?:^|;)\\s*charset\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^;\\s]+))",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern XML_ENCODING = Pattern.compile(
+            "^<\\?xml\\s+[^?]*?\\sencoding\\s*=\\s*(['\"])([^'\"]+)\\1[^?]*\\?>");
+
+    record Encoding(String name, boolean meta) {}
 
     private final String input;
     private final List<Frame> open = new ArrayList<>();
@@ -52,6 +60,43 @@ final class GbHtml {
         return new GbHtml(source).parse();
     }
 
+    static Encoding declaredEncoding(String source) {
+        var scan = new GbHtml(source);
+        String meta = scan.metaCharset();
+        if (meta != null) return new Encoding(meta, true);
+        var xml = XML_ENCODING.matcher(source);
+        return xml.lookingAt() ? new Encoding(xml.group(2), false) : null;
+    }
+
+    private String metaCharset() {
+        while ((next = input.indexOf('<', next)) >= 0) {
+            if (input.startsWith("<!--", next)) {
+                skipComment();
+            } else if (input.startsWith("<!", next) || input.startsWith("<?", next)) {
+                skipDeclaration();
+            } else if (++next < input.length() && asciiLetter(input.charAt(next))) {
+                String name = readName();
+                var attrs = new LinkedHashMap<String, Object>();
+                boolean closed = readAttributes(attrs);
+                if (name.equals("meta")) {
+                    String charset = (String) attrs.getOrDefault("charset", "");
+                    if (!charset.isBlank()) return charset.strip();
+                    if ("content-type".equalsIgnoreCase(((String) attrs.getOrDefault("http-equiv", "")).strip())) {
+                        var match = CONTENT_CHARSET.matcher((String) attrs.getOrDefault("content", ""));
+                        if (match.find()) {
+                            for (int i = 1; i <= 3; i++) {
+                                if (match.group(i) != null) return match.group(i).strip();
+                            }
+                        }
+                    }
+                } else if (!closed && RAW_TEXT.contains(name)) {
+                    next = rawTextEnd(name);
+                }
+            }
+        }
+        return null;
+    }
+
     private LinkedHashMap<String, Object> parse() {
         if (input.charAt(0) == '\uFEFF') {
             next++;
@@ -65,8 +110,7 @@ final class GbHtml {
                 }
                 text(decodeEntities(input.substring(start, next)));
             } else if (input.startsWith("<!--", next)) {
-                int end = input.indexOf("-->", next + 4);
-                next = end < 0 ? input.length() : end + 3;
+                skipComment();
             } else if (input.startsWith("<!", next) || input.startsWith("<?", next)) {
                 skipDeclaration();
             } else if (input.startsWith("</", next)) {
@@ -95,6 +139,11 @@ final class GbHtml {
         }
         trimIndentation(root.children);
         return root.record;
+    }
+
+    private void skipComment() {
+        int end = input.indexOf("-->", next + 4);
+        next = end < 0 ? input.length() : end + 3;
     }
 
     private static void trimIndentation(List<Object> children) {
