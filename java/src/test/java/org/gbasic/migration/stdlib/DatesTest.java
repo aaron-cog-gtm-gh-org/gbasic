@@ -199,6 +199,31 @@ final class DatesTest {
         assertThrows(IllegalArgumentException.class, () -> Dates.at(day, 123));
     }
 
+    // stdlib/dates.bas:461-478
+    @Test
+    void atSumsClockOffsetsBeforeRounding() {
+        assertEquals(parseCivil("2026-08-17 09:00:04"),
+                Dates.at("2026-08-17", "2500000000000.001:-150000000000000:32400.4"));
+    }
+
+    // stdlib/dates.bas:470
+    @Test
+    void atPreservesWholeSecondToleranceAndDiagnosticFormatting() {
+        assertEquals(parseCivil("2026-08-17"), Dates.at("2026-08-17", "0:0:0.000000001"));
+        var suffix = " seconds, and a duration holds whole seconds; round the seconds first, such as (1 second) * round(n)";
+        message("that duration would be 1e-05" + suffix, () -> Dates.at("2026-08-17", "0:0:0.00001"));
+        message("that duration would be 9.223372037e+18" + suffix,
+                () -> Dates.at("2026-08-17", "0:0:9223372036854775808"));
+    }
+
+    // stdlib/dates.bas:176-179,366-370
+    @Test
+    void mergeComparesExactClockMinutes() {
+        var first = Dates.calendar(Map.of("hours", hours("2500000000000.001:-150000000000000", "10:00")));
+        var second = Dates.calendar(Map.of("hours", hours("0:0.061", "10:00")));
+        assertEquals(hours("0:0.061", "10:00"), Dates.merge(List.of(first, second)).get("hours"));
+    }
+
     // stdlib/dates.bas:601-633,726-772
     @Test
     void dateV09RollDirectionsMonthCrossingAndUnmetSelection() {
