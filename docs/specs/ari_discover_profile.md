@@ -14,7 +14,7 @@
   - `args` empty: defaults `path = "examples/fixtures/ari_discover/01_branch_activity.rpt"`.
   - `args[0]` present: `path = args[0]`.
 - **Globals / Environment:** Reads file at `path` relative to current working directory (or absolute path).
-- **Exit status:** `0` on normal completion.
+- **Exit status:** `0` on normal completion; `1` when the report cannot be read.
 
 ## 3. Files, Keys & Record Layouts
 - **Input file:** Text report at `path` (default `examples/fixtures/ari_discover/01_branch_activity.rpt`).
@@ -22,7 +22,7 @@
 - **Output files:** None; writes only to stdout.
 
 ## 4. Precision, Date & Quirk Notes
-- Reads file as raw UTF-8 text (`Files.readString(Path.of(path), StandardCharsets.UTF_8)`).
+- Reads byte text via `GbFs.readLenient`: native `read` retains a UTF-8 BOM without a warning and accepts malformed UTF-8. The profile's byte count includes those bytes.
 - Integer counts (`count(p.furniture.lines)`, `p.furniture.pages`, `off.offset`) formatted as exact integers.
 
 ## 5. Exhaustive Business Rules & Branches
@@ -34,7 +34,7 @@
 | `ADP-R04` | `26-33` | `p.furniture.why == ""` (multi-page report with identified furniture) | Formats furniture summary and iterates `p.furniture.offsets`. | Prints `"furniture: " + count(lines) + " lines over " + pages + " pages, by " + evidence`, then for each `off`: `"  offset " + off.offset + "  " + off.shape`. |
 
 ## 6. External Calls & Error Propagation
-- `read(f)`: file-not-found / IO error propagates if `path` cannot be read.
+- `read(f)`: a file error raises code `1004` at `examples/ari_discover_profile.bas:16:5`, with the requested path and the filesystem reason.
 - `ari_discover.profile(text)` and `ari_discover.explain(p)`: pure deterministic calls.
 
 ## 7. Test-Vector Seed Table

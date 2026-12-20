@@ -3,6 +3,7 @@ package org.gbasic.migration.stdlib;
 import org.gbasic.migration.runtime.GbCodec;
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.Money;
 import org.gbasic.migration.runtime.MoneyCurrencies;
 
@@ -11,8 +12,11 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
@@ -1902,19 +1906,27 @@ public final class Acctexport {
         return save(result, dir, null);
     }
 
-    @SuppressWarnings("unchecked")
     public static List<Path> save(Map<String, Object> result, Path dir, Map<String, Object> options) throws IOException {
+        return save(result, dir, dir.toString(), options);
+    }
+
+    public static List<Path> save(Map<String, Object> result, String dir) {
+        return save(result, Path.of(dir), dir, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Path> save(Map<String, Object> result, Path dir, String name, Map<String, Object> options) {
         boolean over = false;
         if (options != null) {
             for (String k : options.keySet()) {
                 if (!"overwrite".equals(k)) {
-                    throw refuse("save", "it takes the option overwrite, not '" + k + "'");
+                    throw saveRefusal("it takes the option overwrite, not '" + k + "'");
                 }
             }
             over = Boolean.TRUE.equals(get(options, "overwrite", false));
         }
-        if (!Files.exists(dir) || !Files.isDirectory(dir)) {
-            throw refuse("save", "the folder '" + dir + "' does not exist");
+        if (name.isEmpty() || !Files.exists(dir) || name.endsWith("/") && !Files.isDirectory(dir)) {
+            throw saveRefusal("the folder '" + name + "' does not exist");
         }
         List<Map<String, Object>> files = (List<Map<String, Object>>) result.get("files");
         List<String> names = new ArrayList<>();
@@ -1925,34 +1937,72 @@ public final class Acctexport {
         if (!over) {
             for (String nm : names) {
                 if (Files.exists(dir.resolve(nm))) {
-                    throw refuse("save", "'" + nm + "' already exists in " + dir
+                    throw saveRefusal("'" + nm + "' already exists in " + name
                             + "; give `overwrite: true` to replace it, or write the batch elsewhere");
                 }
             }
         }
         List<Path> paths = new ArrayList<>();
         for (Map<String, Object> f : files) {
-            paths.add(putAtomic(dir, (String) f.get("name"), (String) f.get("text")));
+            paths.add(putAtomic(dir, name, (String) f.get("name"), (String) f.get("text")));
         }
-        paths.add(putAtomic(dir, "manifest.json", (String) result.get("manifest_text")));
+        paths.add(putAtomic(dir, name, "manifest.json", (String) result.get("manifest_text")));
         return paths;
     }
 
-    private static Path putAtomic(Path dir, String name, String text) throws IOException {
-        Path tmp = Files.createTempFile(dir, ".acctexport-", ".tmp");
+    private static Path putAtomic(Path dir, String displayDir, String name, String text) {
+        if (Files.exists(dir) && !Files.isDirectory(dir)) {
+            throw saveError("temp_file: 'in' names " + displayDir + ", which is not a directory. "
+                    + "For a temp file beside it, use directory_name(...)", 1725);
+        }
+        Path tmp;
         try {
-            Files.writeString(tmp, text, StandardCharsets.UTF_8);
+            tmp = Files.createTempFile(dir, ".acctexport-", ".tmp");
+        } catch (IOException error) {
+            throw saveError("temp_file: could not create a temporary file in " + displayDir
+                    + " (" + fileReason(error) + ")", 1725);
+        }
+        try {
+            try {
+                Files.writeString(tmp, text, StandardCharsets.UTF_8);
+            } catch (IOException error) {
+                throw saveError("could not write file: " + tmp + " (" + fileReason(error) + ")", 1726);
+            }
             Path target = dir.resolve(name);
             try {
-                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException ignored) {
-                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+                try {
+                    Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                } catch (AtomicMoveNotSupportedException ignored) {
+                    Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+                }
+            } catch (IOException error) {
+                throw saveError("could not atomically replace file: " + tmp + " -> " + target
+                        + " (" + fileReason(error) + ")", 1728);
             }
             return target;
-        } catch (IOException | RuntimeException e) {
-            Files.deleteIfExists(tmp);
+        } catch (RuntimeException e) {
+            try {
+                Files.deleteIfExists(tmp);
+            } catch (IOException cleanup) {
+                e.addSuppressed(cleanup);
+            }
             throw e;
         }
+    }
+
+    private static String fileReason(IOException error) {
+        if (error instanceof AccessDeniedException) return "Permission denied";
+        if (error instanceof NoSuchFileException) return "No such file or directory";
+        if (error instanceof FileSystemException fs && fs.getReason() != null) return fs.getReason();
+        return error.getMessage();
+    }
+
+    private static GbRuntimeException saveRefusal(String message) {
+        return new GbRuntimeException(2000, "acctexport.save: " + message, "stdlib/acctexport.bas", 52, 5);
+    }
+
+    private static GbRuntimeException saveError(String message, int line) {
+        return new GbRuntimeException(1004, message, "stdlib/acctexport.bas", line, 5);
     }
 
     public static Map<String, Object> registryEntry(String profileId) {

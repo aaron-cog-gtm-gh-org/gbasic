@@ -1,15 +1,13 @@
 package org.gbasic.migration.examples;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.gbasic.migration.runtime.GbCodec;
+import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbText;
@@ -19,29 +17,64 @@ import org.gbasic.migration.stdlib.AriDiscover;
  * Port of {@code examples/ari_discover_infer.bas}.
  */
 public final class AriDiscoverInfer {
+    private static final String SOURCE = "examples/ari_discover_infer.bas";
+
     private AriDiscoverInfer() {}
 
-    @SuppressWarnings("unchecked")
     public static void main(String[] args) {
+        try {
+            run(AriDiscoverInput.CWD, args);
+        } catch (GbError error) {
+            AriDiscoverInput.fail(error);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    static void run(Path cwd, String[] args) {
         String dir = "examples/fixtures/ari_discover/";
         GbNumber want = GbNumber.integer(8);
         if (args != null && args.length > 0) {
-            want = GbNumber.parse(args[0]);
+            want = parseCount(args[0]);
         }
 
-        Map<String, Object> truth = (Map<String, Object>) GbCodec.decode(readText(dir + "truth.json"));
-        List<Map<String, Object>> truthSources = (List<Map<String, Object>>) truth.get("sources");
+        byte[] truthText = AriDiscoverInput.readBytes(cwd, dir + "truth.json", SOURCE, 24, 5);
+        if (truthText.length >= 3 && truthText[0] == (byte) 0xef && truthText[1] == (byte) 0xbb
+                && truthText[2] == (byte) 0xbf) {
+            GbPrint.print(System.err, "warning: decode: the text begins with a UTF-8 byte-order mark "
+                    + "(EF BB BF, written by Windows tools before the first character); it was skipped at "
+                    + SOURCE + ":24:5 [2132]");
+        }
+        Object truth;
+        try {
+            truth = GbCodec.decode(truthText);
+        } catch (GbError error) {
+            throw error(error.getMessage(), 24, 5);
+        }
         List<Map<String, Object>> sources = new ArrayList<>();
-        int i = 0;
-        while (GbNumber.integer(i).compare(want) == GbNumber.Order.LESS) {
-            if (i < truthSources.size()) {
-                Map<String, Object> src = truthSources.get(i);
-                Map<String, Object> item = new LinkedHashMap<>();
-                item.put("id", src.get("id"));
-                item.put("text", readText(dir + src.get("file")));
-                sources.add(item);
+        if (GbNumber.integer(0).compare(want) == GbNumber.Order.LESS) {
+            Object truthSources = field(truth, "sources", 28, 14, 27);
+            if (truthSources instanceof List<?> list) {
+                for (int i = 0; i < list.size() && GbNumber.integer(i).compare(want) == GbNumber.Order.LESS; i++) {
+                    Object src = list.get(i);
+                    String path = dir + GbPrint.format(field(src, "file", 29, 27, 45));
+                    if (path.indexOf('\0') >= 0) {
+                        throw new GbError("file modifier: a path cannot contain an interior NUL byte",
+                                1004, SOURCE, 29, 13);
+                    }
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("id", field(src, "id", 30, 33, 51));
+                    item.put("text", AriDiscoverInput.read(cwd, path, SOURCE, 30, 13));
+                    sources.add(item);
+                }
+            } else if (truthSources instanceof Map<?, ?> record) {
+                if (!record.isEmpty()) throw error("indexing a record expected string but got number", 29, 42);
+            } else if (truthSources instanceof String text) {
+                if (!text.isEmpty()) {
+                    throw error("indexing expected array or record but got string; use mid for part of a string", 29, 42);
+                }
+            } else {
+                throw error("count: argument must be a string, array, or record", 28, 14);
             }
-            i++;
         }
 
         for (boolean allow : new boolean[] {false, true}) {
@@ -75,18 +108,35 @@ public final class AriDiscoverInfer {
         }
     }
 
-    private static String readText(String path) {
-        try {
-            Path p = Path.of(path);
-            if (!Files.exists(p)) {
-                String root = System.getProperty("gbasic.repo.root");
-                if (root != null && !root.isEmpty()) {
-                    p = Path.of(root).resolve(path);
-                }
-            }
-            return Files.readString(p, StandardCharsets.UTF_8);
-        } catch (IOException ex) {
-            throw new UncheckedIOException(ex);
+    private static GbNumber parseCount(String arg) {
+        String text = arg.replaceFirst("^[ \\t\\n\\r\\f\\x0b]+", "");
+        if (text.matches("(?i)[+-]?nan(?:\\([a-z0-9_]*\\))?")) {
+            return GbNumber.inexact(Double.NaN);
         }
+        if (text.matches("(?i)[+-]?inf(?:inity)?")) {
+            return GbNumber.inexact(text.startsWith("-") ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY);
+        }
+        if (text.matches("(?i)[+-]?0x(?:[a-f0-9]+(?:\\.[a-f0-9]*)?|\\.[a-f0-9]+)(?:p[+-]?[0-9]+)?")) {
+            return GbNumber.inexact(Double.parseDouble(text.toLowerCase(Locale.ROOT).contains("p")
+                    ? text : text + "p0"));
+        }
+        try {
+            if (!text.equals(text.strip())) throw new NumberFormatException();
+            return GbNumber.parse(text);
+        } catch (NumberFormatException ignored) {
+            throw error("number conversion failed: invalid numeric string", 20, 9);
+        }
+    }
+
+    private static Object field(Object value, String field, int line, int recordColumn, int fieldColumn) {
+        if (!(value instanceof Map<?, ?> record)) {
+            throw error("field access expects a record", line, recordColumn);
+        }
+        if (!record.containsKey(field)) throw error("unknown record field: " + field, line, fieldColumn);
+        return record.get(field);
+    }
+
+    private static GbError error(String message, int line, int column) {
+        return new GbError(message, 1003, SOURCE, line, column);
     }
 }

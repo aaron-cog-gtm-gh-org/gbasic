@@ -26,7 +26,7 @@
 ## 4. Precision, Date & Quirk Notes
 - **Numeric formatting:** Scorecard numbers (`parsed`, `sources`, `rows`, `unknown_rate`, `positional_dependence`, `anchor_stability`, `layouts`) are formatted via gBASIC `string(...)` (`GbPrint.format(...)`), preserving exact integer vs decimal/double representation.
 - **Boolean formatting:** `string(allow)` formats as `"false"` / `"true"`.
-- **Count clamping:** Loop runs `i = 0` while `i < want`, checking `if i < count(truth.sources)` before loading; if `want <= 0`, `sources` is empty (which triggers the `not p.ok` refusal branch).
+- **Count clamping:** Loop runs `i = 0` while `i < want`, checking `if i < count(truth.sources)` before loading. If `want <= 0`, `sources` is empty and `infer` raises before printing.
 
 ## 5. Exhaustive Business Rules & Branches
 | Rule ID | Lines | Trigger | Calculation / Mutation | Observable Output |
@@ -39,14 +39,14 @@
 ## 6. External Calls & Error Propagation
 - `decode(read(t))` and `read(s)`: file/JSON errors propagate if fixture files are missing or unreadable.
 - `number(args[0])`: throws gBASIC numeric conversion error if `args[0]` is non-numeric.
-- `ari_discover.infer(sources, { allow_fixed_columns: allow })`: returns proposal map with `ok` boolean (refusals like empty corpus return `ok=false` with `message`).
+- `ari_discover.infer(sources, { allow_fixed_columns: allow })`: returns a proposal map with an `ok` boolean when inference returns normally. An empty corpus raises a runtime error instead of returning a proposal.
 
 ## 7. Test-Vector Seed Table
 | Vector ID | Rules | Inputs & Seeded Records | Expected Outputs & Mutations |
 |---|---|---|---|
 | `ADI-V01` | `ADI-R01`, `ADI-R02`, `ADI-R04` | No args (default `want = 8`), repo fixtures | Byte-exact stdout match vs native `GBASIC_PATH=stdlib ./gbasic examples/ari_discover_infer.bas`, empty stderr, exit 0. |
 | `ADI-V02` | `ADI-R01`, `ADI-R02`, `ADI-R04` | `args = ["3"]` | Byte-exact stdout match vs native `GBASIC_PATH=stdlib ./gbasic examples/ari_discover_infer.bas 3`. |
-| `ADI-V03` | `ADI-R01`, `ADI-R02`, `ADI-R03` | `args = ["0"]` (empty sources) | Triggers `not p.ok` refusal branch for both `allow = false` and `allow = true`; byte-exact stdout match vs native. |
+| `ADI-V03` | `ADI-R01`, `ADI-R02`, `ADI-R03` | `args = ["0"]` (empty sources, valid truth file) | The first call to `infer` raises `ari_discover.profile_corpus: no sources` (code 2000, `stdlib/ari_discover.bas:951:9`) before either heading or the `not p.ok` branch. Stdout is empty; exit 1. |
 
 ## 8. Open Questions, Dead Code & Risks
 - No dead code, no open questions.
