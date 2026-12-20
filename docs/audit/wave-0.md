@@ -1,6 +1,59 @@
 # Wave 0 independent parity audit
 
-**Verdict: FAIL (fixes required).** The Java suite is green, and every original stdout golden matched byte-for-byte in the mode that owns it. Additional native comparisons found an exact-money result divergence, observable error/diagnostic differences, and a WebClient response difference. Do not use the green suite as a Wave 0 parity sign-off.
+**Current verdict: FAIL (fixes required) at `788c7bef`.** The standard HTTP/1.1 reason phrase now matches, but the new Java transport no longer honors an overall request timeout across redirects. This is the only blocking finding in the re-audit.
+
+## Re-audit @ 788c7bef
+
+Audited migration tip `788c7bef6723cc214cea41e31efecb7f70f7e5e8`, merged into this audit branch as `3cea28d6`. The approved Wave 0 scope is unchanged. No migration implementation, tests, original sources, or goldens were edited by the auditor.
+
+| ID | Severity | Status | Location and independent result |
+| --- | --- | --- | --- |
+| W0-01 | HIGH | Accepted divergence; nonblocking | Reran the money probe below: native `9007199254.740992`, Java `9007199254.740993`; control `0.000003` in both. The exact Java result is the explicit policy in [CONVENTIONS.md:34](../../CONVENTIONS.md#gbasic-to-java-conventions) and [.migration/progress.md:573](../../.migration/progress.md#wave-0-independent-audit-follow-up-pr-33), and `RuntimeValuesTest.java:28` asserts the exact value and control. |
+| W0-02 | MEDIUM | Resolved | `runtime/GbWebClient.java:232–240`: the independent HTTP/1.1 loopback rerun produced `Status: 200 OK` on both sides, with identical full stdout/stderr and exit 0. The no-reason variant still matches the tracked loopback golden. The documented fallback for PATCH and GET with a body still cannot expose a reason phrase; those methods are not used by the playground. See W0-09 for the transport regression. |
+| W0-03 | MEDIUM | Resolved | `examples/ArrayCowTest.java:55`: reran the original program and compared both streams; Java now matches warning `[2125]` at `examples/array_cow_test.bas:12:5`; stdout and exit 0 still match. |
+| W0-04 | LOW | Still present; nonblocking | `examples/GotoTest.java:8–16`: native still emits `[2102]` at `examples/goto_test.gb:1:1`; Java stderr is still empty. Stdout and exit match. |
+| W0-05 | MEDIUM | Still present; nonblocking | `examples/xlsx_cookbook/Example14AReadableReport.java:27–36`: native still emits `part.xml:-1: error : unterminated entity reference            Sons`; Java does not. Stdout and exit match. This audit does not recommend reproducing the native XML escaping defect. |
+| W0-06 | MEDIUM | Resolved | `examples/bag/Bag.java:449`: original `/dev/null` input sequence now prints `Could not load project: decode error: expected value at byte 0` and returns to the menu. Full stdout/stderr and exit 0 match. |
+| W0-07 | MEDIUM | Resolved for the reported copy error | `examples/XlsxTryOpenTest.java:20–27`: the missing-directory probe gives identical empty stdout, located copy error at `examples/xlsx_try_open_test.bas:24:5`, and exit 1. With existing scratch directories both implementations still match the golden. |
+| W0-08 | LOW | Resolved | `runtime/GbNumber.java:39–73`: audited parsing through decimal construction. An in-range exact nonzero decimal is parsed with `BigDecimal`, normalized, and converted to a scaled integer without parsing as binary floating point. Binary parsing is only used for inexact cases (including signed decimal zero), exponent notation, or out-of-range numbers. The original number-string program still matches the golden and native output (including `19.95`); the direct Java API returns exact `900719925474099.3`, also pinned by `RuntimeValuesTest.java:20`. |
+| **W0-09** | **MEDIUM** | **New; blocking** | `runtime/GbWebClient.java:214–232` replaces the previous request deadline with per-connection and per-read timeouts. Native sets an overall transfer timeout in `src/eval.c:24481–24494`. The original spec exposes a request timeout at `examples/scratch/webclient_playground.bas:39–45`. With a 0.60 s timeout and a loopback redirect chain taking about 1 s, native and the previous Java adapter error; current Java returns status 200. |
+
+### W0-09 reproduction
+
+On a loopback-only HTTP fixture, serve `/0`, `/1`, and `/2` as 302 responses with a relative `Location` pointing to the next path; serve `/3` as 200. Delay each response by 250 ms before writing headers; send empty bodies. Run the following against `/0`, with redirects left at their default (enabled):
+
+- Native: `load webclient`, then `r = webclient.request({url:"http://127.0.0.1:<port>/0", timeout:0.60})` and `print r.status`.
+- Java: `GbWebClient.jdk().request(Map.of("url", url, "timeout", 0.60)).status()`, printing status only on success.
+
+With a 3 s timeout, both completed the chain and printed `200` (control). With 0.60 s, native exited 1 with no stdout and `webclient request failed: Operation timed out ...`; Java at `788c7bef` exited 0 and printed `200` after the full chain. As a second control, the unchanged Java transport recompiled from `9083001c` and run with the same harness and 0.60 s timeout exited 1 with `webclient request failed: Timeout was reached`. The current code reaches `HttpURLConnection` on this ordinary GET; no single response delay exceeds the per-read timeout, even though the request exceeds the caller's budget. Preserve the whole-request deadline while retaining reason phrases.
+
+### Re-audit scope and counts
+
+- `make -j4` completed and `./gbasic --version` reported `gBASIC (Good BASIC) 1.0.0-rc1+3cea28d6`. The regression sweep covered all 225 manifest entries, including the Array COW, BAG, XLSX corpus, number-string, and WebClient playground paths.
+- All **188 original stdout goldens** matched byte-for-byte: 187 three-way executable comparisons, plus the native source-transform golden checked in its owning `--add-uses` mode (the Java/native runtime output matched its separate baseline). The other two native CLI mode oracles also matched. The BAG and NACHA output files again matched byte-for-byte (10,092 and 95,380 bytes).
+- Compared the native results for the **27 previously untested library branches** to the new, passing Java assertions. These are concrete value, error, or side-effect oracles; they call the Java APIs rather than echoing goldens. Native probes exercised: SHA-256 empty digest, OTP defaults, accounting kind refusal, ARI's numeric date pattern, estate schema DDL, unknown fundamentals concept, blank market symbol, missing ownership field, clause-probe `unknown`, heartbeat's negative decimal, text whitespace and punctuation, exact tools doubling, empty filetree, unknown PDF font, LLM round-limit refusal, NLQ deduplication, notation malformed array, missing persist parent, empty reasoning context, non-record rules stack, non-leap date difference, mismatched chart columns, sparse frame rows, zero-dimension matrix, multibyte finio terminator refusal, trimmed mail address, and SOAP escaping. These are one case per library, not exhaustive API parity. The Java test for chart and finio asserts refusal type, not diagnostic text.
+- **Live httpbin remains UNTESTED, with an acceptable reason:** [progress.md](../../.migration/progress.md#wave-0-independent-audit-follow-up-pr-33) records that the external service and echoed payloads are not stable or controlled. Both live and loopback call the same `WebclientPlayground.run` with `GbWebClient.jdk()`; loopback exercises the GET, POST, custom-header POST, and 404 paths, including the status reason. It does not establish real TLS negotiation or live-service parity. The two approved crypto program deferrals remain UNTESTED.
+- Reviewed the fix diff for TODO/stub bodies and golden echo; none found. The loopback test derives its status expectation from the tracked native baseline with `OK` substituted, which the independent native run confirmed. Compared both the merge-base and direct snapshots against `origin/master`: no modifications, deletions, renames, or type changes to original `.bas`, `.gb`, `.gbas`, or `.out` files; all 34 additions in those extensions are Java test resources.
+
+```text
+$ (cd java && mvn -B test)
+[INFO] Tests run: 807, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+```
+
+| Re-audit cases | PASS | FAIL | UNTESTED | Accepted divergence |
+| --- | ---: | ---: | ---: | ---: |
+| Primary (includes one branch per library and the loopback playground) | 223 | 2 | 0 | 0 |
+| Supplemental (original cases plus the redirect timeout) | 6 | 1 | 3 | 1 |
+| **Total** | **229** | **3** | **3** | **1** |
+
+The two primary failures are the unchanged, nonblocking GOTO and XLSX diagnostics. The supplemental failure is W0-09. The three UNTESTED cases are live httpbin and the two approved deferrals. W0-08 is a structural finding checked separately from the case counts.
+
+## Original audit @ 9083001c
+
+The findings, counts, and per-program outcomes below are the historical baseline. For current results, use the re-audit table above: Array COW and all 27 former library UNTESTED rows are now PASS for the cases sampled.
+
+**Original verdict: FAIL (fixes required).** The Java suite was green, and every original stdout golden matched byte-for-byte in the mode that owns it. Additional native comparisons found an exact-money result divergence, observable error/diagnostic differences, and a WebClient response difference.
 
 - Migration tip: `9083001c95fa729f3a3d9006fd96d77dde8e6a0c`; master: `58c96c9a432c9b7a154f2a48578509b2255543ae`.
 - Scope: all 32 `wave-0-*` batches in [batches.json](../../.migration/batches.json), the two explicitly approved deferrals, [inventory](../../.migration/inventory.md), [progress](../../.migration/progress.md), [conventions](../../CONVENTIONS.md), and the [approved plan](../aidlc/gbasic-java-migration/plan.md). Used the independent `parity-audit` procedure with gBASIC semantics (zero-based arrays, copy semantics, distinct missing values and operation-specific numeric behavior), not PRO/5 runtime conventions. No separate customer cases were supplied.
