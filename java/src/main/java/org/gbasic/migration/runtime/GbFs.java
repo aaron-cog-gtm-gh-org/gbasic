@@ -1,7 +1,9 @@
 package org.gbasic.migration.runtime;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.OverlappingFileLockException;
@@ -16,7 +18,9 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
 import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
@@ -26,9 +30,30 @@ import static java.nio.file.StandardOpenOption.WRITE;
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 
 public final class GbFs {
+    private static final String BOM_WARNING = "read_lines: the text begins with a UTF-8 byte-order mark "
+            + "(EF BB BF, written by Windows tools before the first character); it was skipped";
+
     public record FileRef(String path) {}
     public record DirRef(String path) {}
     public record Entry(String name, String path, String type, Object size, Object modified, String relative) {}
+    public record ReadSite(String source, int line, int column) {}
+
+    /** Create one scope per program execution and share it across located text reads. */
+    public static final class ReadWarnings {
+        private final PrintStream err;
+        private final Set<ReadSite> warned = new HashSet<>();
+
+        public ReadWarnings(PrintStream err) {
+            this.err = err;
+        }
+
+        private void skippedBom(ReadSite site) {
+            if (warned.add(site)) {
+                GbPrint.print(err, "warning: " + BOM_WARNING + " at "
+                        + site.source() + ":" + site.line() + ":" + site.column() + " [2132]");
+            }
+        }
+    }
 
     private final Path base;
 
@@ -60,23 +85,54 @@ public final class GbFs {
     }
 
     public List<String> readLines(FileRef file) throws IOException {
-        String text = read(file);
-        int start = 0;
-        if (text.startsWith("\ufeff")) {
-            GbPrint.print(System.err, "read_lines: the text begins with a UTF-8 byte-order mark "
-                    + "(EF BB BF, written by Windows tools before the first character); it was skipped [2132]");
-            start = 1;
-        }
-
+        byte[] bytes = Files.readAllBytes(resolve(file.path()));
+        int skip = bomLength(bytes);
+        var decoder = StandardCharsets.UTF_8.newDecoder();
         List<String> lines = new ArrayList<>();
-        while (start < text.length()) {
-            int lf = text.indexOf('\n', start);
-            int end = lf < 0 ? text.length() : lf;
-            int contentEnd = end > start && text.charAt(end - 1) == '\r' ? end - 1 : end;
-            lines.add(text.substring(start, contentEnd));
+        for (int start = skip; start < bytes.length; ) {
+            int end = lineEnd(bytes, start);
+            lines.add(decoder.decode(ByteBuffer.wrap(bytes, start, lineLength(bytes, start, end))).toString());
+            if (end == bytes.length) break;
             start = end + 1;
         }
+        if (skip != 0) {
+            GbPrint.print(System.err, BOM_WARNING + " [2132]");
+        }
         return List.copyOf(lines);
+    }
+
+    /**
+     * Implements `join(read_lines(file), "\\n")` without decoding individual lines.
+     * The result preserves malformed bytes for downstream parsers.
+     */
+    public byte[] readJoinedLines(FileRef file, ReadSite site, ReadWarnings warnings) throws IOException {
+        byte[] bytes = Files.readAllBytes(resolve(file.path()));
+        int skip = bomLength(bytes);
+        if (skip != 0) warnings.skippedBom(site);
+        var joined = new ByteArrayOutputStream(bytes.length - skip);
+        for (int start = skip; start < bytes.length; ) {
+            if (start != skip) joined.write('\n');
+            int end = lineEnd(bytes, start);
+            joined.write(bytes, start, lineLength(bytes, start, end));
+            if (end == bytes.length) break;
+            start = end + 1;
+        }
+        return joined.toByteArray();
+    }
+
+    private static int bomLength(byte[] bytes) {
+        return bytes.length >= 3 && bytes[0] == (byte) 0xef && bytes[1] == (byte) 0xbb && bytes[2] == (byte) 0xbf
+                ? 3 : 0;
+    }
+
+    private static int lineEnd(byte[] bytes, int start) {
+        int end = start;
+        while (end < bytes.length && bytes[end] != '\n') end++;
+        return end;
+    }
+
+    private static int lineLength(byte[] bytes, int start, int end) {
+        return end - start - (end > start && bytes[end - 1] == '\r' ? 1 : 0);
     }
 
     public boolean delete(Object reference) throws IOException {
