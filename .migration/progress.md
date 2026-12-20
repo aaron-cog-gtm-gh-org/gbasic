@@ -913,3 +913,36 @@ per process, gave:
 | Round 3 boundary | 1,773 | 1,773 | 0 | 0 |
 
 The same accepted exact-Money F4 difference appears in three sets.
+
+## Wave 4 closeout — PASS WITH GAPS
+
+[PR #70](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/70) at
+`c8022958` closes the independent audit of `698bb2e3`. All 21 Wave 4
+CLIs and 44 sampled earlier-wave CLIs matched stdout, full stderr, exit
+status, and checked-in stdout goldens. The previous replay counts above
+were reproduced, and all [281 new round-four probes](../docs/audit/wave-4-probes/reaudit-698bb2e3/)
+matched. Nothing remains unresolved; F4 is the only accepted difference.
+
+| Finding | Final disposition |
+|---|---|
+| F1 | Fixed: NaN starts and lengths in source slicing and fixed-width NACHA framing follow native. |
+| F2 | Fixed: Registry permission accepts numeric `1`; unknown and Money preserve native diagnostic code and site. |
+| F3 | Fixed: NACHA fallback write-classification fields print in native key order. |
+| F4 | Accepted: Java keeps exact Money accrual (`17650551237.528871`); native rounds the factor through binary64 (`17650551237.528869`). The same case appears in three overlapping probe sets. |
+| F5 | Fixed: `[2112]` is deduplicated per site per logical run, not just once per JVM. |
+| F6 | Resolved with the F7/F8 boundary correction: preserve exact arithmetic before access; narrow through stored binary64 at native array and byte-slice boundaries, not throughout Finio computation. |
+| F7 | Fixed: exact-decimal access indices use native stored-binary64 rounding. |
+| F8 | Fixed: fixed-width framing keeps the original cursor arithmetic and narrows at each byte slice. |
+| F9 | Fixed: render type refusals report native columns, including column 32 for text offsets and lengths. |
+| F10 | Fixed: shared equality/inequality emits `[2122]` for plain numeric text against a number, including the NACHA record-length guard. |
+
+**Remaining audit gaps:** Nested values, options, adapter callbacks,
+encodings, formats, and read/write combinations are not exhaustive; some
+success probes compare projections rather than round trips. Physically large
+inputs at or above 2^53, resource-prohibitive widths, and exhaustive
+Finance/Credit terms and APIs were not covered. Earlier-wave CLIs were
+sampled, not fully rerun. Direct operator probes use caller-supplied sites;
+warning policy modes, unscoped or concurrent JVM embedding, other platforms,
+and locales were not exhaustively audited. The two-lane native gate remains
+open with seven reproduced baseline failures; Snyk and dependency scanning
+also remain open.

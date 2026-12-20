@@ -15,7 +15,7 @@ that every inventoried program or live integration was converted.
 | Ticket | `gbasic-java-migration` (repository planning key; no external ticket linked) |
 | Plan | [Approved AIDLC plan](plan.md), approved by the requesting user on 2026-12-20 |
 | Plan changes after approval | Maven-first, then all waves with child-session fan-out; see the plan’s “Plan changes” |
-| Branch / tested Java tree | `devin/1797735878-java-migration` / Wave 4 F9/F10 follow-up on `899bfd7c` |
+| Branch / tested Java tree | `devin/1797735878-java-migration` / final Wave 4 closeout (the Java tree audited at `698bb2e3`) |
 | Rollup base | `origin/master` / `58c96c9a432c9b7a154f2a48578509b2255543ae` |
 | Risk rating | High |
 
@@ -34,7 +34,7 @@ that every inventoried program or live integration was converted.
 |---|---|---|
 | Unit and integration tests | PASS — 27,090 tests; 0 failures, errors, or skips | `cd java && mvn -B verify`; includes 830 isolated Wave 4 audit captures |
 | Changed-line coverage | Gate not applied (exit 0); not a gate pass | No `.aidlc/config.yml`. JaCoCo measured 93.27% of executable main-Java lines; details below |
-| Security scan | Semgrep and Gitleaks run; SCA remains open | Scanner findings were triaged; see Security |
+| Security scan | Semgrep and Gitleaks findings triaged; dependency scanning open | Snyk MCP did not start; neither Snyk CLI nor `npx` is installed |
 | Data-handling scan | Nonzero — 55 hits, all triaged as false positives | Standard invocation hit a UTF-8 decode error; lossless retry found 48 numeric and 7 synthetic email matches |
 | Design system / accessibility | Not applicable | No changed UI surface in the rollup scope; UI adapter work remains deferred |
 | End-to-end (local stack) | Not applicable | Standalone CLI and library migration; use native parity evidence below |
@@ -83,7 +83,7 @@ in the Wave 3 payoff matrix harness, is a local test-runner override:
 `GBASIC` comes from the operator's environment and is resolved to an
 absolute path; the harness passes its arguments without a shell and
 does not obtain the command from test data or a service request. A focused
-scan of the final changed Java sources and Wave 4 matrix generator
+scan of the F7/F8 changed Java sources and Wave 4 matrix generator
 reported zero findings.
 
 Gitleaks ran with full redaction over `gitleaks dir java` and over commit
@@ -101,8 +101,10 @@ local LLM configuration accept caller-selected URLs as part of their CLI
 contract. Do not treat this as service-facing egress/SSRF approval; such use
 requires host controls and a separate review. The data scanner found no
 key/token patterns in the added text, which is not a dedicated secret-history
-scan. Snyk MCP failed to start and the CLI was not installed; these
-fallbacks do not provide dependency/SCA coverage.
+scan. Snyk MCP failed to start, the CLI was not installed, and `npx` is
+not available in this environment. Dependency/SCA coverage remains open;
+Semgrep and Gitleaks are not substitutes. Their results above are from
+the earlier rollup scans, not a new scan of the closeout tree.
 
 ## Data handling
 
@@ -142,7 +144,7 @@ under [Java tests](../../../java/src/test/), backed by the wave audits.
 | 1 | 80 | [#47](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/47) | PASS WITH GAPS at `48b7d0f3`; 58 goldens matched, 1,128 Maven tests |
 | 2 | 67 | [#57](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/57) | PASS WITH GAPS at `11254766`; 54 goldens matched, 1,528 Maven tests |
 | 3 | 26 | [#62](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/62) / [#65](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/65) | Original FAIL; final PASS WITH GAPS at `c88d7ece`; 8,780 Maven tests |
-| 4 | 21 | [#70](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/70) | Original FAIL at `75cd7ff1` despite 21/21 standalone matches; later independent re-audits found F7/F8 and then F9/F10. F9/F10 follow-up replay: bulk 9,743/9,744, strict 1,275/1,275, focused 129/130, fresh 1,139/1,140, round 3 boundary 1,773/1,773; zero unresolved. The only difference is accepted F4, present in bulk, focused, and fresh. No subsequent independent verdict yet. |
+| 4 | 21 | [#70](https://github.com/aaron-cog-gtm-gh-org/gbasic/pull/70) | **PASS WITH GAPS** at `698bb2e3` (audit head `c8022958`). All 21 Wave 4 and 44 sampled earlier-wave CLIs matched. Bulk 9,743/9,744, strict 1,275/1,275, focused 129/130, fresh 1,139/1,140, round 3 boundary 1,773/1,773, round 4 281/281. Zero unresolved; only the accepted F4 differs. |
 
 ### Native lane-1 failures reproduced on clean bases
 
@@ -183,8 +185,9 @@ the final rollup after provision/fixes. The full native gate remains open.
   diagnostics, legacy strict malformed UTF-8 handling, and exhaustive
   malformed-input/adapter coverage. Full earlier-wave native baselines,
   Valgrind, platform/time-zone combinations, and optional native modules
-  were not exhaustively rerun. No independent audit verdict has been issued
-  on the F9/F10 follow-up. The full native gate and dependency scan remain open.
+  were not exhaustively rerun. The [Wave 4 closeout](../../../.migration/progress.md#wave-4-closeout--pass-with-gaps)
+  records the independent audit's remaining scope limits. The full native
+  gate and dependency scan remain open.
 - **Rollup diff hygiene:** `git diff --check origin/master...HEAD` exited
   2: 1,200 trailing-whitespace lines and one new blank line at EOF across
   11 previously integrated files, mostly parity fixtures and TSV columns.
