@@ -38,15 +38,26 @@ public final class Forensics {
         return GbNumber.parse(value.toString());
     }
 
-    private static Object arithmetic(GbNumber.Operator op, Object a, Object b) {
+    private static Object arithmetic(GbNumber.Operator op, Object a, Object b, int line, int column) {
         if (a == UNKNOWN || b == UNKNOWN) return UNKNOWN;
-        return num(a).calculate(op, num(b),
-                code -> GbPrint.print(System.err, "warning: exact arithmetic became inexact [" + code + "]"));
+        GbNumber left = num(a), right = num(b);
+        return left.calculate(op, right, code -> {
+            String operation = switch (op) {
+                case ADD -> "sum";
+                case SUBTRACT -> "difference";
+                case MULTIPLY -> "product";
+            };
+            String kind = left.kind() == GbNumber.Kind.INTEGER && right.kind() == GbNumber.Kind.INTEGER
+                    ? "integers" : "numbers";
+            GbPrint.print(System.err, "warning: this " + operation + " of two exact " + kind
+                    + " does not fit a whole number the runtime can hold, so the answer is approximate from here on"
+                    + " at stdlib/forensics.bas:" + line + ":" + column + " [" + code + "]");
+        });
     }
 
-    private static Object add(Object a, Object b) { return arithmetic(ADD, a, b); }
-    private static Object sub(Object a, Object b) { return arithmetic(SUBTRACT, a, b); }
-    private static Object mul(Object a, Object b) { return arithmetic(MULTIPLY, a, b); }
+    private static Object add(Object a, Object b) { return arithmetic(ADD, a, b, 195, 18); }
+    private static Object sub(Object a, Object b) { return arithmetic(SUBTRACT, a, b, 36, 18); }
+    private static Object mul(Object a, Object b) { return arithmetic(MULTIPLY, a, b, 448, 18); }
 
     private static Object ratio(Object a, Object b) {
         return a == UNKNOWN || b == UNKNOWN || num(b).compare(ZERO) == GbNumber.Order.EQUAL
@@ -71,7 +82,7 @@ public final class Forensics {
         Object total = ZERO;
         for (Object value : metrics) {
             if (value == UNKNOWN) return UNKNOWN;
-            total = add(total, value);
+            total = arithmetic(ADD, total, value, 109, 27);
         }
         return total;
     }
@@ -80,7 +91,8 @@ public final class Forensics {
         Object total = ZERO;
         for (int i = 0; i < metrics.length; i++) {
             if (metrics[i] == UNKNOWN) return UNKNOWN;
-            total = add(total, mul(GbNumber.parse(coefficients[i]), metrics[i]));
+            Object product = arithmetic(MULTIPLY, GbNumber.parse(coefficients[i]), metrics[i], 459, 39);
+            total = arithmetic(ADD, total, product, 459, 27);
         }
         return total;
     }
@@ -138,7 +150,7 @@ public final class Forensics {
         var result = new Frame("end", "prior_end", "net_income", "operating_cash_flow", "avg_total_assets", "accrual_ratio");
         adjacent(years, result, (cur, prev) -> {
             Object ni = years.at("net_income", cur), cfo = years.at("operating_cash_flow", cur);
-            Object avg = ratio(add(years.at("total_assets", cur), years.at("total_assets", prev)), TWO);
+            Object avg = ratio(arithmetic(ADD, years.at("total_assets", cur), years.at("total_assets", prev), 46, 19), TWO);
             return new Object[]{cur, prev, ni, cfo, avg, ratio(sub(ni, cfo), avg)};
         });
         return result;

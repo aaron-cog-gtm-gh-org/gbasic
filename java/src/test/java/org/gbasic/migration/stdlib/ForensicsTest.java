@@ -1,6 +1,9 @@
 package org.gbasic.migration.stdlib;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -8,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import org.gbasic.migration.runtime.GbCodec;
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbPrint;
 import org.junit.jupiter.api.Test;
 
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
@@ -16,6 +20,24 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 class ForensicsTest {
+    @Test
+    void mscoreOverflowReportsTheNativeProductWarning() {
+        var stderr = new ByteArrayOutputStream();
+        var original = System.err;
+        Object result;
+        try (var capture = new PrintStream(stderr, true, StandardCharsets.UTF_8)) {
+            System.setErr(capture);
+            result = Forensics.mscore(Map.of("dsri", Long.MAX_VALUE, "gmi", 0, "aqi", 0, "sgi", 0,
+                    "depi", 0, "sgai", 0, "lvgi", 0, "tata", 0));
+        } finally {
+            System.setErr(original);
+        }
+        assertEquals("8.485502273906394e+18", GbPrint.format(result));
+        assertEquals("warning: this product of two exact numbers does not fit a whole number the runtime can hold, "
+                        + "so the answer is approximate from here on at stdlib/forensics.bas:459:39 [2112]\n",
+                stderr.toString(StandardCharsets.UTF_8));
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> fixture(String file) throws IOException {
         return (Map<String, Object>) GbCodec.decode(Files.readString(

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.gbasic.migration.runtime.GbError;
+import org.gbasic.migration.runtime.GbNumber;
 import org.junit.jupiter.api.Test;
 
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
@@ -72,6 +73,21 @@ class AriDiscoverTest {
         assertThrows(GbError.class, () -> AriDiscover.checkDecisions(List.of(Map.of("decision", "variant", "sources", List.of("A")))));
         assertThrows(GbError.class, () -> AriDiscover.checkDecisions(List.of(Map.of("decision", "drop_field", "field", "a", "extra", 1))));
         assertEquals(0, AriDiscover.validate(sources, "not an ARI specification").get("parsed"));
+        var invalidRegex = AriDiscover.validate(sources, "section report starts(/[a-/):\n    field data: line");
+        String why = "regex: missing terminating ] for character class, at character 4 of the pattern";
+        assertEquals(0, invalidRegex.get("parsed"));
+        assertEquals(List.of(Map.of("id", "A", "why", why), Map.of("id", "B", "why", why)), invalidRegex.get("failures"));
+    }
+
+    @Test
+    void fractionalHoldoutJustBelowSourceCountKeepsOneTrainingSource() {
+        var sources = List.of(Map.of("id", "A", "text", "A"), Map.of("id", "B", "text", "B"));
+        var proposal = AriDiscover.infer(sources, Map.of("holdout", GbNumber.parse("1.99999999999999999")));
+        assertEquals(true, proposal.get("ok"));
+        assertEquals(1, proposal.get("trained_on"));
+        assertEquals(1, ((Map<?, ?>) proposal.get("holdout")).get("sources"));
+        assertEquals("ari_discover.infer: holdout of 2 leaves nothing to infer from (2 sources)",
+                assertThrows(GbError.class, () -> AriDiscover.infer(sources, Map.of("holdout", 2))).getMessage());
     }
 
     @Test

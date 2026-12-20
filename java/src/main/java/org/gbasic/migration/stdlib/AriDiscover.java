@@ -1,5 +1,6 @@
 package org.gbasic.migration.stdlib;
 
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -11,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbKinds;
 import org.gbasic.migration.runtime.GbNumber;
@@ -748,6 +750,20 @@ public final class AriDiscover {
         return denominator == 0 ? UNKNOWN : fraction(numerator, denominator);
     }
 
+    private static String diagnostic(RuntimeException error) {
+        if (error instanceof PatternSyntaxException regex) {
+            String pattern = regex.getPattern();
+            String reason = regex.getDescription();
+            if (reason.equals("Unclosed character class")
+                    || (reason.equals("Illegal character range") && pattern.endsWith("-")
+                            && regex.getIndex() == pattern.length())) {
+                return "regex: missing terminating ] for character class, at character "
+                        + (length(pattern) + 1) + " of the pattern";
+            }
+        }
+        return error.getMessage();
+    }
+
     public static Map<String, Object> validate(Object sources, String spec) { return validate(sources, spec, NOTHING); }
     public static Map<String, Object> validate(Object suppliedSources, String spec, Object supplied) {
         options(supplied);
@@ -761,7 +777,7 @@ public final class AriDiscover {
             try {
                 result = Ari.parse((String) s.get("text"), spec);
             } catch (GbError | IllegalArgumentException e) {
-                failures.add(rec("id", s.get("id"), "why", e.getMessage()));
+                failures.add(rec("id", s.get("id"), "why", diagnostic(e)));
                 continue;
             }
             if (!result.ok()) {
@@ -883,7 +899,7 @@ public final class AriDiscover {
             try {
                 tr = Ari.trace((String) s.get("text"), spec);
             } catch (GbError | IllegalArgumentException e) {
-                failures.add(rec("id", s.get("id"), "why", e.getMessage()));
+                failures.add(rec("id", s.get("id"), "why", diagnostic(e)));
                 continue;
             }
             if (!tr.result().ok()) {
@@ -916,10 +932,19 @@ public final class AriDiscover {
     public static Map<String, Object> infer(List<?> sources) { return infer(sources, NOTHING); }
     public static Map<String, Object> infer(List<?> sources, Object supplied) {
         var o = options(supplied);
-        int holdout = (int) number(o.get("holdout")).doubleValue();
-        if (holdout >= sources.size() && holdout > 0) throw new GbError("ari_discover.infer: holdout of " + holdout
-                + " leaves nothing to infer from (" + sources.size() + " sources)");
-        int cut = sources.size() - Math.max(0, holdout);
+        GbNumber holdout = number(o.get("holdout"));
+        int cut = sources.size();
+        if (holdout.compare(GbNumber.integer(0)) == GbNumber.Order.GREATER) {
+            if (holdout.compare(GbNumber.integer(cut)) != GbNumber.Order.LESS) {
+                throw new GbError("ari_discover.infer: holdout of " + holdout
+                        + " leaves nothing to infer from (" + cut + " sources)");
+            }
+            if (holdout.kind() == GbNumber.Kind.INEXACT) {
+                cut = (int) Math.ceil(cut - holdout.doubleValue());
+            } else {
+                cut -= holdout.exactValue().setScale(0, RoundingMode.FLOOR).intValueExact();
+            }
+        }
         return inferFrom(sources.subList(0, cut), sources.subList(cut, sources.size()), o, null, List.of());
     }
 

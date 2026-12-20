@@ -24,6 +24,15 @@ Rates are period ratios unless explicitly annual; amounts are currency-tagged Mo
 ## Diagnostics
 Validation uses explicit errors; arithmetic can additionally fail on currency mismatch, division by zero or range overflow. Native warning is not a refusal; the caller's warning policy may capture or escalate it. No internal catch.
 
+## Intentional divergence: FV guard-digit rounding
+For `fv(rate, 1, 0, USD 0.000001)`, native binary growth rounds all three rates to the same tie. Java keeps growth and Money arithmetic decimal and rounds the actual product at the USD six-decimal guard precision:
+
+| Exact rate | Native `money.text` | Java `Money.text()` |
+|---|---|---|
+| `0.49999999999999999` | `-0.000002` | `-0.000001` |
+| `0.5` | `-0.000002` | `-0.000002` |
+| `0.50000000000000001` | `-0.000002` | `-0.000002` |
+
 ## Test seeds
 | Vector | Rules | Input and expected behavior |
 |---|---|---|

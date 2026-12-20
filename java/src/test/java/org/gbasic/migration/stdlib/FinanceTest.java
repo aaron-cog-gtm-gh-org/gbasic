@@ -25,6 +25,14 @@ class FinanceTest {
     }
 
     @Test
+    void fvRoundsExactRatesOnEitherSideOfTheMoneyGuardDigitTie() {
+        var rates = List.of("0.49999999999999999", "0.5", "0.50000000000000001");
+        var amounts = rates.stream().map(BigDecimal::new)
+                .map(rate -> Finance.fv(rate, 1, 0, usd("0.000001")).text()).toList();
+        assertEquals(List.of("-0.000001", "-0.000002", "-0.000002"), amounts);
+    }
+
+    @Test
     void finV01TvmSolversAndValidationOrder() {
         var rate = new BigDecimal("0.005");
         var principal = usd("250000");

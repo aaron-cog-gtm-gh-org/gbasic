@@ -628,3 +628,12 @@ Accepted divergences:
    native libxml2 unterminated-entity diagnostic.
 
 The native final-rollup gate remains open.
+
+## Wave 1 — PR #43 review
+
+- **Intentional divergence — Finance FV guard-digit rounding:** For
+  `fv(rate, 1, 0, USD 0.000001)` at exact rates `0.49999999999999999`, `0.5`,
+  and `0.50000000000000001`, native returns `-0.000002` at all three rates.
+  Java returns `-0.000001`, `-0.000002`, and `-0.000002`, respectively.
+  Java intentionally preserves decimal Money arithmetic rather than collapsing
+  the below-tie rate into the tie. See [the Finance spec](../docs/specs/finance.md).

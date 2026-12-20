@@ -21,8 +21,8 @@ The four Java command-line journeys ran directly with `java -cp java/target/clas
 
 | Check | Observed result |
 |---|---|
-| Build and tests | `cd java && mvn -B verify`: `Tests run: 833, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS` |
-| Coverage | JaCoCo new main-code files: 1,808 of 1,972 executable lines (91.7%). Coverage gate: no `.aidlc/config.yml`; gate does not apply |
+| Build and tests | `cd java && mvn -B verify`: `Tests run: 836, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS` |
+| Coverage | JaCoCo new main-code files: 1,835 of 1,994 executable lines (92.0%). Coverage gate: no `.aidlc/config.yml`; gate does not apply |
 | Data handling | Enterprise diff scan: `data-handling scan: clean`. Added tests reuse existing public SEC fixtures and synthetic ARI/Fake fixtures; no new fixtures or credentials |
 | Security | Manual scope review: no dependencies, services, process dispatch in production, or credentials added. Snyk, Semgrep and Gitleaks were unavailable in the loaded environment; no automated security scan result |
 | Design/accessibility | Not applicable: no UI changes |
@@ -31,4 +31,15 @@ The native `run_ari.sh` trace tier reports 41 checks, 0 mismatches. `run_ari_adv
 
 ## Known parity limits
 
-The libraries have no direct executables; native library suites and Java source-derived tests sample observable behavior rather than proving byte-for-byte parity across every caller. Java finance uses BigDecimal instead of reproducing all native binary rounding; raw unrounded results near rounding boundaries were not exhaustively compared. Fake retains native binary seed encoding only as PRNG input; generated amounts use decimal arithmetic. Forensics uses the shared native-style number types, but exact-overflow warning text/location is not parity-complete. ARI discovery relies on the existing ARI Java engine and Java regex; not every native report, malformed input, or diagnostic was compared.
+The libraries have no direct executables; native library suites and Java source-derived tests sample observable behavior rather than proving byte-for-byte parity across every caller. Fake retains native binary seed encoding only as PRNG input; generated amounts use decimal arithmetic. ARI discovery still uses Java regex; other malformed patterns and diagnostics were not compared exhaustively.
+
+### PR #43 review probes
+
+After `make`, the native probe (`GBASIC_PATH=stdlib ./gbasic`) and equivalent Java probe both exited 0. Stderr matched byte-for-byte. The only stdout difference was the intentional below-tie Finance result.
+
+| Probe | Native vs Java |
+|---|---|
+| Forensics `mscore`, maximum signed 64-bit DSRI, other seven indices zero | Both returned `8.485502273906394e+18` and emitted `warning: this product of two exact numbers does not fit a whole number the runtime can hold, so the answer is approximate from here on at stdlib/forensics.bas:459:39 [2112]`. |
+| Finance `fv` at `0.49999999999999999`, `0.5`, `0.50000000000000001` | Native returned `-0.000002` for all three rates; Java returned `-0.000001`, `-0.000002`, `-0.000002`. Java intentionally retains exact decimal Money rounding; see [the Finance spec](../../specs/finance.md). |
+| ARI discovery with two sources, exact `holdout = 1.99999999999999999` | Both returned `ok=true`, with one training source and one held source. |
+| ARI discovery validation with `starts(/[a-/)` | Both returned `regex: missing terminating ] for character class, at character 4 of the pattern` in each source's failure record. |
