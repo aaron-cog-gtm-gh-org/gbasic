@@ -17,6 +17,8 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -39,6 +41,8 @@ public final class XlsxWorkbook {
     private static final int MAX_PART_BYTES = 32 * 1024 * 1024;
     private static final int MAX_TOTAL_BYTES = 128 * 1024 * 1024;
     private static final int MAX_PARTS = 10_000;
+    private static final BigDecimal CHECK_TOLERANCE = new BigDecimal("1e-9");
+    private static final MathContext CACHE_PRECISION = new MathContext(15, RoundingMode.HALF_UP);
 
     public record TryOpen(boolean ok, XlsxWorkbook workbook, String message) {}
     public record Cell(String ref, Object value, String formula) {}
@@ -287,7 +291,7 @@ public final class XlsxWorkbook {
             case "s" -> value.isEmpty() ? "" : strings.get(Integer.parseInt(value));
             case "b" -> "1".equals(value);
             case "e" -> new CachedError(value);
-            default -> value.isEmpty() ? null : Double.valueOf(value);
+            default -> value.isEmpty() ? null : XlsxFormula.parseDecimal(value);
         };
     }
 
@@ -300,7 +304,8 @@ public final class XlsxWorkbook {
             throw new IllegalArgumentException("xlsx.set: refusing to overwrite a formula cell; "
                     + "the formula would recalculate and revert the value");
         }
-        if (value != null && !(value instanceof Number || value instanceof Boolean || value instanceof String)) {
+        if (value != null && !(value instanceof Number || value instanceof Money
+                || value instanceof Boolean || value instanceof String)) {
             throw new IllegalArgumentException("xlsx.set: unsupported cell value");
         }
         if (entry == null) {
@@ -309,7 +314,7 @@ public final class XlsxWorkbook {
         }
         Element node = entry.xml;
         for (Node child; (child = node.getFirstChild()) != null;) node.removeChild(child);
-        writeValue(node, value, false);
+        writeValue(node, value instanceof Money money ? money.amount() : value, false);
         dirty.add(tab);
     }
 
@@ -380,7 +385,7 @@ public final class XlsxWorkbook {
             cached.setTextContent(error.message);
         } else {
             if (value instanceof String) cell.setAttribute("t", "str");
-            cached.setTextContent(value instanceof BigDecimal decimal ? decimal.toPlainString() : value.toString());
+            cached.setTextContent(value.toString());
         }
         cell.appendChild(cached);
     }
@@ -469,16 +474,17 @@ public final class XlsxWorkbook {
 
     private static boolean same(Object first, Object second) {
         if (first instanceof Number a && second instanceof Number b) {
-            double x = a.doubleValue(), y = b.doubleValue();
-            return Math.abs(x - y) <= Math.max(1, Math.max(Math.abs(x), Math.abs(y))) * 1e-9;
+            BigDecimal x = XlsxFormula.number(a), y = XlsxFormula.number(b);
+            return x.subtract(y).abs().compareTo(x.abs().max(y.abs()).max(BigDecimal.ONE)
+                    .multiply(CHECK_TOLERANCE)) <= 0;
         }
         return Objects.equals(first, second);
     }
 
     private static String diagnostic(Object value) {
         if (value instanceof CachedError error) return error.message;
-        if (value instanceof Double d) {
-            var rendered = String.format(Locale.ROOT, "%.15g", d).split("e", 2);
+        if (value instanceof Number n) {
+            var rendered = String.format(Locale.ROOT, "%.15g", XlsxFormula.number(n)).split("e", 2);
             var coefficient = rendered[0].contains(".") ? rendered[0].replaceFirst("\\.?0+$", "") : rendered[0];
             return coefficient + (rendered.length == 1 ? "" : "e" + rendered[1]);
         }
@@ -571,7 +577,11 @@ public final class XlsxWorkbook {
     }
 
     private static boolean recalcDiffers(Object old, Object next) {
-        if (old instanceof Double a && next instanceof Double b) return !diagnostic(a).equals(diagnostic(b));
+        if (old instanceof Number a && next instanceof Number b) {
+            BigDecimal prior = XlsxFormula.number(a), computed = XlsxFormula.number(b);
+            return next instanceof BigDecimal ? prior.compareTo(computed) != 0
+                    : prior.round(CACHE_PRECISION).compareTo(computed.round(CACHE_PRECISION)) != 0;
+        }
         return !Objects.equals(old, next);
     }
 }

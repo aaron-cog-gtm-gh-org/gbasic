@@ -1,5 +1,8 @@
 package org.gbasic.migration.runtime;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -7,6 +10,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class XlsxFormula {
+    private static final MathContext DIVISION = MathContext.DECIMAL128;
+    private static final BigDecimal SECONDS_PER_DAY = BigDecimal.valueOf(86400);
+    private static final int MAX_DECIMAL_DIGITS = 10_000;
     static final Pattern ADDRESS = Pattern.compile("(\\$?)([A-Z]{1,3})(\\$?)([1-9][0-9]{0,6})",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern TOKEN = Pattern.compile(
@@ -122,7 +128,7 @@ final class XlsxFormula {
         Expr left = primary();
         while (consume("%")) {
             Expr base = left;
-            left = cells -> number(base.evaluate(cells)) / 100;
+            left = cells -> decimal(number(base.evaluate(cells)).movePointLeft(2));
         }
         while (precedence(peek()) >= minimum) {
             String operator = pop();
@@ -153,14 +159,14 @@ final class XlsxFormula {
         }
         if (token.equals("-") || token.equals("+")) {
             Expr inner = primary();
-            return cells -> (token.equals("-") ? -1 : 1) * number(inner.evaluate(cells));
+            return cells -> token.equals("-") ? number(inner.evaluate(cells)).negate() : number(inner.evaluate(cells));
         }
         if (token.startsWith("\"")) {
             String text = unquote(token, "\"");
             return cells -> text;
         }
         if (Character.isDigit(token.charAt(0)) || token.charAt(0) == '.') {
-            double number = Double.parseDouble(token);
+            BigDecimal number = parseDecimal(token);
             return cells -> number;
         }
         if (consume("(")) {
@@ -208,7 +214,7 @@ final class XlsxFormula {
         if (op.equals("&")) return text(a) + text(b);
         if (precedence(op) == 1) {
             int comparison = a instanceof String x && b instanceof String y
-                    ? x.compareToIgnoreCase(y) : Double.compare(number(a), number(b));
+                    ? x.compareToIgnoreCase(y) : number(a).compareTo(number(b));
             return switch (op) {
                 case "=" -> comparison == 0;
                 case "<>" -> comparison != 0;
@@ -218,13 +224,13 @@ final class XlsxFormula {
                 default -> comparison >= 0;
             };
         }
-        double x = number(a), y = number(b);
+        BigDecimal x = number(a), y = number(b);
         return switch (op) {
-            case "+" -> x + y;
-            case "-" -> x - y;
-            case "*" -> x * y;
+            case "+" -> decimal(x.add(y));
+            case "-" -> decimal(x.subtract(y));
+            case "*" -> decimal(x.multiply(y));
             case "/" -> divide(x, y);
-            default -> finite(Math.pow(x, y));
+            default -> power(x, y);
         };
     }
 
@@ -240,7 +246,7 @@ final class XlsxFormula {
         }
         if (name.equals("IF")) {
             if (expr.size() != 3) throw failure("#VALUE!");
-            return expr.get(number(expr.get(0).evaluate(cells)) == 0 ? 2 : 1).evaluate(cells);
+            return expr.get(number(expr.get(0).evaluate(cells)).signum() == 0 ? 2 : 1).evaluate(cells);
         }
         List<Object> a = expr.stream().map(arg -> arg.evaluate(cells)).toList();
         try {
@@ -260,27 +266,29 @@ final class XlsxFormula {
                 case "CODE" -> (double) text(a.get(0)).charAt(0);
                 case "VALUE" -> number(a.get(0));
                 case "T" -> a.get(0) instanceof String s ? s : "";
-                case "SQRT" -> finite(Math.sqrt(number(a.get(0))));
-                case "EXP" -> finite(Math.exp(number(a.get(0))));
-                case "LN" -> finite(Math.log(number(a.get(0))));
-                case "LOG10" -> finite(Math.log10(number(a.get(0))));
-                case "LOG" -> finite(Math.log(number(a.get(0))) / Math.log(optionalNumber(a, 1, 10)));
-                case "POWER" -> finite(Math.pow(number(a.get(0)), number(a.get(1))));
-                case "INT" -> Math.floor(number(a.get(0)));
+                case "SQRT" -> sqrt(number(a.get(0)));
+                case "EXP" -> finite(Math.exp(number(a.get(0)).doubleValue()));
+                case "LN" -> finite(Math.log(number(a.get(0)).doubleValue()));
+                case "LOG10" -> finite(Math.log10(number(a.get(0)).doubleValue()));
+                case "LOG" -> finite(Math.log(number(a.get(0)).doubleValue())
+                        / Math.log(optionalNumber(a, 1, 10).doubleValue()));
+                case "POWER" -> power(number(a.get(0)), number(a.get(1)));
+                case "INT" -> decimal(number(a.get(0)).setScale(0, RoundingMode.FLOOR));
                 case "TRUNC" -> scale(a, false);
                 case "ROUND" -> scale(a, true);
                 case "MOD" -> mod(number(a.get(0)), number(a.get(1)));
-                case "SIGN" -> Math.signum(number(a.get(0)));
+                case "SIGN" -> number(a.get(0)).signum();
                 case "PI" -> Math.PI;
                 case "CEILING.MATH", "FLOOR.MATH" -> multiple(a, name.equals("CEILING.MATH"));
                 case "SUM", "PRODUCT", "AVERAGE", "COUNT", "MIN", "MAX" -> aggregate(name, a);
                 case "SUMPRODUCT" -> sumProduct(a);
-                case "ABS" -> Math.abs(number(a.get(0)));
+                case "ABS" -> number(a.get(0)).abs();
                 case "HOUR" -> (double) (seconds(a) / 3600);
                 case "MINUTE" -> (double) (seconds(a) / 60 % 60);
                 case "SECOND" -> (double) (seconds(a) % 60);
-                case "TIME" -> mod(number(a.get(0)) * 3600 + number(a.get(1)) * 60 + number(a.get(2)), 86400)
-                        / 86400;
+                case "TIME" -> divide(mod(number(a.get(0)).multiply(BigDecimal.valueOf(3600))
+                        .add(number(a.get(1)).multiply(BigDecimal.valueOf(60))).add(number(a.get(2))),
+                        SECONDS_PER_DAY), SECONDS_PER_DAY);
                 default -> throw new Failure("#NAME?", name);
             };
         } catch (IndexOutOfBoundsException invalidArgument) {
@@ -291,7 +299,7 @@ final class XlsxFormula {
     private static String slice(String name, List<Object> args) {
         String s = text(args.get(0));
         int start = name.equals("MID") ? integer(args, 1) - 1 : 0;
-        int count = (int) optionalNumber(args, name.equals("MID") ? 2 : 1, 1);
+        int count = integer(optionalNumber(args, name.equals("MID") ? 2 : 1, 1));
         if (start < 0 || count < 0) throw failure("#VALUE!");
         if (name.equals("RIGHT")) return s.substring(Math.max(0, s.length() - count));
         start = Math.min(start, s.length());
@@ -301,7 +309,7 @@ final class XlsxFormula {
     private static double find(List<Object> args, boolean insensitive) {
         String needle = text(args.get(0));
         String haystack = text(args.get(1));
-        int start = (int) optionalNumber(args, 2, 1) - 1;
+        int start = integer(optionalNumber(args, 2, 1)) - 1;
         if (start < 0 || start > haystack.length()) throw failure("#VALUE!");
         int found = insensitive ? haystack.toUpperCase(Locale.ROOT).indexOf(needle.toUpperCase(Locale.ROOT), start)
                 : haystack.indexOf(needle, start);
@@ -311,7 +319,7 @@ final class XlsxFormula {
 
     private static String substitute(List<Object> args) {
         String source = text(args.get(0)), old = text(args.get(1)), replacement = text(args.get(2));
-        int instance = (int) optionalNumber(args, 3, 0);
+        int instance = integer(optionalNumber(args, 3, 0));
         if (args.size() > 3 && instance <= 0) throw failure("#VALUE!");
         if (old.isEmpty()) return source;
         if (instance == 0) return source.replace(old, replacement);
@@ -355,54 +363,54 @@ final class XlsxFormula {
         return String.valueOf((char) number);
     }
 
-    private static double scale(List<Object> args, boolean round) {
-        double factor = Math.pow(10, optionalNumber(args, 1, 0));
-        double number = number(args.get(0));
-        return finite(Math.copySign(Math.floor(Math.abs(number) * factor + (round ? 0.5 : 0)) / factor, number));
+    private static BigDecimal scale(List<Object> args, boolean round) {
+        int places = integer(optionalNumber(args, 1, 0));
+        if (Math.abs((long) places) > MAX_DECIMAL_DIGITS) throw failure("#NUM!");
+        return decimal(number(args.get(0)).setScale(places, round ? RoundingMode.HALF_UP : RoundingMode.DOWN));
     }
 
-    private static double multiple(List<Object> a, boolean ceiling) {
-        double x = number(a.get(0)), significance = Math.abs(optionalNumber(a, 1, 1));
-        boolean flip = x < 0 && optionalNumber(a, 2, 0) != 0;
-        if (significance == 0) return 0;
-        double q = x / significance;
-        return (ceiling != flip ? Math.ceil(q) : Math.floor(q)) * significance;
+    private static BigDecimal multiple(List<Object> a, boolean ceiling) {
+        BigDecimal x = number(a.get(0)), significance = optionalNumber(a, 1, 1).abs();
+        boolean flip = x.signum() < 0 && optionalNumber(a, 2, 0).signum() != 0;
+        if (significance.signum() == 0) return BigDecimal.ZERO;
+        return decimal(x.divide(significance, 0, ceiling != flip ? RoundingMode.CEILING : RoundingMode.FLOOR)
+                .multiply(significance));
     }
 
-    private static double aggregate(String name, List<Object> args) {
-        double total = 0, product = 1, min = Double.POSITIVE_INFINITY, max = Double.NEGATIVE_INFINITY;
+    private static BigDecimal aggregate(String name, List<Object> args) {
+        BigDecimal result = name.equals("PRODUCT") ? BigDecimal.ONE : BigDecimal.ZERO;
         int count = 0;
         for (Object arg : args) {
             for (Object element : vector(arg)) {
                 if (element == null) continue;
-                double value = optionalValue(element, Double.NaN);
-                if (Double.isNaN(value)) continue;
-                total += value;
-                product *= value;
-                min = Math.min(min, value);
-                max = Math.max(max, value);
+                BigDecimal value = optionalValue(element, null);
+                if (value == null) continue;
+                result = switch (name) {
+                    case "PRODUCT" -> decimal(result.multiply(value));
+                    case "MIN" -> count == 0 ? value : result.min(value);
+                    case "MAX" -> count == 0 ? value : result.max(value);
+                    case "COUNT" -> result;
+                    default -> decimal(result.add(value));
+                };
                 count++;
             }
         }
         return switch (name) {
-            case "COUNT" -> count;
-            case "PRODUCT" -> count == 0 ? 0 : product;
-            case "MIN" -> count == 0 ? 0 : min;
-            case "MAX" -> count == 0 ? 0 : max;
-            case "AVERAGE" -> divide(total, count);
-            default -> total;
+            case "COUNT" -> BigDecimal.valueOf(count);
+            case "AVERAGE" -> divide(result, BigDecimal.valueOf(count));
+            default -> count == 0 ? BigDecimal.ZERO : result;
         };
     }
 
-    private static double sumProduct(List<Object> args) {
+    private static BigDecimal sumProduct(List<Object> args) {
         List<List<?>> vectors = args.stream().map(XlsxFormula::vector).toList();
         int length = vectors.get(0).size();
         if (vectors.stream().anyMatch(v -> v.size() != length)) throw failure("#VALUE!");
-        double total = 0;
+        BigDecimal total = BigDecimal.ZERO;
         for (int i = 0; i < length; i++) {
-            double product = 1;
-            for (List<?> vector : vectors) product *= optionalValue(vector.get(i), 0);
-            total += product;
+            BigDecimal product = BigDecimal.ONE;
+            for (List<?> vector : vectors) product = decimal(product.multiply(optionalValue(vector.get(i), BigDecimal.ZERO)));
+            total = decimal(total.add(product));
         }
         return total;
     }
@@ -412,15 +420,16 @@ final class XlsxFormula {
     }
 
     private static long seconds(List<Object> a) {
-        double serial = number(a.get(0));
-        return Math.min(86399, Math.round((serial - Math.floor(serial)) * 86400));
+        BigDecimal serial = number(a.get(0));
+        return Math.min(86399, serial.subtract(serial.setScale(0, RoundingMode.FLOOR)).multiply(SECONDS_PER_DAY)
+                .setScale(0, RoundingMode.HALF_UP).longValue());
     }
 
-    private static double optionalNumber(List<Object> args, int index, double fallback) {
-        return args.size() > index ? number(args.get(index)) : fallback;
+    private static BigDecimal optionalNumber(List<Object> args, int index, long fallback) {
+        return args.size() > index ? number(args.get(index)) : BigDecimal.valueOf(fallback);
     }
 
-    private static double optionalValue(Object arg, double fallback) {
+    private static BigDecimal optionalValue(Object arg, BigDecimal fallback) {
         try {
             return number(arg);
         } catch (Failure error) {
@@ -429,26 +438,40 @@ final class XlsxFormula {
     }
 
     private static int integer(List<Object> args, int index) {
-        return (int) number(args.get(index));
+        return integer(number(args.get(index)));
     }
 
-    private static double number(Object value) {
-        if (value == null) return 0;
-        if (value instanceof Number n) return n.doubleValue();
-        if (value instanceof Boolean b) return b ? 1 : 0;
-        if (value instanceof String s) {
-            try {
-                return finite(Double.parseDouble(s));
-            } catch (NumberFormatException invalid) {
-                throw failure("#VALUE!");
-            }
-        }
+    private static int integer(BigDecimal number) {
+        return number.max(BigDecimal.valueOf(Integer.MIN_VALUE)).min(BigDecimal.valueOf(Integer.MAX_VALUE)).intValue();
+    }
+
+    static BigDecimal number(Object value) {
+        if (value == null) return BigDecimal.ZERO;
+        if (value instanceof BigDecimal d) return d;
+        if (value instanceof Number || value instanceof String) return parseDecimal(value.toString());
+        if (value instanceof Boolean b) return b ? BigDecimal.ONE : BigDecimal.ZERO;
         throw failure("#VALUE!");
+    }
+
+    static BigDecimal parseDecimal(String text) {
+        try {
+            return decimal(new BigDecimal(text.trim()));
+        } catch (NumberFormatException invalid) {
+            throw failure("#VALUE!");
+        }
+    }
+
+    private static BigDecimal decimal(BigDecimal number) {
+        if (number.precision() > MAX_DECIMAL_DIGITS || Math.abs((long) number.scale()) > MAX_DECIMAL_DIGITS) {
+            throw failure("#NUM!");
+        }
+        return number.stripTrailingZeros();
     }
 
     static String text(Object value) {
         if (value == null) return "";
         if (value instanceof Double d) return GbPrint.formatDouble(d);
+        if (value instanceof BigDecimal d) return d.toPlainString();
         if (value instanceof Boolean b) return b ? "TRUE" : "FALSE";
         return value.toString();
     }
@@ -458,13 +481,34 @@ final class XlsxFormula {
         return n;
     }
 
-    private static double divide(double x, double y) {
-        if (y == 0) throw failure("#DIV/0!");
-        return x / y;
+    private static BigDecimal divide(BigDecimal x, BigDecimal y) {
+        if (y.signum() == 0) throw failure("#DIV/0!");
+        return decimal(x.divide(y, DIVISION));
     }
 
-    private static double mod(double x, double y) {
-        return x - Math.floor(divide(x, y)) * y;
+    private static BigDecimal mod(BigDecimal x, BigDecimal y) {
+        if (y.signum() == 0) throw failure("#DIV/0!");
+        return decimal(x.subtract(x.divide(y, 0, RoundingMode.FLOOR).multiply(y)));
+    }
+
+    private static BigDecimal sqrt(BigDecimal x) {
+        if (x.signum() < 0) throw failure("#NUM!");
+        return decimal(x.sqrt(DIVISION));
+    }
+
+    private static Number power(BigDecimal x, BigDecimal y) {
+        if (y.scale() <= 0 && y.abs().compareTo(BigDecimal.valueOf(1000)) <= 0) {
+            int exponent = y.intValueExact();
+            if (exponent >= 0) {
+                if ((long) Math.max(x.precision(), Math.abs(x.scale())) * exponent > MAX_DECIMAL_DIGITS) {
+                    throw failure("#NUM!");
+                }
+                return decimal(x.pow(exponent));
+            }
+            if (x.signum() == 0) throw failure("#NUM!");
+            return decimal(x.pow(exponent, DIVISION));
+        }
+        return finite(Math.pow(x.doubleValue(), y.doubleValue()));
     }
 
     static Failure failure(String error) {

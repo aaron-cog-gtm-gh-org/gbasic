@@ -9,7 +9,7 @@ Six gBASIC workbook examples now have standalone Java 17 entry points and source
 | Approved plan | [gbasic-java-migration](plan.md), Requesting user, 2026-12-20 |
 | Inventory batch | `wave-0-28-workbooks` in [batches.json](../../../.migration/batches.json) |
 | Branch | `devin/java-migration-wave-0-28-workbooks` |
-| Base | `devin/1797735878-java-migration` (`1468b3d1714c824f5ce20937d0008110b2777cee`) |
+| Base | `devin/1797735878-java-migration` (`7337f2af0bbe85bde0f641727ceb3acf97f818eb`) |
 | Scope changes | None. Adapter supports the selected examples, not the entire XLSX module. |
 | Risk | High (plan); file, archive and formula behavior is local. |
 
@@ -26,13 +26,14 @@ Compiled the production and test sources with JDK 17, ran the tests using JUnit 
 | [Workbook recalc](../../specs/xlsx_workbook_recalc_test.md), R1–R6 | `workbookRecalcGolden` | `workbookRecalcReadsExternalCachedValuesUntilCrossSheetRecalc`; output removed |
 | [Write](../../specs/xlsx_write_test.md), R1–R5 | `writeGolden` | `writeRefusesFormulaOverlayAndPreservesOpaqueParts`; both outputs removed |
 
+The merged base has no Java XLSX runtime. This batch retains its workbook adapter, reuses the base's `Money` type, and follows PR #20's BigDecimal formula approach. Numeric cell XML is parsed and cached formula results are written without binary floating-point conversion. The regression saves USD 0.10 and USD 0.20, reopens the workbook, verifies the exact 0.30 sum, then recalculates and reopens again to check the persisted formula cache. A higher-precision decimal input also retains digits beyond binary64 precision.
+
 ## Verification
 
 | Check | Result | Evidence |
 | --- | --- | --- |
-| `cd java && mvn -B verify` | **Blocked before compilation** | Central returned HTTP 429 for `org.jacoco:jacoco-maven-plugin:0.8.12`. Maven recorded the rate-limit response as a non-parseable POM; a strict-checksum retry with a fresh local cache also failed to resolve the POM. No POM or dependency versions were changed. |
-| Full local unit and golden suite | 21 successful, 0 failed, 0 skipped | JDK 17 `javac` plus JUnit Platform Console 1.11.4 with `--scan-class-path` |
-| Changed executable-line coverage | 810/891 (90.91%); target 80% | JaCoCo 0.8.12 agent and CLI, summing the new production source files in the XML report. Plugin hook reported: `has no .aidlc/config.yml; the aidlc coverage gate does not apply.` |
+| `cd java && mvn -B verify` | **BUILD SUCCESS** | 582 tests, 0 failures, 0 errors, 0 skipped; 15 in `WorkbookExamplesTest`. An isolated Maven dependency cache bypassed the shared cache's HTTP 429 error bodies. No POM or dependency versions changed. |
+| Changed executable-line coverage | 831/920 (90.33%); target 80% | JaCoCo 0.8.12 XML lines intersected with changed production lines against the merged base. The repository has no `.aidlc/config.yml`. |
 | Secure-coding review | Manual review only | Snyk integration and CLI, Semgrep and Gitleaks were unavailable. No automated scan result is claimed. |
 | Data-handling scan | Clean | `data-handling scan: clean (base origin/devin/1797735878-java-migration)` |
 | End-to-end local | 6/6 Java CLI journeys passed | All six original goldens matched byte-for-byte; temporary workbook cleanup and retained nested copy checked. |
@@ -44,7 +45,7 @@ Workbooks are local, synthetic tracked fixtures and temporary copies, with no li
 
 ## Risk and rollback
 
-This is a focused XLSX adapter, not a general Excel engine: only the workbook structures and formula families exercised by this batch are covered. The limits and Java error rendering on other archive formats have not been independently audited against the interpreter. A fresh parity audit and a clean Maven run are still needed; do not interpret the standalone test result as a Maven build result. Revert this batch's commits to remove the new examples, specs, and adapter; no legacy fixtures, schemas, or deployment state would need restoration.
+This is a focused XLSX adapter, not a general Excel engine: only the workbook structures and formula families exercised by this batch are covered. Division and square root use DECIMAL128 precision; EXP, logarithms, and power outside the supported integer exponent range retain their existing approximate Java math behavior. The limits and Java error rendering on other archive formats have not been independently audited against the interpreter. Revert this batch's commits to remove the new examples, specs, and adapter; no legacy fixtures, schemas, or deployment state would need restoration.
 
 ## AI disclosure
 

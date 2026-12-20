@@ -70,6 +70,9 @@ public final class GbPrint {
         if (value instanceof Double number) {
             return formatDouble(number);
         }
+        if (value instanceof BigDecimal decimal) {
+            return decimal.toPlainString();
+        }
         if (value instanceof GbNumber || value instanceof Money || value instanceof GbDateTime
                 || value instanceof GbDuration || value instanceof Integer || value instanceof Long
                 || value instanceof Boolean || value instanceof Missing || value instanceof GbFunction) {

@@ -1,5 +1,6 @@
 package org.gbasic.migration.examples;
 
+import org.gbasic.migration.runtime.Money;
 import org.gbasic.migration.runtime.XlsxWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -63,24 +64,45 @@ class WorkbookExamplesTest {
     }
 
     @Test
+    void moneyAndDecimalSumStaysExactAfterReopening() throws IOException {
+        var wb = XlsxWorkbook.open(fixtures.resolve("basic.xlsx"));
+        wb.set("Ledger", "B2", Money.of("USD", "0.10"));
+        wb.set("Ledger", "B3", Money.of("USD", "0.20"));
+        Path source = tmp.resolve("money.xlsx");
+        wb.save(source);
+
+        var reopened = XlsxWorkbook.open(source);
+        assertEquals("SUM(B2:B3)", reopened.cell("Ledger", "B5").formula());
+        assertEquals(new BigDecimal("0.3"), reopened.evaluate("Ledger", "B5"));
+        reopened.recalc("Ledger");
+        reopened.save(source);
+        var recalculated = XlsxWorkbook.open(source);
+        assertEquals(new BigDecimal("0.3"), recalculated.cell("Ledger", "B5").value());
+        assertEquals(0, recalculated.recalc("Ledger").changed());
+
+        recalculated.set("Ledger", "B2", new BigDecimal("0.100000000000000001"));
+        assertEquals(new BigDecimal("0.300000000000000001"), recalculated.evaluate("Ledger", "B5"));
+    }
+
+    @Test
     void recalcUsesEditedInputsAndKeepsCycleCaches() throws IOException {
         var wb = XlsxWorkbook.open(fixtures.resolve("basic.xlsx"));
         wb.set("Ledger", "B2", new BigDecimal("10.25"));
         assertEquals(new XlsxWorkbook.Recalc(2, 2, 0, 0), wb.recalc("Ledger"));
-        assertEquals(-89.0, wb.cell("Ledger", "B5").value());
-        assertEquals(-178.0, wb.cell("Ledger", "D7").value());
+        assertDecimal("-89", wb.cell("Ledger", "B5").value());
+        assertDecimal("-178", wb.cell("Ledger", "D7").value());
         var before = wb.cell("Circular", "A1").value();
         assertEquals(new XlsxWorkbook.Recalc(1, 0, 2, 0), wb.recalc("Circular"));
         assertEquals(before, wb.cell("Circular", "A1").value());
-        assertEquals(15.0, wb.evaluate("Circular", "B2"));
+        assertDecimal("15", wb.evaluate("Circular", "B2"));
     }
 
     @Test
     void sharedContinuationComputesFromTheTranslatedInput() throws IOException {
         var wb = XlsxWorkbook.open(fixtures.resolve("shared.xlsx"));
         wb.set("Filled", "A6", 9);
-        assertEquals(60.0, wb.cell("Filled", "C6").value());
-        assertEquals(90.0, wb.evaluate("Filled", "C6"));
+        assertDecimal("60", wb.cell("Filled", "C6").value());
+        assertDecimal("90", wb.evaluate("Filled", "C6"));
         assertEquals("A6&\"A1\"", wb.cell("Filled", "D6").formula());
         assertEquals("$A6+A$1", wb.cell("Filled", "E6").formula());
         assertEquals("SUM(A6:A7)", wb.cell("Filled", "F6").formula());
@@ -88,7 +110,7 @@ class WorkbookExamplesTest {
         assertTrue(wb.recalc("Filled").changed() > 0);
         wb.save(target);
         var reopened = XlsxWorkbook.open(target);
-        assertEquals(90.0, reopened.cell("Filled", "C6").value());
+        assertDecimal("90", reopened.cell("Filled", "C6").value());
         assertEquals("A6*$B$1", reopened.cell("Filled", "C6").formula());
     }
 
@@ -161,11 +183,11 @@ class WorkbookExamplesTest {
         var wb = XlsxWorkbook.open(fixtures.resolve("chain.xlsx"));
         wb.set("Inputs", "A1", 12);
         assertEquals(new XlsxWorkbook.Recalc(2, 1, 0, 0), wb.recalc("Out"));
-        assertEquals(21.0, wb.cell("Out", "A1").value());
+        assertDecimal("21", wb.cell("Out", "A1").value());
         assertEquals(new XlsxWorkbook.Recalc(4, 4, 2, 0), wb.recalc());
-        assertEquals(25.0, wb.cell("Out", "A1").value());
-        assertEquals(41.0, wb.cell("Out", "B1").value());
-        assertEquals(36.0, wb.cell("Cycle", "B1").value());
+        assertDecimal("25", wb.cell("Out", "A1").value());
+        assertDecimal("41", wb.cell("Out", "B1").value());
+        assertDecimal("36", wb.cell("Cycle", "B1").value());
         assertEquals(new XlsxWorkbook.Recalc(4, 0, 2, 0), wb.recalc());
     }
 
@@ -184,7 +206,11 @@ class WorkbookExamplesTest {
         assertEquals(" <new & exact> ", reopened.cell("Ledger", "A1").value());
         assertEquals(false, reopened.cell("Ledger", "B6").value());
         assertEquals("SUM(B2:B3)", reopened.cell("Ledger", "B5").formula());
-        assertEquals(1151.25, reopened.cell("Ledger", "B5").value());
+        assertDecimal("1151.25", reopened.cell("Ledger", "B5").value());
         assertEquals(List.of("xl/worksheets/sheet1.xml"), WorkbookExample.partDiff(original, reopened));
+    }
+
+    private static void assertDecimal(String expected, Object actual) {
+        assertEquals(new BigDecimal(expected).stripTrailingZeros(), actual);
     }
 }
