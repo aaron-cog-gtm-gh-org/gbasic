@@ -1,0 +1,72 @@
+program main(args)
+  load lending
+  load accounting
+  opened {date}= "2026-01-01"
+  feb {date}= "2026-02-01"
+  jan {date}= "2026-01-10"
+  amount {USD}= "10000.00"
+  huge {USD}= "99999.00"
+  scheduled {USD}= "888.49"
+  fee {USD}= "25.00"
+  spec = { principal: amount, rate: 0.12, term: 12, opened: opened,
+           basis: "amortized", waterfall: "fees_interest_principal",
+           day_count: "actual/365" }
+  l = lending.loan(spec)
+  events = [{ on: feb, kind: "payment", amount: scheduled }]
+  mode = args[0]
+  if mode = "basis" then
+    bad = lending.loan({ principal: amount, rate: 0.12, term: 12, opened: opened,
+                         waterfall: "fees_interest_principal", day_count: "actual/365" })
+  else if mode = "over" then
+    bad = lending.apply(l, [{ on: feb, kind: "payment", amount: huge }], false)
+  else if mode = "past" then
+    bad = lending.payoff(l, events, jan)
+  else if mode = "record" then
+    bad = lending.loan([])
+  else if mode = "principal" then
+    spec.principal = "10000"
+    bad = lending.loan(spec)
+  else if mode = "array" then
+    bad = lending.apply(l, { kind: "payment" }, false)
+  else if mode = "row" then
+    bad = lending.apply(l, [3], false)
+  else if mode = "on" then
+    bad = lending.apply(l, [{ kind: "payment", amount: 1 }], false)
+  else if mode = "on_type" then
+    bad = lending.apply(l, [{ on: "2026-02-01", kind: "payment", amount: 1 }], false)
+  else if mode = "order" then
+    append(events, { on: jan, kind: "payment", amount: 1 })
+    bad = lending.apply(l, events, false)
+  else if mode = "kind" then
+    bad = lending.apply(l, [{ on: feb, amount: 1 }], false)
+  else if mode = "amount" then
+    bad = lending.apply(l, [{ on: feb, kind: "payment", amount: "1" }], false)
+  else if mode = "fee_amount" then
+    st = lending.apply(l, [{ on: feb, kind: "fee", amount: "1" }], false)
+    print type(st.fees_due) + "|" + string(st.fees_due)
+  else if mode = "missing_amount" then
+    bad = lending.apply(l, [{ on: feb, kind: "payment" }], false)
+  else if mode = "empty" then
+    st = lending.apply(l, [], true)
+    print string(st.balance) + "|" + string(count(st.history)) + "|" + string(st.rate)
+  else if mode = "post" then
+    chart = accounting.chart([
+      { code: "1000", name: "Cash", kind: "asset" },
+      { code: "1200", name: "Loans receivable", kind: "asset" },
+      { code: "4100", name: "Interest income", kind: "revenue" },
+      { code: "4200", name: "Fee income", kind: "revenue" }
+    ])
+    roles = { receivable: "1200", cash: "1000", interest_income: "4100", fee_income: "4200" }
+    ledger = accounting.ledger()
+    entries = lending.entries(chart, l, [{ on: jan, kind: "fee", amount: fee }, events[0]], roles)
+    print string(count(ledger["entries"])) + "|" + string(count(entries))
+    for each entry in entries
+      print entry.memo
+      for each row in entry.lines
+        print row.account + "|" + row.side + "|" + string(row.amount)
+      next
+      ledger = accounting.post(ledger, entry)
+    next
+    print string(count(ledger["entries"]))
+  end if
+end program
