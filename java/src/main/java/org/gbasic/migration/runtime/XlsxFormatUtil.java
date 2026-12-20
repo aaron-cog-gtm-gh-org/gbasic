@@ -284,11 +284,7 @@ final class XlsxFormatUtil {
         if (Double.isFinite(d) && new BigDecimal(Double.toString(d)).compareTo(norm) == 0) {
             return d;
         }
-        try {
-            return GbNumber.parse(norm.toPlainString());
-        } catch (RuntimeException e) {
-            return d;
-        }
+        return norm;
     }
 
     static boolean numDiffers15(double a, double b) {

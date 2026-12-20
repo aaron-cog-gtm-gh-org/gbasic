@@ -36,7 +36,8 @@ public final class GbPrint {
     }
 
     public static String quoteScalar(Object value) {
-        if (value instanceof String || value instanceof GbNumber || value instanceof Double
+        if (value instanceof String || value instanceof GbNumber || value instanceof BigDecimal
+                || value instanceof Double
                 || value instanceof Integer || value instanceof Long || value instanceof Boolean
                 || value instanceof Missing) {
             return quote(format(value));
@@ -66,6 +67,9 @@ public final class GbPrint {
             StringJoiner result = new StringJoiner(",", "{", "}");
             record.forEach((key, item) -> result.add(quote((String) key) + ":" + render(item, true)));
             return result.toString();
+        }
+        if (value instanceof BigDecimal number) {
+            return number.signum() == 0 ? "0" : number.stripTrailingZeros().toString();
         }
         if (value instanceof Double number) {
             return formatDouble(number);

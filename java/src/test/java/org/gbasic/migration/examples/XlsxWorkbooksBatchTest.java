@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.math.MathContext;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -334,5 +336,86 @@ class XlsxWorkbooksBatchTest {
         assertEquals("#VALUE!", reopened.evaluate("Pow", "C7"));
         assertEquals("#VALUE!", reopened.evaluate("Pow", "C8"));
         assertEquals("#VALUE!", reopened.evaluate("Pow", "C9"));
+    }
+
+    @Test
+    void allSupportedOperatorsAndFunctionsMatchBigDecimalControlOnExactMoney() {
+        MathContext mc = MathContext.DECIMAL128;
+        BigDecimal base = new BigDecimal("4000000000000");
+        BigDecimal b2 = new BigDecimal("4000000000000.000004");
+        BigDecimal b3 = new BigDecimal("4000000000000.000008");
+
+        GbXlsx wb = GbXlsx.create("Audit");
+        wb.set("Audit", "A2", "k1");
+        wb.set("Audit", "A3", "k2");
+        wb.set("Audit", "B2", Money.of("USD", b2.toPlainString()));
+        wb.set("Audit", "B3", Money.of("USD", b3.toPlainString()));
+
+        List<Object[]> cases = List.of(
+                new Object[]{"B2 + 0", b2},
+                new Object[]{"B2 - 4000000000000", b2.subtract(base)},
+                new Object[]{"B2 * 2 - 8000000000000", b2.multiply(BigDecimal.valueOf(2)).subtract(base.multiply(BigDecimal.valueOf(2)))},
+                new Object[]{"B2 / 2 - 2000000000000", b2.divide(BigDecimal.valueOf(2)).subtract(base.divide(BigDecimal.valueOf(2)))},
+                new Object[]{"1 / B2", BigDecimal.ONE.divide(b2, mc)},
+                new Object[]{"B2^-1", BigDecimal.ONE.divide(b2, mc)},
+                new Object[]{"B2^1", b2},
+                new Object[]{"B2^1 - 4000000000000", b2.subtract(base)},
+                new Object[]{"+B2 - 4000000000000", b2.subtract(base)},
+                new Object[]{"-B2 + 4000000000000", b2.negate().add(base)},
+                new Object[]{"B2% - 40000000000", b2.movePointLeft(2).subtract(base.movePointLeft(2))},
+                new Object[]{"SUM(B2:B2) - 4000000000000", b2.subtract(base)},
+                new Object[]{"AVERAGE(B2:B3) - 4000000000000", b2.add(b3).divide(BigDecimal.valueOf(2)).subtract(base)},
+                new Object[]{"MIN(B2:B3) - 4000000000000", b2.subtract(base)},
+                new Object[]{"MAX(B2:B3) - 4000000000000", b3.subtract(base)},
+                new Object[]{"ROUND(B2, 6) - 4000000000000", b2.subtract(base)},
+                new Object[]{"ABS(-B2) - 4000000000000", b2.subtract(base)},
+                new Object[]{"INT(B2)", base},
+                new Object[]{"SUMIF(B2:B3, \">4000000000000\") - 8000000000000", b2.add(b3).subtract(base.multiply(BigDecimal.valueOf(2)))},
+                new Object[]{"COUNTIF(B2:B3, \">4000000000000\")", BigDecimal.valueOf(2)},
+                new Object[]{"AVERAGEIF(B2:B3, \">4000000000000\") - 4000000000000", b2.add(b3).divide(BigDecimal.valueOf(2)).subtract(base)},
+                new Object[]{"SUMIFS(B2:B3, B2:B3, \">4000000000000\") - 8000000000000", b2.add(b3).subtract(base.multiply(BigDecimal.valueOf(2)))},
+                new Object[]{"COUNTIFS(B2:B3, \">4000000000000\")", BigDecimal.valueOf(2)},
+                new Object[]{"AVERAGEIFS(B2:B3, B2:B3, \">4000000000000\") - 4000000000000", b2.add(b3).divide(BigDecimal.valueOf(2)).subtract(base)},
+                new Object[]{"MAXIFS(B2:B3, B2:B3, \">4000000000000\") - 4000000000000", b3.subtract(base)},
+                new Object[]{"MINIFS(B2:B3, B2:B3, \">4000000000000\") - 4000000000000", b2.subtract(base)},
+                new Object[]{"MEDIAN(B2:B2) - 4000000000000", b2.subtract(base)},
+                new Object[]{"MEDIAN(B2:B3) - 4000000000000", b2.add(b3).divide(BigDecimal.valueOf(2)).subtract(base)},
+                new Object[]{"PERCENTILE.INC(B2:B3, 0.5) - 4000000000000", b2.add(b3).divide(BigDecimal.valueOf(2)).subtract(base)},
+                new Object[]{"QUARTILE.INC(B2:B3, 2) - 4000000000000", b2.add(b3).divide(BigDecimal.valueOf(2)).subtract(base)},
+                new Object[]{"SMALL(B2:B3, 1) - 4000000000000", b2.subtract(base)},
+                new Object[]{"LARGE(B2:B3, 1) - 4000000000000", b3.subtract(base)},
+                new Object[]{"RANK.EQ(B2, B2:B3)", BigDecimal.valueOf(2)},
+                new Object[]{"VAR.P(B2:B3)", new BigDecimal("0.000002").pow(2)},
+                new Object[]{"STDEV.P(B2:B3)", new BigDecimal("0.000002")},
+                new Object[]{"VAR.S(B2:B3)", new BigDecimal("0.000002").pow(2).multiply(BigDecimal.valueOf(2))},
+                new Object[]{"STDEV.S(B2:B3)", new BigDecimal("0.000002").pow(2).multiply(BigDecimal.valueOf(2)).sqrt(mc)},
+                new Object[]{"SUBTOTAL(1, B2:B3) - 4000000000000", b2.add(b3).divide(BigDecimal.valueOf(2)).subtract(base)},
+                new Object[]{"SUBTOTAL(4, B2:B3) - 4000000000000", b3.subtract(base)},
+                new Object[]{"SUBTOTAL(5, B2:B3) - 4000000000000", b2.subtract(base)},
+                new Object[]{"SUBTOTAL(8, B2:B3)", new BigDecimal("0.000002")},
+                new Object[]{"SUBTOTAL(9, B2:B2) - 4000000000000", b2.subtract(base)},
+                new Object[]{"AGGREGATE(1, 0, B2:B3) - 4000000000000", b2.add(b3).divide(BigDecimal.valueOf(2)).subtract(base)},
+                new Object[]{"AGGREGATE(4, 0, B2:B3) - 4000000000000", b3.subtract(base)},
+                new Object[]{"AGGREGATE(5, 0, B2:B3) - 4000000000000", b2.subtract(base)},
+                new Object[]{"AGGREGATE(9, 0, B2:B2) - 4000000000000", b2.subtract(base)},
+                new Object[]{"IF(B2 > 4000000000000, B2 - 4000000000000, 0)", b2.subtract(base)},
+                new Object[]{"INDEX(B2:B3, 1) - 4000000000000", b2.subtract(base)},
+                new Object[]{"XLOOKUP(\"k1\", A2:A3, B2:B3) - 4000000000000", b2.subtract(base)},
+                new Object[]{"VLOOKUP(\"k1\", A2:B3, 2, FALSE) - 4000000000000", b2.subtract(base)}
+        );
+
+        int row = 1;
+        for (Object[] tc : cases) {
+            String formula = (String) tc[0];
+            BigDecimal expected = ((BigDecimal) tc[1]).stripTrailingZeros();
+            String ref = "D" + row++;
+            wb.setFormula("Audit", ref, formula);
+            Object actual = wb.evaluate("Audit", ref);
+            BigDecimal actualDec = actual instanceof BigDecimal bd
+                    ? bd
+                    : new BigDecimal(actual.toString());
+            assertEquals(0, expected.compareTo(actualDec),
+                    () -> "Formula " + formula + " expected " + expected + " but got " + actual);
+        }
     }
 }
