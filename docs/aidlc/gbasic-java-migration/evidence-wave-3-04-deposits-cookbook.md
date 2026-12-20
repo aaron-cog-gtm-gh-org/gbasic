@@ -61,7 +61,8 @@ All subprocess runs captured `stdout`, `stderr`, and exit status separately unde
 
 | Check | Result |
 | --- | --- |
-| `cd java && mvn -B verify` | `Tests run: 1556, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS` (14 new tests across 4 test classes in this batch) |
+| `cd java && mvn -B verify` | `Tests run: 1571, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS` (includes 66-case `Deposits.apply` kind×amount + currency-mismatch matrix and full `Credit` wrong-type/`unknown`/`nothing`/division-by-zero diagnostic sweep; merged `1aca24b6` via signed merge `4c7c0de5`) |
+| Shared runtime & review fixes | Added additive `org.gbasic.migration.runtime.GbOps` modeling `unknown`/`nothing` as real values (`GbPrint.Missing.UNKNOWN`/`NOTHING`), native type names, currency mismatch, located field access/indexing, condition comparisons, and located arithmetic; routed `Deposits.apply` and `Credit` through `GbOps` in source order |
 | JaCoCo new production lines | 673/688 (97.82%), above the approved plan's 80% threshold (`Example01`: 55/55, `Example02`: 44/44, `Example03`: 39/41, `Example04`: 57/57, `MonitorHarnessTest`+`Board`: 52/52, `FinioAll`: 13/13, `Credit`: 413/426 with 229/256 branch coverage) |
 | Data handling | `scan_diff.py --base origin/devin/1797735878-java-migration`: clean (0 hits); all test data is synthetic |
 | Security | Manual review of all 7 added Java classes: no external network calls, no file I/O, no command execution, no dynamic code loading, no credentials or PII, exact `Money` arithmetic without `double`/`float` intermediates |
