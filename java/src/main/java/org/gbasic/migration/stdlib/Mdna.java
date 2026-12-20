@@ -45,6 +45,10 @@ public final class Mdna {
         return sectionsFromText(plainText(GbXml.parseHtmlBytes(html)));
     }
 
+    public static Map<String, Object> sectionsFromHtmlBytes(byte[] html, GbXml.HtmlSession parser) {
+        return sectionsFromText(plainText(parser.parseBytes(html)));
+    }
+
     public static Map<String, Object> sections(String htmlText, GbXml.HtmlSession parser) {
         return sectionsFromText(plainText(parser.parse(htmlText)));
     }

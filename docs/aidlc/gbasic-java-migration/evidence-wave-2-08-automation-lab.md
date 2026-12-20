@@ -91,13 +91,14 @@ two-lane native push gate was not run.
 After installing `bison libpcre2-dev pkg-config libxml2-dev
 libcurl4-openssl-dev libssl-dev`, `make clean && make` exited 0 and
 `./gbasic --modules` reported `crypto built OpenSSL's libcrypto`.
-`cd java && mvn -B verify`: **1344 tests, 0 failures, 0 errors, 3 skipped;
-BUILD SUCCESS**. The three skipped tests are the PR #56 encoding cases below.
+`cd java && mvn -B verify` after merging PR #56 and adopting its reader:
+**1493 tests, 0 failures, 0 errors, 0 skipped; BUILD SUCCESS**.
 
 The [native caller](../../../java/src/test/resources/wave-2-08-diagnostics.bas)
 and [probe table](../../../java/src/test/resources/wave-2-08-diagnostics.tsv)
 cover 180 scenarios. The four TSV fields are scenario, exit status, stdout,
 and stderr; literal `\n` encodes a newline and `-` marks empty stderr.
+The post-merge native replay matched all 180 rows.
 JUnit compares the full strings
 and status, including warning order. To reproduce one row, from the repo root:
 
@@ -264,7 +265,7 @@ scenarios). The repro command above accepts any of these test names.
 | --- | --- |
 | `examples/edgar/monitor_alerts.bas:51:5` [2102] | `AutomationLabLibraryTest.monitorRoutesBothSeveritiesAndDeduplicates` |
 | `stdlib/finio.bas:827:13`, `:896:5` | `AutomationLabLibraryTest.painReadFailures` |
-| `examples/mdna_prepass_test.bas:10:5`, `:11:5` OS refusals | `AutomationLabMigrationTest.mdnaReadDiagnostics` |
+| `examples/mdna_prepass_test.bas:10:5`, `:11:5` OS refusals and [2132] | `AutomationLabMigrationTest.mdnaReadDiagnostics`, `mdnaReadBom`, `mdnaReadBomAndInvalidUtf8` |
 | `examples/../stdlib/mdna.bas:33:9` empty, stale error, no root and depth | `AutomationLabMigrationTest.mdnaReadDiagnostics`, `emptyCurrentFilingAfterTrackedPriorReportsLastHtmlError`, `mdnaHtmlDiagnostics` |
 
 `decision.bad-estimate` has empty stdout, exits 1, and reports:
@@ -301,12 +302,13 @@ in read order:
 warning: read_lines: the text begins with a UTF-8 byte-order mark (EF BB BF, written by Windows tools before the first character); it was skipped at examples/mdna_prepass_test.bas:10:5 [2132]
 ```
 
-Java omits the BOM warnings. For invalid bytes `Files.readAllLines` stops
-before HTML parsing, with empty stdout and exit 1, and reports
-`could not read file: <filing path> (Input length = 1)` at the first affected
-read. `AutomationLabMigrationTest.mdnaReadBom`, `mdnaReadInvalidUtf8` and
-`mdnaReadBomAndInvalidUtf8` pin these nine native cases and are disabled
-pending PR #56's shared reader.
+Java uses PR #56's shared `GbFs.readJoinedLines` with a warning scope for
+both reads. It skips the BOM and issues the located warning, while retaining
+invalid bytes for the shared HTML byte parser. The parser session still
+preserves the last recovered HTML diagnostic across the two filings.
+`AutomationLabMigrationTest.mdnaReadBom`, `mdnaReadInvalidUtf8` and
+`mdnaReadBomAndInvalidUtf8` cover these nine cases; the post-merge native and
+Java runs matched stdout, stderr, and status in all nine.
 
 For pain.001, run the payment writer commands above on a copy of
 `tests/finio/pain/payments.xml` with the same three byte prefixes, or insert
@@ -327,19 +329,15 @@ Bytes: 0xFF 0x3C 0x2F 0x4E (line 9, column 37)
 
 ### Open audit items
 
-There are **179 matched locations**, **4 known unmatched file-behavior cases**,
-**1 accepted diagnostic divergence**, and **4 unreachable guards**. A location
-can emit a matched diagnostic in one case and an unmatched one in another.
+There are **179 matched locations**, **1 accepted diagnostic divergence**,
+and **4 unreachable guards**. A location can emit a matched diagnostic in
+one case and an accepted divergence in another.
 These counts do not classify every operator site or the full APIs of shared
 helpers. In particular, the inherited Finio write-policy paths and unused
 XML operations still need a per-site audit.
 
 | Status | Location and reason | Native repro |
 | --- | --- | --- |
-| Unmatched | `examples/mdna_prepass_test.bas:10:5` [2132] | FY2024-only BOM probe above; pending #56 |
-| Unmatched | `examples/mdna_prepass_test.bas:11:5` [2132] | FY2025-only BOM probe above; pending #56 |
-| Unmatched | `examples/mdna_prepass_test.bas:10:5` Java-only invalid-byte I/O refusal | FY2024-only invalid probe above; pending #56 |
-| Unmatched | `examples/mdna_prepass_test.bas:11:5` Java-only invalid-byte I/O refusal | FY2025-only invalid probe above; pending #56 |
 | Accepted divergence | `stdlib/finio_pain001.bas:82:5` StAX fallback for malformed markup | `finio_pain001.bad-markup`: exit 1, empty stdout, `xml: Extra content at the end of the document (line 1, column 4)`; the [spec](../../specs/finio_pain001.md#accepted-java-diagnostic-difference) gives the exact Java stderr pinned by `AutomationLabDiagnosticsTest.painMalformedMarkupReportsAcceptedStaxDiagnostic` |
 | Unreachable | `stdlib/decision.bas:111:9` numeric-array `stdev` refusal is blocked by `mean` on the same array | `decision.bad-effect` stops at `110:9` |
 | Unreachable | Scoring and shared Decision/Insight source map defaults (two Java guards); no native input or location | Call sites supply literal source lines, not gBASIC data |

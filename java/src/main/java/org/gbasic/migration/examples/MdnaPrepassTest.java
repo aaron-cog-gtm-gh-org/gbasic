@@ -7,6 +7,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import org.gbasic.migration.runtime.GbFs;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbXml;
@@ -14,6 +15,8 @@ import org.gbasic.migration.runtime.GbXmlException;
 import org.gbasic.migration.stdlib.Mdna;
 
 public final class MdnaPrepassTest {
+    private static final String SOURCE = "examples/mdna_prepass_test.bas";
+
     private MdnaPrepassTest() {}
 
     public static void main(String[] args) {
@@ -22,9 +25,11 @@ public final class MdnaPrepassTest {
 
     static boolean run(Path root) {
         var parser = new GbXml.HtmlSession();
-        var prior = sections(root, 2024, 10, parser);
+        var fs = new GbFs(root);
+        var warnings = new GbFs.ReadWarnings(System.err);
+        var prior = sections(root, fs, warnings, 2024, 10, parser);
         if (prior == null) return false;
-        var curr = sections(root, 2025, 11, parser);
+        var curr = sections(root, fs, warnings, 2025, 11, parser);
         if (curr == null) return false;
         var diff = Mdna.riskDiff(prior.get("risk_factors"), curr.get("risk_factors"));
         GbPrint.print("== real risk_diff FY2024->FY2025 ==");
@@ -59,7 +64,8 @@ public final class MdnaPrepassTest {
         return true;
     }
 
-    private static Map<String, Object> sections(Path root, int year, int line, GbXml.HtmlSession parser) {
+    private static Map<String, Object> sections(Path root, GbFs fs, GbFs.ReadWarnings warnings,
+                                                int year, int line, GbXml.HtmlSession parser) {
         String path = "examples/fixtures/edgar/tenk_crox_" + year + "_sample.htm";
         Path file = root.resolve(path);
         try {
@@ -67,7 +73,8 @@ public final class MdnaPrepassTest {
                 readError(line, path, "Is a directory");
                 return null;
             }
-            return Mdna.sections(String.join("\n", Files.readAllLines(file)), parser);
+            byte[] html = fs.readJoinedLines(new GbFs.FileRef(path), new GbFs.ReadSite(SOURCE, line, 5), warnings);
+            return Mdna.sectionsFromHtmlBytes(html, parser);
         } catch (IOException ex) {
             String reason = ex instanceof NoSuchFileException ? "No such file or directory"
                     : ex instanceof AccessDeniedException ? "Permission denied" : ex.getMessage();
@@ -80,7 +87,7 @@ public final class MdnaPrepassTest {
     }
 
     private static void readError(int line, String path, String reason) {
-        System.err.println("runtime error at examples/mdna_prepass_test.bas:" + line
+        System.err.println("runtime error at " + SOURCE + ":" + line
                 + ":5: could not read file: " + path + " (" + reason + ")");
     }
 

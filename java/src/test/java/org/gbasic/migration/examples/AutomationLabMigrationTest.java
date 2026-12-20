@@ -9,7 +9,6 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.Disabled;
 import org.gbasic.migration.examples.automation_lab.Example01SalesDecline;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
@@ -39,17 +38,14 @@ class AutomationLabMigrationTest {
         golden("examples/mdna_prepass_test.out", () -> MdnaPrepassTest.run(ROOT));
     }
 
-    @Disabled("Pending PR #56: native read_lines emits [2132] after skipping each initial BOM")
     @Test void mdnaReadBom() throws Exception {
         mdnaReadEncoding(true, false);
     }
 
-    @Disabled("Pending PR #56: native read_lines preserves invalid bytes for the HTML parser")
     @Test void mdnaReadInvalidUtf8() throws Exception {
         mdnaReadEncoding(false, true);
     }
 
-    @Disabled("Pending PR #56: preserve invalid bytes after skipping BOM and emitting [2132]")
     @Test void mdnaReadBomAndInvalidUtf8() throws Exception {
         mdnaReadEncoding(true, true);
     }

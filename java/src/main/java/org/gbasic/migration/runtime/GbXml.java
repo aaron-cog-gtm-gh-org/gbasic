@@ -45,10 +45,18 @@ public final class GbXml {
         public LinkedHashMap<String, Object> parse(String html) {
             return GbHtml.parse(html, lastError, message -> lastError = message);
         }
+
+        public LinkedHashMap<String, Object> parseBytes(byte[] html) {
+            return parse(decodeHtmlBytes(html));
+        }
     }
 
     /** Parse file-backed HTML using only meta charset and Content-Type declarations. */
     public static LinkedHashMap<String, Object> parseHtmlBytes(byte[] html) {
+        return parseHtml(decodeHtmlBytes(html));
+    }
+
+    private static String decodeHtmlBytes(byte[] html) {
         String probe = new String(html, StandardCharsets.ISO_8859_1);
         int nul = probe.indexOf(0);
         if (nul >= 0) probe = probe.substring(0, nul);
@@ -59,9 +67,9 @@ public final class GbXml {
             var decoded = CharBuffer.allocate((int) Math.ceil(html.length * (double) decoder.maxCharsPerByte()));
             var result = decoder.decode(ByteBuffer.wrap(html), decoded, true);
             if (result.isUnderflow()) decoder.flush(decoded);
-            return parseHtml(decoded.flip().toString());
+            return decoded.flip().toString();
         }
-        return parseHtml(decodeHtmlUtf8(html));
+        return decodeHtmlUtf8(html);
     }
 
     private static Charset htmlCharset(String name) {
