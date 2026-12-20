@@ -5,7 +5,7 @@ package org.gbasic.migration.runtime;
  * {@code error.code}, {@code error.source}, {@code error.line} and {@code error.column}.
  * Line and column are positions in the original gBASIC source.
  */
-public final class GbError extends RuntimeException {
+public class GbError extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     private final long code;
