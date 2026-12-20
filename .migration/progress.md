@@ -883,3 +883,33 @@ allocates or iterates once per byte.
 These sets overlap. Native was run one call per process with uncaught
 errors; again, all 256 formerly unresolved cases matched. F4 is the same
 accepted exact-Money divergence in three sets, not three distinct cases.
+
+### F9/F10 re-audit follow-up
+
+[Round 3 of PR #70](https://github.com/aaron-cog-gtm-gh-org/gbasic/tree/676b435d/docs/audit/wave-4-probes/reaudit-899bfd7c)
+found four render column mismatches and one missing NACHA warning at
+`899bfd7c`. Render now uses the native operator, field-access and
+`has` refusal sites. Native has one [2122] emission path, in
+`eval_comparison` for equality or inequality between a number and
+plain numeric text. Java now checks that condition in `GbOps.compare`,
+including NACHA's record-width guard, without changing comparison results
+or the per-run warning scope.
+
+Added 187 isolated native captures (830 total, previous captures unchanged).
+These cover both render arguments and nested fields, malformed values
+across 14 other Finio paths, and NACHA record widths, header declarations,
+service classes, counts, hashes and amounts. They do not exhaust custom
+adapter callback shapes or every nested Finio field permutation.
+
+Replaying the entire auditor bundle, again with one uncaught native call
+per process, gave:
+
+| Probe set | Rows | Exact matches | Accepted W4-F4 | Unresolved |
+| --- | ---: | ---: | ---: | ---: |
+| Bulk | 9,744 | 9,743 | 1 | 0 |
+| Strict | 1,275 | 1,275 | 0 | 0 |
+| Focused | 130 | 129 | 1 | 0 |
+| Fresh | 1,140 | 1,139 | 1 | 0 |
+| Round 3 boundary | 1,773 | 1,773 | 0 | 0 |
+
+The same accepted exact-Money F4 difference appears in three sets.

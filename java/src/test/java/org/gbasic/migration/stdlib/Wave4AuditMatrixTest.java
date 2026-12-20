@@ -11,6 +11,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -55,7 +56,7 @@ class Wave4AuditMatrixTest {
         } catch (GbRuntimeException ex) {
             exit = 1;
             assertDiagnostic(row, ex);
-            ex.addCallerFrame(new GbRuntimeException.Frame("main", null, "<audit probe>", 6, 1));
+            ex.addCallerFrame(new GbRuntimeException.Frame("(top level)", null, "<audit probe>", 6, 1));
             stderr.println(ex.diagnostic());
         } catch (GbError ex) {
             exit = 1;
@@ -86,6 +87,9 @@ class Wave4AuditMatrixTest {
     }
 
     private static Object invoke(String category, String key) {
+        if (category.startsWith("type-")) return typeSite(category.substring(5), key);
+        if (category.equals("warning-width")) return warnWidth(key);
+        if (category.equals("warning-field")) return warnField(key);
         if (category.startsWith("boundary-")) return boundary(category.substring(9), key);
         Object value = value(key);
         if (category.startsWith("source-")) {
@@ -127,6 +131,102 @@ class Wave4AuditMatrixTest {
             case "warn" -> warn(key);
             default -> throw new AssertionError(category);
         };
+    }
+
+    private static Object typeValue(String key) {
+        return switch (key) {
+            case "numeric-text" -> "1";
+            case "text-type" -> "abc";
+            case "boolean-type" -> true;
+            case "array-type" -> List.of();
+            case "record-type" -> Map.of();
+            default -> value(key);
+        };
+    }
+
+    private static Object typeSite(String site, String key) {
+        Object v = typeValue(key);
+        var layout = List.of(new Finio.Field("x", 0, 1));
+        var reg = FinioAll.registry();
+        return switch (site) {
+            case "render-layout" -> raw(Finio.render(v, Map.of("x", "A")));
+            case "render-values" -> raw(Finio.render(layout, v));
+            case "render-row" -> raw(Finio.render(List.of(v), Map.of()));
+            case "render-concept" -> raw(Finio.render(List.of(Finio.record("concept", v, "offset", 0, "length", 1)), Map.of()));
+            case "render-offset" -> raw(Finio.render(List.of(Finio.record("concept", "x", "offset", v, "length", 1)), Map.of("x", "A")));
+            case "render-length" -> raw(Finio.render(List.of(Finio.record("concept", "x", "offset", 0, "length", v)), Map.of("x", "A")));
+            case "render-value" -> raw(Finio.render(layout, Map.of("x", v)));
+            case "layout" -> Finio.layout(v);
+            case "layout-row" -> Finio.layout((Object) List.of(v));
+            case "concepts-row" -> Finio.concepts((Object) List.of(v));
+            case "source-text" -> Finio.sourceText(v);
+            case "describe-location" -> Finio.describeLocation(v);
+            case "coverage-layout" -> coverageResult(Finio.coverage(v, 1));
+            case "coverage-width" -> coverage(0, 1, v);
+            case "adapter" -> Finio.adapter(v);
+            case "find-adapter" -> Finio.findAdapter(v, "aba.nacha");
+            case "identify" -> Finio.identify(reg, v);
+            case "read-options" -> Finio.readText(reg, "ABC", v);
+            case "validate" -> Finio.validate(reg, v);
+            case "classify" -> Finio.classifyWrite(reg, v);
+            case "write" -> Finio.writeText(reg, v);
+            default -> throw new AssertionError(site);
+        };
+    }
+
+    private static Object warnWidth(String key) {
+        var value = switch (key) {
+            case "space-number" -> " +.1e+3 ";
+            case "hex-text" -> "0x1";
+            case "long-number" -> "1".repeat(48);
+            default -> typeValue(key);
+        };
+        return FinioNacha.validateDoc(Finio.record("records", List.of(
+                        Finio.record("kind", "file_header", "raw", "A", "byte_length", value)),
+                "entities", Finio.record("header", value("unknown"), "control", value("unknown"), "batches", List.of())));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object warnField(String target) {
+        var doc = Finio.readFile(FinioAll.registry(), "tests/finio/nacha/payroll.ach", Map.of(), Path.of(".."));
+        var records = (List<Map<String, Object>>) doc.get("records");
+        var entities = (Map<String, Object>) doc.get("entities");
+        var batch = ((List<Map<String, Object>>) entities.get("batches")).get(0);
+        String[] parts = target.split("-", 2);
+        Object index;
+        String name;
+        Object newValue;
+        if (parts.length == 1) {
+            index = entities.get("header");
+            name = target;
+            newValue = 1;
+        } else if (target.endsWith("-class")) {
+            index = batch.get(parts[1].startsWith("header") ? "header" : "control");
+            name = "service_class_code";
+            newValue = 1;
+        } else {
+            index = (parts[0].equals("batch") ? batch : entities).get("control");
+            name = switch (parts[1]) {
+                case "count", "entry-count" -> "entry_addenda_count";
+                case "batch-count" -> "batch_count";
+                case "hash" -> "entry_hash";
+                case "debit" -> "total_debit_amount";
+                case "credit" -> "total_credit_amount";
+                default -> throw new AssertionError(target);
+            };
+            newValue = "1";
+        }
+        int i = org.gbasic.migration.runtime.GbOps.number(index).exactValue().intValueExact();
+        var row = new LinkedHashMap<>(records.get(i));
+        var fields = new LinkedHashMap<>((Map<String, Object>) row.get("fields"));
+        var field = new LinkedHashMap<>((Map<String, Object>) fields.get(name));
+        field.put(name.startsWith("total_") ? "cents" : "value", newValue);
+        fields.put(name, field);
+        row.put("fields", fields);
+        var updated = new java.util.ArrayList<>(records);
+        updated.set(i, row);
+        doc.put("records", updated);
+        return FinioNacha.validateDoc(doc).size();
     }
 
     private static Object boundary(String kind, String key) {
@@ -197,7 +297,10 @@ class Wave4AuditMatrixTest {
     }
 
     private static Map<String, Object> coverage(Object offset, Object length, Object width) {
-        var result = Finio.coverage(List.of(Finio.record("offset", offset, "length", length)), width);
+        return coverageResult(Finio.coverage(List.of(Finio.record("offset", offset, "length", length)), width));
+    }
+
+    private static Map<String, Object> coverageResult(Finio.Coverage result) {
         return Finio.record("gaps", result.gaps().stream().map(Wave4AuditMatrixTest::span).toList(),
                 "overlaps", result.overlaps().stream().map(Wave4AuditMatrixTest::span).toList(),
                 "complete", result.complete());

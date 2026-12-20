@@ -7,12 +7,10 @@ import java.util.Map;
 import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbText;
-import org.gbasic.migration.runtime.GbWarnings;
 
 import static org.gbasic.migration.runtime.GbOps.Arithmetic.ADD;
 import static org.gbasic.migration.runtime.GbOps.Arithmetic.SUBTRACT;
 import static org.gbasic.migration.runtime.GbOps.Comparison.EQ;
-import static org.gbasic.migration.runtime.GbOps.Comparison.NE;
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 import static org.gbasic.migration.stdlib.Finio.record;
 
@@ -55,10 +53,7 @@ abstract class FinioValueValidator {
     }
 
     Object compare(GbOps.Comparison op, Object a, Object b, int line, int column) {
-        var site = site(line, column);
-        Object result = GbOps.compare(op, a, b, site);
-        if (op == EQ || op == NE) GbWarnings.numericTextComparison(site, a, b);
-        return result;
+        return GbOps.compare(op, a, b, site(line, column));
     }
 
     boolean test(GbOps.Comparison op, Object a, Object b, int line, int column, int enclosing) {

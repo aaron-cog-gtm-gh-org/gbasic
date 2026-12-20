@@ -247,7 +247,10 @@ public final class GbOps {
             throw site.error(1003, unorderedKind + " support only = and !=");
         }
         if (left instanceof String || right instanceof String) {
-            if (op == Comparison.EQ || op == Comparison.NE) return op == Comparison.NE;
+            if (op == Comparison.EQ || op == Comparison.NE) {
+                GbWarnings.numericTextComparison(site, left, right);
+                return op == Comparison.NE;
+            }
             throw site.error(1003, "a string and a " + type(left instanceof String ? right : left)
                     + " have no order; = and != answer, the ordering operators do not");
         }

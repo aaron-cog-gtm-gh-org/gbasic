@@ -193,9 +193,10 @@ public final class Finio {
         Object width = 0;
         for (Object field : fields) {
             Object spec = view(field);
-            Object end = GbOps.arithmetic(GbOps.Arithmetic.ADD, GbOps.field(spec, "offset", site(229, 14)),
-                    GbOps.field(spec, "length", site(229, 25)), site(229, 21));
-            if (test(GbOps.Comparison.GT, end, width, 229, 33, 229, 9)) width = end;
+            var addition = site(229, 21);
+            Object end = GbOps.arithmetic(GbOps.Arithmetic.ADD, GbOps.field(spec, "offset", site(229, 13), addition),
+                    GbOps.field(spec, "length", site(229, 24), addition), addition);
+            if (test(GbOps.Comparison.GT, end, width, 229, 32, 229, 9)) width = end;
         }
         var slots = new ArrayList<Byte>();
         for (int i = 0; test(GbOps.Comparison.LT, i, width, 235, 13, 235, 5); i++) slots.add((byte) ' ');
@@ -203,7 +204,7 @@ public final class Finio {
             Object spec = view(field);
             Object concept = GbOps.field(spec, "concept", site(240, 29));
             if (!(concept instanceof String name))
-                throw site(240, 16).error(1003, "has: second argument must be a string");
+                throw site(240, 9).error(1003, "has: second argument must be a string");
             boolean present = record.containsKey(name);
             Object offset = GbOps.field(spec, "offset", site(241, 106));
             Object length = GbOps.field(spec, "length", site(241, 68));
