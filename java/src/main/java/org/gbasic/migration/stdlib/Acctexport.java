@@ -8,6 +8,7 @@ import org.gbasic.migration.runtime.MoneyCurrencies;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -191,11 +192,25 @@ public final class Acctexport {
         return Money.of(m.currency(), amountText(m)).equals(m);
     }
 
-    static Money roundMoney(Money m, String mode) {
-        int e = exponent(m.currency().code());
+    static String fullText(BigDecimal amount, Money.Unit currency) {
+        int e = exponent(currency.code());
+        BigDecimal stripped = amount.stripTrailingZeros();
+        int targetScale = Math.max(e, stripped.scale());
+        if (targetScale <= 0) {
+            return stripped.setScale(0, RoundingMode.UNNECESSARY).toPlainString();
+        }
+        return stripped.setScale(targetScale, RoundingMode.UNNECESSARY).toPlainString();
+    }
+
+    static Money roundAmount(BigDecimal amount, Money.Unit currency, String mode) {
+        int e = exponent(currency.code());
         RoundingMode rm = "half_up".equals(mode) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
-        BigDecimal rounded = m.amount().setScale(e, rm);
-        return Money.of(m.currency(), rounded.toPlainString());
+        BigDecimal rounded = amount.setScale(e, rm);
+        return Money.of(currency, rounded.toPlainString());
+    }
+
+    static Money roundMoney(Money m, String mode) {
+        return roundAmount(m.amount(), m.currency(), mode);
     }
 
     private static boolean isDate(Object v) {
@@ -239,29 +254,38 @@ public final class Acctexport {
         };
     }
 
-    private static GbNumber toQuantityNumber(Object q) {
-        if (q instanceof GbNumber g) {
-            return g;
-        }
+    private static BigDecimal toQuantityDecimal(Object q) {
         if (q instanceof BigDecimal bd) {
-            return GbNumber.parse(bd.toPlainString());
+            return bd;
+        }
+        if (q instanceof GbNumber g) {
+            if (g.kind() != GbNumber.Kind.INEXACT) {
+                return g.exactValue();
+            }
+            try {
+                return new BigDecimal(g.toString());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        if (q instanceof BigInteger bi) {
+            return new BigDecimal(bi);
         }
         if (q instanceof Integer || q instanceof Long || q instanceof Short || q instanceof Byte) {
-            return GbNumber.integer(((Number) q).longValue());
+            return BigDecimal.valueOf(((Number) q).longValue());
         }
         if (q instanceof Number n) {
-            return GbNumber.parse(n.toString());
+            try {
+                return new BigDecimal(n.toString());
+            } catch (NumberFormatException e) {
+                return null;
+            }
         }
         return null;
     }
 
-    private static boolean isZeroQuantity(GbNumber q) {
-        if (q == null) {
-            return true;
-        }
-        return q.kind() == GbNumber.Kind.INEXACT
-                ? q.doubleValue() == 0.0
-                : q.exactValue().signum() == 0;
+    private static boolean isZeroQuantity(BigDecimal q) {
+        return q == null || q.signum() == 0;
     }
 
     private static String numText(Object q) {
@@ -567,8 +591,8 @@ public final class Acctexport {
                 addProblem(p, kind, id, where + ".description", "a line needs a description");
             }
             Object qObj = get(l, "quantity", UNKNOWN);
-            GbNumber qNum = toQuantityNumber(qObj);
-            if (qNum == null || isZeroQuantity(qNum)) {
+            BigDecimal qDec = toQuantityDecimal(qObj);
+            if (isZeroQuantity(qDec)) {
                 addProblem(p, kind, id, where + ".quantity", "a line needs a quantity, a number other than 0");
             }
             boolean okMoney = true;
@@ -592,21 +616,22 @@ public final class Acctexport {
                     okMoney = false;
                 }
             }
-            if (okMoney && qNum != null && !isZeroQuantity(qNum)) {
+            if (okMoney && !isZeroQuantity(qDec)) {
                 Money unitPrice = (Money) l.get("unit_price");
                 Money lineAmt = (Money) l.get("amount");
                 Money disc = (Money) get(l, "discount", zero(ccy));
                 Money tax = (Money) get(l, "tax", zero(ccy));
-                Money gross = unitPrice.multiply(qNum);
-                Money net = gross.subtract(disc);
-                Money want = roundMoney(net, mode);
+                BigDecimal gross = unitPrice.amount().multiply(qDec);
+                BigDecimal net = gross.subtract(disc.amount());
+                Money want = roundAmount(net, unitPrice.currency(), mode);
                 if (!atMinor(lineAmt)) {
                     addProblem(p, kind, id, where + ".amount",
                             "the amount " + fullText(lineAmt) + " is finer than the currency's minor unit");
                 } else if (!want.equals(lineAmt)) {
                     addProblem(p, kind, id, where + ".amount",
-                            "quantity x unit_price - discount is " + fullText(net) + ", which rounds " + mode
-                                    + " to " + amountText(want) + ", and the line says " + amountText(lineAmt));
+                            "quantity x unit_price - discount is " + fullText(net, unitPrice.currency())
+                                    + ", which rounds " + mode + " to " + amountText(want)
+                                    + ", and the line says " + amountText(lineAmt));
                 }
                 if (!atMinor(tax)) {
                     addProblem(p, kind, id, where + ".tax",
@@ -959,20 +984,21 @@ public final class Acctexport {
 
     static String xeroPercent(Map<String, Object> l) {
         Money unitPrice = (Money) l.get("unit_price");
-        GbNumber q = toQuantityNumber(l.get("quantity"));
-        Money gross = unitPrice.multiply(q);
-        Money z = zero(gross.currency().code());
+        BigDecimal q = toQuantityDecimal(l.get("quantity"));
+        if (q == null) {
+            return null;
+        }
+        BigDecimal gross = unitPrice.amount().multiply(q);
+        Money z = zero(unitPrice.currency().code());
         Money disc = (Money) get(l, "discount", z);
-        if (gross.compareTo(z) <= 0) {
+        if (gross.signum() <= 0) {
             return null;
         }
         BigDecimal pct = disc.amount().multiply(BigDecimal.valueOf(100))
-                .divide(gross.amount(), 2, RoundingMode.HALF_UP);
+                .divide(gross, 2, RoundingMode.HALF_UP);
         BigDecimal stripped = pct.stripTrailingZeros();
         String text = stripped.scale() <= 0 ? stripped.toBigIntegerExact().toString() : stripped.toPlainString();
-        BigDecimal back = gross.amount().multiply(pct).divide(BigDecimal.valueOf(100),
-                gross.currency().minorDigits() + 4, RoundingMode.HALF_EVEN);
-        if (back.compareTo(disc.amount()) == 0) {
+        if (gross.multiply(pct).compareTo(disc.amount().multiply(BigDecimal.valueOf(100))) == 0) {
             return text;
         }
         return null;
@@ -1632,8 +1658,7 @@ public final class Acctexport {
                 for (Map<String, Object> l : listOfMaps(d, "lines")) {
                     Money lAmt = (Money) l.get("amount");
                     Money amt = s < 0 ? lAmt : negate(lAmt);
-                    GbNumber q = toQuantityNumber(l.get("quantity"));
-                    BigDecimal qDec = q.kind() == GbNumber.Kind.INEXACT ? BigDecimal.valueOf(q.doubleValue()) : q.exactValue();
+                    BigDecimal qDec = toQuantityDecimal(l.get("quantity"));
                     BigDecimal qty = s < 0 ? qDec : qDec.negate();
                     String price = ((Money) get(l, "discount", zero(ccy))).compareTo(zero(ccy)) > 0
                             ? "" : fullText((Money) l.get("unit_price"));

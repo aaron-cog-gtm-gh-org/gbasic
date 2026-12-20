@@ -628,3 +628,7 @@ Accepted divergences:
    native libxml2 unterminated-entity diagnostic.
 
 The native final-rollup gate remains open.
+
+## 2026-12-20 — Wave 1 batch `wave-1-04-finance-data-io` intentional divergence
+
+- **W1-04-01 (`stdlib/acctexport.bas`, intentional divergence):** Native `./gbasic` degrades decimal line quantities whose unscaled mantissa exceeds int64 range (e.g. `1000000000000.00499949`) to binary64 `double` (`1000000000000.005`), so with unit price `USD 1.00` and `half_up` rounding native demands `USD 1000000000000.01` and rejects `USD 1000000000000.00`. Per [CONVENTIONS](../CONVENTIONS.md) (no `double` on money paths), `Acctexport` keeps decimal quantities exact as `BigDecimal` through line validation, Xero discount percentage checks, and IIF rendering, accepting `USD 1000000000000.00`. Pinned by `AcctexportTest.exactBigDecimalQuantityRoundingBoundariesAndXeroDiscount`.

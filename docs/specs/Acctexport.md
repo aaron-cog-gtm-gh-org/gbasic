@@ -39,6 +39,7 @@ Library module with no global mutable state (currency exponents resolved from `M
 - **Statement sorting (`_movements`, `1347`):** Sorts by `(date, order[kind], id)` where `payments=1, refunds=2, fees=3, payouts=4`.
 - **IIF fee skip (`1591-1600`):** When `profile == "qbd.iif"` and `"fees"` is in `skip`, fees inside a payout are kept because they are lines of the deposit.
 - **Quirk in `_render_general` line 1121:** `_pick(is_unknown(disc), "", disc)` passes the `Money` value `disc` directly (which `csv.line` formats as minor-unit text `Money.toString()`).
+- **Intentional divergence — exact `BigDecimal` quantities above int64 mantissa:** Native `./gbasic` degrades decimal quantities whose unscaled mantissa exceeds 64-bit signed integer range (e.g. `1000000000000.00499949`) to IEEE-754 `double` (`1000000000000.005`), causing `unit_price * quantity` (`USD 1.00`) to round `half_up` to `USD 1000000000000.01` and reject `USD 1000000000000.00`. Per `CONVENTIONS.md` (no `double` on `Money` paths), Java keeps decimal quantities exact as `BigDecimal` through line validation (`gross`, `net`, and rounding without intermediate guard-digit double rounding), `_xero_percent` discount verification, and IIF quantity emission, accepting `USD 1000000000000.00`.
 
 ## 5. Exhaustive Business Rules & Branches
 | Rule ID | Lines | Trigger | Calculation / Mutation | Observable Output |
