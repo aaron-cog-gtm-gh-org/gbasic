@@ -1,0 +1,8 @@
+rate = 0.8
+cap = 500.00
+gross = (rate * the eligible amount)
+payment = min(gross, cap)
+WHEN (the service date >= 2027-01-01 00:00:00) SET cap = 600.00   [amend-2027]
+IF (the service date >= 2027-01-01 00:00:00) THEN 600.00 ELSE 500.00
+The agreed rate is 0.8. With rate is 0.8, gross is 640.00. The agreed cap is 500.00. Rule amend-2027 does not apply. So cap is 500.00. With gross is 640.00 and cap is 500.00, payment is 500.00.
+The agreed rate is 0.8. With rate is 0.8, gross is 640.00. The agreed cap is 500.00. Rule amend-2027 applies. So cap is 600.00. With gross is 640.00 and cap is 600.00, payment is 600.00.

@@ -1,0 +1,4 @@
+{"model":"claude-test","max_tokens":1024,"temperature":0,"system":"be brief","messages":[{"role":"user","content":[{"type":"text","text":"é😀"}]}]}
+{"model":"gpt-test","temperature":0,"max_tokens":1024,"messages":[{"role":"system","content":"be brief"},{"role":"user","content":"é😀"}]}
+{a:s2:é😀,z:unknown}
+4b7e7a23
