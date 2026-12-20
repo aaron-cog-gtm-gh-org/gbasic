@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Capture isolated native processes for the Wave 4 audit regressions."""
 import base64
+import argparse
 import json
 import os
 from pathlib import Path
@@ -74,6 +75,71 @@ def cases():
                              '({date}"2025-02-01"),({date}"2025-06-01"),"actual/365"))')
     for function, amount in (("pv", '-25.000001'), ("pmt", '25.000001'), ("fv", '-25.000001')):
         yield "warn", function, f'finance.{function}(9007199254740993,4,({{USD}}"{amount}"),({{USD}}"0"))'
+    yield from boundaries()
+
+
+def boundaries():
+    values = ["0.999999999999999944", "0.999999999999999945", "1.000000000000000111",
+              "1.000000000000000112", "1.999999999999999888", "1.999999999999999889",
+              "2.000000000000000222", "2.000000000000000223", "-0.000000000000000001",
+              "1.0", "1e0", "0.9999999999999999e0", "1.0000000000000002e0",
+              "9007199254740991", "9007199254740992", "9007199254740993",
+              "9223372036854775807", "9223372036854775808", "i64-min", "nan", "inf", "neg-inf"]
+    for key in values:
+        value = NUMBERS.get(key, key)
+        for field in ("index", "offset", "length", "base"):
+            index, offset, length, base = [value if field == p else default for p, default in
+                                           zip(("index", "offset", "length", "base"), ("0", "1", "3", "13"))]
+            yield "boundary-source-" + field, key, (
+                f'finio.source_value({{records:["αbcdef","uvwxyz"],offsets:[{base},21],format:"test",revision:"v"}},'
+                f' [{{concept:"x",offset:{offset},length:{length}}}], {index}, "x")'
+            )
+        opts = f'{{adapter:"aba.nacha",framing:"fixed",record_length:{value},revision:"unresolved"}}'
+        yield "boundary-open", key, (
+            f'finio.open_text("αbcdef", {{format:"test",revision:"v",framing:"fixed",record_length:{value}}})'
+            '\nprint [result.records,result.offsets]'
+        )
+        yield "boundary-read", key, (
+            f'finio.read_text(finio_all.registry(), "6" + repeat(" ",93), {opts})'
+            '\nprint [count(result.source.records),result.source.offsets]'
+        )
+        yield "boundary-file", key, (
+            f'finio.read_file(finio_all.registry(), "tests/finio/nacha/payroll.ach", {opts})'
+            '\nprint [count(result.source.records),result.source.offsets]'
+        )
+        for field in ("offset", "length"):
+            offset, length = (value, "1") if field == "offset" else ("0", value)
+            yield "boundary-layout-" + field, key, f'finio.layout([{{concept:"x",offset:{offset},length:{length}}}])'
+        src = '{records:["abc","xyz"],offsets:[0,10],format:"test",revision:"v"}'
+        yield "boundary-read-field", key, (
+            f'finio.read_field({src}, [{{concept:"x",offset:0,length:1}}], {value}, "x", "text")'
+            '\nprint [result.status,result.value,result.raw,result.source.location]'
+        )
+        if key not in ("inf", "9007199254740991", "9007199254740992", "9007199254740993",
+                       "9223372036854775807", "9223372036854775808"):
+            yield "boundary-render-offset", key, f'finio.render([{{concept:"x",offset:{value},length:1}}],{{x:"A"}})'
+            yield "boundary-render-length", key, f'finio.render([{{concept:"x",offset:0,length:{value}}}],{{x:"A"}})'
+        yield "boundary-location", key, (
+            f'finio.describe_location({{kind:"fixed_width",record:0,byte_offset:{value},byte_length:1}})'
+        )
+        yield "boundary-set", key, (
+            'finio_nacha.set_field({records:[{kind:"file_header",raw:"1a",fields:{}},'
+            f'{{kind:"batch_header",raw:"5b",fields:{{}}}}]}}, {value}, "record_type", "9")'
+            '\nprint [result.records[0].raw,result.records[1].raw]'
+        )
+        yield "boundary-batch", key, (
+            'finio_nacha.batch_totals([{fields:{receiving_dfi_identification:{status:"ok",value:"1"},'
+            'amount:{status:"missing"},transaction_code:{}}},{fields:{receiving_dfi_identification:'
+            '{status:"ok",value:"2"},amount:{status:"missing"},transaction_code:{}}}],'
+            f'{{entries:[{{entry:{value},addenda:[]}}]}})'
+        )
+        # Native iterates once per byte for coverage; do not allocate or loop at wide positive lengths.
+        if key not in ("inf", "neg-inf"):
+            yield "boundary-coverage-offset", key, f'finio.coverage([{{offset:{value},length:1}}],4)'
+        if key not in ("inf", "9007199254740991", "9007199254740992", "9007199254740993",
+                       "9223372036854775807", "9223372036854775808"):
+            yield "boundary-coverage-length", key, f'finio.coverage([{{offset:0,length:{value}}}],4)'
+            yield "boundary-coverage-width", key, f'finio.coverage([{{offset:0,length:1}}],{value})'
 
 
 def b64(value):
@@ -81,14 +147,17 @@ def b64(value):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--gbasic", type=Path, default=ROOT / "gbasic", help="Path to a trusted native build")
+    command = [parser.parse_args().gbasic.resolve()]
     env = os.environ | {"GBASIC_PATH": "stdlib", "TZ": "UTC", "LC_ALL": "C.UTF-8"}
     rows = []
     with tempfile.TemporaryDirectory() as work:
         probe = Path(work) / "probe.bas"
         for category, key, expression in cases():
+            statement = "result = " if "\nprint " in expression else "print "
             probe.write_text("load finio\nload finio_all\nload finio_nacha\nload finance\nload finio_registry\n"
-                             f"print {expression}\n", encoding="utf-8")
-            command = [ROOT / "gbasic"]
+                             f"{statement}{expression}\n", encoding="utf-8")
             p = subprocess.run([*command, probe], cwd=ROOT, env=env, capture_output=True, timeout=5)
             diag = ["", "", "", "", "-"]
             if p.returncode:

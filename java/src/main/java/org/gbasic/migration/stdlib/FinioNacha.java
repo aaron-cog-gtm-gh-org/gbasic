@@ -637,7 +637,7 @@ public final class FinioNacha {
                 issues.add(mapOf("code", "missing_batch_control", "severity", "error", "record", bHeader,
                         "message", "the batch beginning at record " + GbPrint.format(bHeader) + " has no batch control record (type 8)"));
             } else {
-                Map<String, Object> t = batchTotalsValue(records, b);
+                Map<String, Object> t = batchTotals(records, b);
                 Object c = indexedFields(records, bControl, 833, 21, 32, 13);
                 bHeader = validationField(b, "header", 834, 25, 13);
                 Object hdr = indexedFields(records, bHeader, 834, 23, 33, 13);
@@ -763,7 +763,7 @@ public final class FinioNacha {
                 validationSite(869, 13));
     }
 
-    private static Map<String, Object> batchTotalsValue(Object recs, Object batch) {
+    public static Map<String, Object> batchTotals(Object recs, Object batch) {
         Object count = 0, hash = 0, debit = 0, credit = 0;
         for (Object entry : GbOps.iterable(validationField(batch, "entries", 935, 20, 5), validationSite(935, 5))) {
             Object index = validationField(entry, "entry", 936, 19, 9);
@@ -796,38 +796,13 @@ public final class FinioNacha {
         return mapOf("count", count, "hash", hash, "debit", debit, "credit", credit);
     }
 
-    @SuppressWarnings("unchecked")
     public static Map<String, Object> batchTotals(List<Map<String, Object>> recs, Map<String, Object> b) {
-        long cnt = 0;
-        long hash = 0;
-        long debit = 0;
-        long credit = 0;
-        List<Map<String, Object>> entries = (List<Map<String, Object>>) b.get("entries");
-        for (Map<String, Object> e : entries) {
-            int eIdx = (int) e.get("entry");
-            Map<String, Object> f = (Map<String, Object>) recs.get(eIdx).get("fields");
-            cnt += 1 + ((List<?>) e.get("addenda")).size();
-            Map<String, Object> rdfi = (Map<String, Object>) f.get("receiving_dfi_identification");
-            if ("ok".equals(rdfi.get("status"))) {
-                String v = String.valueOf(rdfi.get("value"));
-                if (FinioIso20022.allDigits(v)) {
-                    hash += Long.parseLong(v);
-                }
-            }
-            Map<String, Object> amt = (Map<String, Object>) f.get("amount");
-            Map<String, Object> tc = (Map<String, Object>) f.get("transaction_code");
-            String dir = tc.containsKey("direction") ? String.valueOf(tc.get("direction")) : "unknown";
-            if ("ok".equals(amt.get("status"))) {
-                long cents = (long) amt.get("cents");
-                if ("debit".equals(dir)) {
-                    debit += cents;
-                }
-                if ("credit".equals(dir)) {
-                    credit += cents;
-                }
-            }
-        }
-        return mapOf("count", cnt, "hash", hash, "debit", debit, "credit", credit);
+        var result = batchTotals((Object) recs, b);
+        result.replaceAll((key, value) -> {
+            var number = GbOps.number(value);
+            return number.kind() == GbNumber.Kind.INTEGER ? number.exactValue().longValueExact() : value;
+        });
+        return result;
     }
 
     private static Object hash10(Object total) {
@@ -922,13 +897,6 @@ public final class FinioNacha {
         return GbPrint.format(value).getBytes(StandardCharsets.UTF_8);
     }
 
-    private static byte[] rawByteSlice(byte[] bytes, int start, int length) {
-        int s = Math.max(0, Math.min(start, bytes.length));
-        int len = Math.max(0, Math.min(length, bytes.length - s));
-        return Arrays.copyOfRange(bytes, s, s + len);
-    }
-
-
     public static Map<String, Object> writeDoc(Object doc) {
         Object view = doc instanceof Finio.Document d ? docView(d) : doc;
         ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -1022,8 +990,9 @@ public final class FinioNacha {
             throw nachaSite(1065, 45).error(1003, "byte_slice: expects a string, a number and an optional number");
         }
         byte[] oldBytes = rawVal instanceof Finio.Raw fr ? fr.bytes() : ((String) rawVal).getBytes(StandardCharsets.UTF_8);
-        byte[] prefix = rawByteSlice(oldBytes, 0, spec.offset());
-        byte[] suffix = rawByteSlice(oldBytes, spec.offset() + spec.length(), oldBytes.length - spec.offset() - spec.length());
+        byte[] prefix = GbOps.byteSlice(oldBytes, 0, spec.offset(), nachaSite(1065, 11));
+        int end = spec.offset() + spec.length();
+        byte[] suffix = GbOps.byteSlice(oldBytes, end, oldBytes.length - end, nachaSite(1065, 65));
         ByteArrayOutputStream assembled = new ByteArrayOutputStream(prefix.length + replacement.length + suffix.length);
         assembled.writeBytes(prefix);
         assembled.writeBytes(replacement);
