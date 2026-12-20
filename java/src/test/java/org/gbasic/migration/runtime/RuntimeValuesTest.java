@@ -84,6 +84,11 @@ class RuntimeValuesTest {
         assertEquals("20", Money.of("JPY", "19.95").toString());
         assertEquals("19.950", Money.of("KWD", "19.95").toString());
         assertEquals("0.53", Money.of("USD", "100").multiply(GbNumber.inexact(0.0053083890593224915)).toString());
+        Money fourTrillion = Money.of("USD", "4000000000000");
+        GbNumber exactTick = GbNumber.parse("1.0000000000000001");
+        Money scaledUp = fourTrillion.multiply(exactTick);
+        assertEquals("4000000000000.000400", scaledUp.text());
+        assertEquals("4000000000000.000000", scaledUp.divide(exactTick).text());
         assertTrue(tax.compareTo(price) < 0);
 
         Money eur = Money.of("EUR", "19.95");

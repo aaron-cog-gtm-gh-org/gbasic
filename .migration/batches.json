@@ -1,9 +1,9 @@
 {
   "source_commit": "58c96c9a432c9b7a154f2a48578509b2255543ae",
-  "selection": "All inventoried programs without a proposed adapter deferral. Run waves in order; batches within one wave have no dependency edges between them.",
+  "selection": "All inventoried programs without a proposed or approved adapter deferral. Run waves in order; batches within one wave have no dependency edges between them.",
   "upstream_classes": "Unique direct file-level dependencies from earlier waves; transitive dependencies are managed by their respective conversions.",
   "goldens": "Original sibling .out/.err paths. An empty list means deep docs must identify suite-specific or new fixture-backed evidence.",
-  "deferred_count": 123,
+  "deferred_count": 125,
   "batches": [
     {
       "id": "wave-0-01-arrays-records",
@@ -602,17 +602,6 @@
           "upstream_sources": []
         },
         {
-          "source": "examples/crypto_kdf_test.bas",
-          "goldens": [
-            "examples/crypto_kdf_test.out"
-          ],
-          "target": {
-            "package": "org.gbasic.migration.examples",
-            "class": "CryptoKdfTest"
-          },
-          "upstream_sources": []
-        },
-        {
           "source": "examples/crypto_test.bas",
           "goldens": [
             "examples/crypto_test.out"
@@ -620,17 +609,6 @@
           "target": {
             "package": "org.gbasic.migration.examples",
             "class": "CryptoTest"
-          },
-          "upstream_sources": []
-        },
-        {
-          "source": "examples/password_hash_test.bas",
-          "goldens": [
-            "examples/password_hash_test.out"
-          ],
-          "target": {
-            "package": "org.gbasic.migration.examples",
-            "class": "PasswordHashTest"
           },
           "upstream_sources": []
         },
