@@ -126,7 +126,7 @@ Each dynamic golden below executes the actual Java main with unchanged
 `.out` bytes, asserts no stderr, and fails if a refusal becomes an exception.
 The in-process tests are complemented by the CLI status captures above.
 
-| Spec | Rules | `StatsExamplesParityTest` |
+| Spec | Rules | `Wave2StatsBatch05ParityTest` |
 | --- | --- | --- |
 | OLS | R01–R03; V01/V02 | `v01AndV02GoldensAndRefusals` / `stats_ols_test.bas`; `olsR01CrossProductOverflowWarnsAndKeepsExactCount` |
 | Optimize | R01–R04; V01/V02 | `v01AndV02GoldensAndRefusals` / `stats_optimize_test.bas` |
@@ -142,7 +142,7 @@ The in-process tests are complemented by the CLI status captures above.
 | Check | Observed result |
 | --- | --- |
 | `make dev` | Exit 0; no compiler warnings. |
-| `cd java && mvn -B verify` | `Tests run: 1140, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`. Twelve tests in `StatsExamplesParityTest`; all 29 existing `StatsNativeParityTest` cases also passed. |
+| `cd java && mvn -B verify` | `Tests run: 1140, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`. Twelve tests in `Wave2StatsBatch05ParityTest`; all 29 existing `StatsNativeParityTest` cases also passed. |
 | Coverage | Diff against the branch point intersected with executable lines in `java/target/site/jacoco/jacoco.xml`: 280 of 290 added/changed executable production lines covered (96.6%, above the 80% plan target). The plugin's `coverage_gate.py check` reports it does not apply because the repo has no `.aidlc/config.yml`. |
 | Secure coding | Semgrep 1.190.0, `p/owasp-top-ten`, `p/secrets`, `p/java`, metrics off: 99 rules, 11 changed Java files, 0 findings. The existing deterministic RNG is for statistical sampling, not credentials or identifiers. |
 | Data handling | `scan_diff.py "$PWD" --base origin/devin/1797735878-java-migration`: clean. Only fixed source/demo data; no personal data, secrets, live clients, or persistent writes. |

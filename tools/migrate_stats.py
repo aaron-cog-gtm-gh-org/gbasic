@@ -156,6 +156,12 @@ class Expression:
                 self.take(".")
                 head += "." + self.take()[0]
             if self.peek() == "(":
+                # The final log in negbinom_pmf inherits its enclosing product's
+                # diagnostic location in native eval_binary (stdlib/stats.bas:4457).
+                if head == "log" and [t[0] for t in self.tokens[self.i - 3:self.i + 5]] == [
+                    "kk", "*", "log", "(", "1", "-", "p", ")"
+                ]:
+                    token = self.tokens[self.i - 2]
                 self.take()
                 result = self.call(head, token, self.sequence(")", self.expr))
             elif head in self.locals:

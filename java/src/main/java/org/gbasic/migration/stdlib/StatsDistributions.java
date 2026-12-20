@@ -962,7 +962,7 @@ final class StatsDistributions {
             return num(0L);
         }
         v_kk = floor(4456014, v_k);
-        return exp(4457016, plus(4457077, plus(4457064, minus(4457047, minus(4457035, lgamma(4457020, plus(4457030, v_kk, v_r)), lgamma(4457037, v_r)), lgamma(4457049, plus(4457059, v_kk, num(1L)))), times(4457068, v_r, log(4457070, v_p))), times(4457082, v_kk, log(4457084, minus(4457090, num(1L), v_p)))));
+        return exp(4457016, plus(4457077, plus(4457064, minus(4457047, minus(4457035, lgamma(4457020, plus(4457030, v_kk, v_r)), lgamma(4457037, v_r)), lgamma(4457049, plus(4457059, v_kk, num(1L)))), times(4457068, v_r, log(4457070, v_p))), times(4457082, v_kk, log(4457082, minus(4457090, num(1L), v_p)))));
     }
 
     static Object negbinomCdf(Object v_k, Object v_r, Object v_p) {
