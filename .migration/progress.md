@@ -688,3 +688,40 @@ The native final-rollup gate remains open.
 ## 2026-12-20 — Wave 1 batch `wave-1-04-finance-data-io` intentional divergence
 
 - **W1-04-01 (`stdlib/acctexport.bas`, intentional divergence):** Native `./gbasic` degrades decimal line quantities whose unscaled mantissa exceeds int64 range (e.g. `1000000000000.00499949`) to binary64 `double` (`1000000000000.005`), so with unit price `USD 1.00` and `half_up` rounding native demands `USD 1000000000000.01` and rejects `USD 1000000000000.00`. Per [CONVENTIONS](../CONVENTIONS.md) (no `double` on money paths), `Acctexport` keeps decimal quantities exact as `BigDecimal` while preserving native's two-step Money rounding (`minorDigits + 4` `HALF_EVEN` product quantization, then invoice rounding): `1000000000000.00499949 * USD 1.00` quantizes to `1000000000000.004999` and accepts `USD 1000000000000.00`, while representable inputs like `0.00499999 * USD 1.00` match native (`0.005000` → `USD 0.01`). Pinned by `AcctexportTest.exactBigDecimalQuantityRoundingBoundariesAndXeroDiscount`.
+
+## 2026-12-20 — Wave 1 integrated
+
+All 13 Wave 1 batches (80 programs, none deferred) are integrated. The
+[independent re-audit](../docs/audit/wave-1.md), merged in PR #47, is
+**PASS WITH GAPS** at `48b7d0f3`: 67 passed, 12 passed on suite evidence,
+1 live-provider path untested, and no failed programs or open MEDIUM/LOW
+findings. All 60 executables, 58 tracked goldens, and four persistence modes
+matched native in the audit. `cd java && mvn -B verify` ran **1,128 tests**
+with 0 failures, 0 errors, and 0 skipped. The audit merge changed only docs.
+
+Accepted divergences (repros above):
+
+- **F7:** Raw Fake lognormal retains Java's binary64 `Math.exp`; the audit
+  reproduced eight last-digit differences in 3,065 draws.
+- **F8/F11:** Successful tiny-rate Finance PV/FV/PMT calls use exact decimal
+  Money factors, yielding the five recorded result differences. Native
+  refusals are not covered by this allowance.
+- **Earlier Wave 1:** Exact Finance FV guard-digit rounding; exact Acctexport
+  quantities (W1-04-01); and the different malformed-XML diagnostic wording
+  in Ownership (same location, stream, and exit status).
+- **Carryovers:** Wave 0's exact Money scalar multiplication (W0-01) and
+  intentional XLSX XML escaping (W0-05) remain unchanged.
+
+Remaining gaps:
+
+1. `examples/llm/smoke_ask.bas` has no live-provider parity run.
+2. Twelve libraries rely on Java suite evidence (including native-derived
+   fixtures where available), without a full independent native comparison:
+   `acctexport`, `finio_bai2`, `finio_camt`, `finio_iso20022`,
+   `finio_nacha`, `finio_rates`, `finio_registry`, `finio_watch`,
+   `intake`, `schedule`, `grid`, and `ari_discover`. The isolated
+   `ari_discover.profile_corpus([])` refusal did match; unmapped PCRE2
+   syntax and diagnostic differences remain a known gap.
+3. Native `./tests/run_csv.sh` (770 records written, 800 read) and
+   `./tests/run_doc_examples.sh` (two stale-exemption checks) fail on the
+   pre-PR #46 base as documented above. The native final-rollup gate remains open.
