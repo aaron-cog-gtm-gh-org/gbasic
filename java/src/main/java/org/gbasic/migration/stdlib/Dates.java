@@ -16,6 +16,7 @@ import org.gbasic.migration.runtime.GbDuration;
 import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbRuntimeException;
 
 import static org.gbasic.migration.runtime.GbDateTime.Precision.DAY;
 import static org.gbasic.migration.runtime.GbDateTime.Precision.MONTH;
@@ -256,8 +257,8 @@ public final class Dates {
     }
 
     public static GbNumber between(Object a, Object b, String unit) {
-        GbDateTime start = day(a);
-        GbDateTime end = day(b);
+        GbDateTime start = day(a, 389);
+        GbDateTime end = day(b, 390);
         if ("days".equals(unit)) {
             return GbNumber.inexact(end.subtract(start).totalSeconds() / 86400.0);
         }
@@ -777,6 +778,14 @@ public final class Dates {
             throw error("day lens expects a date/time value");
         }
         return date.truncate(DAY);
+    }
+
+    private static GbDateTime day(Object value, int line) {
+        try {
+            return day(value);
+        } catch (IllegalArgumentException error) {
+            throw new GbRuntimeException(1003, error.getMessage(), "stdlib/dates.bas", line, 9);
+        }
     }
 
     private static Object field(Map<?, ?> map, String key) {

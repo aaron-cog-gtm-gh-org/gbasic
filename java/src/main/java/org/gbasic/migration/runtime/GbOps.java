@@ -136,6 +136,11 @@ public final class GbOps {
         return number == null || number.doubleValue() != 0;
     }
 
+    public static List<?> iterable(Object value, Site site) {
+        if (value instanceof List<?> list) return list;
+        throw site.error(1003, "for in expects an array, a file, an sql block or a csv source");
+    }
+
     public static int count(Object value, Site site) {
         if (value instanceof List<?> list) return list.size();
         if (value instanceof Map<?, ?> map) return map.size();
@@ -217,6 +222,10 @@ public final class GbOps {
     }
 
     public static Object arithmetic(Arithmetic op, Object left, Object right, Site site) {
+        return arithmetic(op, left, right, site, site);
+    }
+
+    public static Object arithmetic(Arithmetic op, Object left, Object right, Site site, Site durationScaleSite) {
         if (op == Arithmetic.ADD && (left instanceof String || right instanceof String)) {
             return GbPrint.format(nothingIfNull(left)) + GbPrint.format(nothingIfNull(right));
         }
@@ -239,13 +248,13 @@ public final class GbOps {
             if (op == Arithmetic.DIVIDE) return durationRatio(x, y, site);
         }
         if (op == Arithmetic.DIVIDE && left instanceof GbDuration duration && b != null) {
-            return scaleDuration(duration, b, true, site);
+            return scaleDuration(duration, b, true, durationScaleSite);
         }
         if (op == Arithmetic.MULTIPLY && left instanceof GbDuration duration && b != null) {
-            return scaleDuration(duration, b, false, site);
+            return scaleDuration(duration, b, false, durationScaleSite);
         }
         if (op == Arithmetic.MULTIPLY && right instanceof GbDuration duration && a != null) {
-            return scaleDuration(duration, a, false, site);
+            return scaleDuration(duration, a, false, durationScaleSite);
         }
         if (left instanceof Money || right instanceof Money) return moneyArithmetic(op, left, right, a, b, site);
         if (a == null || b == null) {
