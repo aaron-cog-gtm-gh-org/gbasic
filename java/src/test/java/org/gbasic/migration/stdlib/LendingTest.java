@@ -1,0 +1,220 @@
+package org.gbasic.migration.stdlib;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.gbasic.migration.runtime.GbDateTime;
+import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbRuntimeException;
+import org.gbasic.migration.runtime.Money;
+import org.junit.jupiter.api.Test;
+
+class LendingTest {
+    private static final GbDateTime OPENED = GbDateTime.parseCivil("2026-01-01");
+    private static final GbDateTime MID = GbDateTime.parseCivil("2026-01-15");
+    private static final GbDateTime FEB = GbDateTime.parseCivil("2026-02-01");
+    private static final GbDateTime MAR = GbDateTime.parseCivil("2026-03-01");
+
+    private static Money usd(String amount) {
+        return Money.of("USD", amount);
+    }
+
+    private static Map<String, Object> mk(String basis, String waterfall) {
+        Map<String, Object> spec = new LinkedHashMap<>();
+        spec.put("principal", usd("10000.00"));
+        spec.put("rate", GbNumber.parse("0.12"));
+        spec.put("term", GbNumber.integer(12));
+        spec.put("opened", OPENED);
+        spec.put("basis", basis);
+        spec.put("waterfall", waterfall);
+        spec.put("day_count", "actual/365");
+        return Lending.loan(spec);
+    }
+
+    private static Map<String, Object> event(GbDateTime on, String kind, Object amount) {
+        Map<String, Object> e = new LinkedHashMap<>();
+        e.put("on", on);
+        e.put("kind", kind);
+        e.put("amount", amount);
+        return e;
+    }
+
+    @Test
+    void nativeLendingSuiteSchedule() {
+        Map<String, Object> l = mk("amortized", "fees_interest_principal");
+        assertEquals("888.49", GbPrint.format(Lending.payment(l)));
+        List<Finance.Installment> rows = Lending.schedule(l);
+        assertEquals(12, rows.size());
+        assertEquals(usd("0.00"), rows.get(11).balance());
+        Money totalPrincipal = usd("0.00");
+        for (Finance.Installment r : rows) {
+            totalPrincipal = totalPrincipal.add(r.principal());
+        }
+        assertEquals(usd("10000.00"), totalPrincipal);
+    }
+
+    @Test
+    void nativeLendingSuiteBasisAndWaterfall() {
+        List<Map<String, Object>> onePayment = List.of(event(FEB, "payment", usd("888.49")));
+        Map<String, Object> amort = Lending.apply(mk("amortized", "fees_interest_principal"), onePayment, false);
+        Map<String, Object> daily = Lending.apply(mk("daily_simple", "fees_interest_principal"), onePayment, false);
+        assertEquals("100.00", GbPrint.format(amort.get("paid_interest")));
+        assertEquals("101.92", GbPrint.format(daily.get("paid_interest")));
+        assertNotEquals(amort.get("balance"), daily.get("balance"));
+        assertEquals("1.92", GbPrint.format(((Money) daily.get("paid_interest"))
+                .subtract((Money) amort.get("paid_interest"))));
+
+        List<Map<String, Object>> partial = List.of(
+                event(MID, "fee", usd("50.00")),
+                event(FEB, "payment", usd("120.00")));
+        Map<String, Object> fip = Lending.apply(mk("amortized", "fees_interest_principal"), partial, false);
+        Map<String, Object> ipf = Lending.apply(mk("amortized", "interest_principal_fees"), partial, false);
+        assertEquals("50.00", GbPrint.format(fip.get("paid_fees")));
+        assertEquals("70.00", GbPrint.format(fip.get("paid_interest")));
+        assertEquals("30.00", GbPrint.format(fip.get("accrued")));
+        assertEquals("100.00", GbPrint.format(ipf.get("paid_interest")));
+        assertEquals("20.00", GbPrint.format(ipf.get("paid_principal")));
+        assertEquals("50.00", GbPrint.format(ipf.get("fees_due")));
+        assertEquals("100.00", GbPrint.format(((Money) fip.get("paid_interest"))
+                .add((Money) fip.get("accrued"))));
+    }
+
+    @Test
+    void nativeLendingSuitePayoffAndUnderwriting() {
+        List<Map<String, Object>> onePayment = List.of(event(FEB, "payment", usd("888.49")));
+        Map<String, Object> quote = Lending.payoff(mk("daily_simple", "fees_interest_principal"), onePayment, MAR);
+        assertEquals("9213.43", GbPrint.format(quote.get("principal")));
+        assertTrue(((Money) quote.get("per_diem")).compareTo(usd("0.00")) > 0);
+        Money expectedTotal = ((Money) quote.get("principal"))
+                .add((Money) quote.get("interest"))
+                .add((Money) quote.get("fees"));
+        assertEquals(expectedTotal, quote.get("total"));
+
+        assertEquals("0.8", GbPrint.format(((GbNumber) Lending.ltv(usd("240000.00"), usd("300000.00"))).round(4)));
+        assertEquals("0.3333", GbPrint.format(((GbNumber) Lending.dti(usd("2000.00"), usd("6000.00"))).round(4)));
+        assertEquals("0.25", GbPrint.format(((GbNumber) Lending.paymentToIncome(usd("1500.00"), usd("6000.00"))).round(4)));
+        assertEquals(GbNumber.Order.GREATER,
+                ((GbNumber) Lending.dscr(usd("130000.00"), usd("100000.00"))).compare(GbNumber.integer(1)));
+        assertEquals(GbPrint.Missing.UNKNOWN, Lending.dti(usd("2000.00"), null));
+        assertEquals(GbPrint.Missing.UNKNOWN, Lending.ltv(usd("2000.00"), usd("0.00")));
+        assertEquals(GbPrint.Missing.UNKNOWN, Lending.dscr(null, usd("1000.00")));
+    }
+
+    @Test
+    void nativeLendingSuiteLedgerIntegration() {
+        Map<String, Accounting.Account> books = Accounting.chart(List.of(
+                Map.of("code", "1200", "name", "Loans receivable", "kind", "asset"),
+                Map.of("code", "1000", "name", "Cash", "kind", "asset"),
+                Map.of("code", "4100", "name", "Interest income", "kind", "revenue"),
+                Map.of("code", "4200", "name", "Fee income", "kind", "revenue")));
+        Map<String, String> acc = new LinkedHashMap<>();
+        acc.put("receivable", "1200");
+        acc.put("cash", "1000");
+        acc.put("interest_income", "4100");
+        acc.put("fee_income", "4200");
+
+        Map<String, Object> l = mk("amortized", "fees_interest_principal");
+        List<Map<String, Object>> year = new ArrayList<>();
+        for (int m = 2; m <= 12; m++) {
+            String mm = m < 10 ? "0" + m : String.valueOf(m);
+            year.add(event(GbDateTime.parseCivil("2026-" + mm + "-01"), "payment", usd("888.49")));
+        }
+        Map<String, Object> serviced = Lending.apply(l, year, false);
+        List<Accounting.Entry> es = Lending.entries(books, l, year, acc);
+        Accounting.Ledger lg = Accounting.ledger();
+        for (Accounting.Entry e : es) {
+            lg = Accounting.post(lg, e);
+        }
+        Accounting.BalanceSheet bs = Accounting.balanceSheet(books, lg, null);
+        Map<String, Money> bal = Accounting.balances(lg, null);
+        assertEquals(12, es.size());
+        assertTrue(bs.balanced());
+        assertEquals(serviced.get("balance"), bal.get("1200"));
+        assertEquals(serviced.get("paid_interest"), bal.get("4100").multiply(GbNumber.integer(-1)));
+    }
+
+    @Test
+    void rateChangeAndHistory() {
+        List<Map<String, Object>> events = List.of(
+                event(MID, "rate_change", GbNumber.parse("0.06")),
+                event(FEB, "payment", usd("888.49")));
+        Map<String, Object> state = Lending.apply(mk("daily_simple", "fees_interest_principal"), events, true);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> history = (List<Map<String, Object>>) state.get("history");
+        assertEquals(2, history.size());
+        assertEquals("rate_change", history.get(0).get("kind"));
+        assertEquals("payment", history.get(1).get("kind"));
+    }
+
+    @Test
+    void refusalsAndExactBoundaries() {
+        assertEquals("lending.loan expects a record",
+                assertThrows(GbRuntimeException.class, () -> Lending.loan("bad")).getMessage());
+
+        Map<String, Object> noBasis = new LinkedHashMap<>();
+        noBasis.put("principal", usd("100.00"));
+        noBasis.put("rate", GbNumber.parse("0.1"));
+        noBasis.put("term", GbNumber.integer(12));
+        noBasis.put("opened", OPENED);
+        noBasis.put("waterfall", "fees_interest_principal");
+        noBasis.put("day_count", "actual/365");
+        assertEquals("lending.loan needs a basis",
+                assertThrows(GbRuntimeException.class, () -> Lending.loan(noBasis)).getMessage());
+
+        Map<String, Object> badDayCount = new LinkedHashMap<>(noBasis);
+        badDayCount.put("basis", "amortized");
+        badDayCount.put("day_count", "actual/999");
+        assertTrue(assertThrows(RuntimeException.class, () -> Lending.loan(badDayCount))
+                .getMessage().contains("unknown convention"));
+
+        // Exact-decimal boundary: 11.99999999999999999 must NOT round to 12 via double
+        Map<String, Object> fracTerm = new LinkedHashMap<>(noBasis);
+        fracTerm.put("basis", "amortized");
+        fracTerm.put("term", GbNumber.parse("11.99999999999999999"));
+        assertEquals("lending.loan expects a whole number of periods",
+                assertThrows(GbRuntimeException.class, () -> Lending.loan(fracTerm)).getMessage());
+
+        List<Map<String, Object>> big = List.of(event(FEB, "payment", usd("99999.00")));
+        assertTrue(assertThrows(GbRuntimeException.class,
+                () -> Lending.apply(mk("amortized", "fees_interest_principal"), big, false))
+                .getMessage().contains("an overpayment is a refund"));
+
+        List<Map<String, Object>> back = List.of(
+                event(FEB, "payment", usd("100.00")),
+                event(MID, "payment", usd("100.00")));
+        assertTrue(assertThrows(GbRuntimeException.class,
+                () -> Lending.apply(mk("amortized", "fees_interest_principal"), back, false))
+                .getMessage().contains("events must be in order"));
+
+        List<Map<String, Object>> odd = List.of(event(FEB, "sneeze", usd("1.00")));
+        assertTrue(assertThrows(GbRuntimeException.class,
+                () -> Lending.apply(mk("amortized", "fees_interest_principal"), odd, false))
+                .getMessage().contains("unknown event kind"));
+
+        List<Map<String, Object>> earlyRateChange = List.of(
+                event(GbDateTime.parseCivil("2025-12-31"), "rate_change", GbNumber.parse("0.05")));
+        assertEquals("lending.apply: event 1 is dated before the previous one; events must be in order",
+                assertThrows(GbRuntimeException.class,
+                        () -> Lending.apply(mk("amortized", "fees_interest_principal"), earlyRateChange, false))
+                        .getMessage());
+
+        assertEquals("lending.payoff: the date is before the last event",
+                assertThrows(GbRuntimeException.class,
+                        () -> Lending.payoff(mk("daily_simple", "fees_interest_principal"),
+                                List.of(event(FEB, "payment", usd("100.00"))), MID))
+                        .getMessage());
+
+        Map<String, Object> okLoan = mk("daily_simple", "interest_principal_fees");
+        assertEquals("daily_simple", okLoan.get("basis"));
+        Map<String, Object> exact = Lending.apply(mk("amortized", "fees_interest_principal"),
+                List.of(event(FEB, "payment", usd("888.49"))), false);
+        assertEquals("788.49", GbPrint.format(exact.get("paid_principal")));
+    }
+}

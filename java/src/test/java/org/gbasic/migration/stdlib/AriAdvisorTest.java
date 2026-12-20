@@ -1,0 +1,161 @@
+package org.gbasic.migration.stdlib;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.gbasic.migration.runtime.GbRuntimeException;
+import org.junit.jupiter.api.Test;
+
+class AriAdvisorTest {
+    private static Path repoRoot() {
+        String root = System.getProperty("gbasic.repo.root");
+        return root != null && !root.isEmpty() ? Path.of(root) : Path.of(".");
+    }
+
+    private static Map<String, Object> inferBranchCorpus() throws IOException {
+        Path fixtures = repoRoot().resolve("examples/fixtures/ari_discover");
+        List<Map<String, Object>> srcs = new ArrayList<>();
+        for (int i = 1; i <= 8; i++) {
+            Path f = fixtures.resolve("0" + i + "_branch_activity.rpt");
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", String.valueOf(i));
+            item.put("text", Files.readString(f, StandardCharsets.UTF_8));
+            srcs.add(item);
+        }
+        return AriDiscover.infer(srcs);
+    }
+
+    @Test
+    void nativeAdvisorSuiteEndToEndWithReplay() throws IOException {
+        Map<String, Object> p = inferBranchCorpus();
+        assertEquals(Boolean.TRUE, p.get("ok"));
+
+        // Evidence package
+        Map<String, Object> pkg = AriAdvisor.evidence(p);
+        assertEquals("redacted", pkg.get("mode"));
+        assertEquals("<IDENTIFIER> <TEXT> <TEXT> <DATE> <MONEY>", pkg.get("row_signature"));
+        assertFalse(pkg.containsKey("lines"));
+        assertFalse(pkg.containsKey("text"));
+
+        // Masking
+        assertEquals("9,999.99", AriAdvisor.mask("1,250.00"));
+        assertEquals("Xxxxx, X", AriAdvisor.mask("Smith, J"));
+        assertEquals("9999-99-99", AriAdvisor.mask("2026-09-20"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> pkgFields = (List<Map<String, Object>>) pkg.get("fields");
+        assertEquals("99-XXX-9999", pkgFields.get(0).get("example"));
+
+        // Replay model call (cryptographic fingerprint match against tests/ari_advisor/replay)
+        String replayDir = repoRoot().resolve("tests/ari_advisor/replay").toString();
+        Map<String, Object> m = Llm.replay(Llm.openai("gpt-4o-mini", "not-used-in-replay"), replayDir);
+        Map<String, Object> r = AriAdvisor.adviseNames(p, m);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> advisor = (Map<String, Object>) r.get("advisor");
+        assertEquals(Boolean.TRUE, advisor.get("answered"));
+        assertEquals("ari-advisor-2", advisor.get("prompt_version"));
+
+        // Proposed, never adopted
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> rFields = (List<Map<String, Object>>) r.get("fields");
+        Map<String, Object> f0 = rFields.get(0);
+        assertEquals("posted", f0.get("name"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> advice0 = (Map<String, Object>) f0.get("advice");
+        assertEquals("posted_date", advice0.get("proposed"));
+        assertEquals(Boolean.FALSE, advice0.get("adopted"));
+        assertEquals("llm", advice0.get("source"));
+
+        // Adoption is a person's act, one field at a time
+        Map<String, Object> a = AriAdvisor.adopt(r, "posted");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> aFields = (List<Map<String, Object>>) a.get("fields");
+        assertEquals("posted_date", aFields.get(0).get("name"));
+        assertEquals("posted", aFields.get(0).get("name_was"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> aAdvice0 = (Map<String, Object>) aFields.get(0).get("advice");
+        assertEquals(Boolean.TRUE, aAdvice0.get("adopted"));
+        assertEquals("amount", aFields.get(1).get("name"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> aAdvice1 = (Map<String, Object>) aFields.get(1).get("advice");
+        assertEquals(Boolean.FALSE, aAdvice1.get("adopted"));
+
+        if (r.containsKey("spec")) {
+            String spec = String.valueOf(a.get("spec"));
+            assertTrue(spec.contains("field posted_date:"));
+            assertFalse(spec.contains("field posted:"));
+        }
+
+        // Prompt neutrality & domain forwarding
+        String plain = AriAdvisor.nameSystem(AriAdvisor.defaultOptions());
+        assertFalse(plain.contains("banking"));
+        Map<String, Object> o2 = AriAdvisor.defaultOptions();
+        o2.put("domain", "a field-service company's monthly call register");
+        assertTrue(AriAdvisor.nameSystem(o2).contains("The report: a field-service company's monthly call register."));
+
+        // Refusals
+        assertTrue(assertThrows(GbRuntimeException.class,
+                () -> AriAdvisor.evidence(p, Map.of("mode", "sideways")))
+                .getMessage().contains("unknown mode 'sideways'"));
+
+        assertTrue(assertThrows(GbRuntimeException.class,
+                () -> AriAdvisor.evidence(p, Map.of("redact", Boolean.TRUE)))
+                .getMessage().contains("unknown option 'redact'"));
+
+        assertTrue(assertThrows(GbRuntimeException.class,
+                () -> AriAdvisor.adviseNames(p, m, Map.of("mode", "off")))
+                .getMessage().contains("mode is off"));
+
+        // Null corpus refusal
+        Path nullDir = repoRoot().resolve("examples/fixtures/ari_discover/null");
+        List<Map<String, Object>> nulls = new ArrayList<>();
+        try (var stream = Files.list(nullDir)) {
+            for (Path nf : stream.sorted().toList()) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", nf.getFileName().toString());
+                item.put("text", Files.readString(nf, StandardCharsets.UTF_8));
+                nulls.add(item);
+            }
+        }
+        Map<String, Object> np = AriDiscover.infer(nulls);
+        assertEquals(Boolean.FALSE, np.get("ok"));
+        assertTrue(assertThrows(GbRuntimeException.class, () -> AriAdvisor.adviseNames(np, m))
+                .getMessage().contains("nothing established to name"));
+
+        // Control: established proposal is still advised
+        Map<String, Object> ok2 = AriAdvisor.adviseNames(p, m);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> ok2Advisor = (Map<String, Object>) ok2.get("advisor");
+        assertEquals(Boolean.TRUE, ok2Advisor.get("answered"));
+    }
+
+    @Test
+    void modesFullAndAdoptRefusals() throws IOException {
+        assertEquals(List.of("off", "local", "redacted", "full"), AriAdvisor.modes());
+
+        Map<String, Object> p = inferBranchCorpus();
+        Map<String, Object> full = AriAdvisor.evidence(p, Map.of("mode", "full"));
+        assertEquals("full", full.get("mode"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> sFields = (List<Map<String, Object>>) full.get("fields");
+        assertFalse("99-XXX-9999".equals(sFields.get(0).get("example")));
+
+        Map<String, Object> offPkg = AriAdvisor.evidence(p, Map.of("mode", "off"));
+        assertEquals("off", offPkg.get("mode"));
+
+        assertEquals("ari_advisor: options must be a record",
+                assertThrows(GbRuntimeException.class, () -> AriAdvisor.resolveOptions("bad")).getMessage());
+
+        assertTrue(assertThrows(GbRuntimeException.class, () -> AriAdvisor.adopt(p, "posted"))
+                .getMessage().contains("no advice"));
+    }
+}

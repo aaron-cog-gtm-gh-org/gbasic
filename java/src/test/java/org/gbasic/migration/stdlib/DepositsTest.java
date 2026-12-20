@@ -1,0 +1,217 @@
+package org.gbasic.migration.stdlib;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.gbasic.migration.runtime.GbDateTime;
+import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbRuntimeException;
+import org.gbasic.migration.runtime.Money;
+import org.junit.jupiter.api.Test;
+
+class DepositsTest {
+    private static final GbDateTime OPENED = GbDateTime.parseCivil("2026-01-01");
+    private static final GbDateTime EOM = GbDateTime.parseCivil("2026-01-31");
+    private static final GbDateTime MID = GbDateTime.parseCivil("2026-01-21");
+
+    private static Money usd(String amount) {
+        return Money.of("USD", amount);
+    }
+
+    private static Map<String, Object> mk(String method) {
+        Map<String, Object> spec = new LinkedHashMap<>();
+        spec.put("opened", OPENED);
+        spec.put("balance", usd("10000.00"));
+        spec.put("rate", GbNumber.parse("0.05"));
+        spec.put("day_count", "actual/365");
+        spec.put("balance_method", method);
+        spec.put("crediting", GbNumber.integer(30));
+        return Deposits.account(spec);
+    }
+
+    private static Map<String, Object> event(GbDateTime on, String kind, Money amount) {
+        Map<String, Object> e = new LinkedHashMap<>();
+        e.put("on", on);
+        e.put("kind", kind);
+        e.put("amount", amount);
+        return e;
+    }
+
+    @Test
+    void nativeDepositsSuiteBalanceMethods() {
+        List<Map<String, Object>> big = List.of(event(MID, "withdrawal", usd("9000.00")));
+        Map<String, Object> d = Deposits.apply(mk("daily"), big, EOM);
+        Map<String, Object> n = Deposits.apply(mk("minimum"), big, EOM);
+        assertEquals("28.77", GbPrint.format(d.get("credited")));
+        assertEquals("4.11", GbPrint.format(n.get("credited")));
+        assertNotEquals(d.get("credited"), n.get("credited"));
+
+        Map<String, Object> a = Deposits.apply(mk("average_daily"), big, EOM);
+        assertEquals(d.get("credited"), a.get("credited"));
+    }
+
+    @Test
+    void nativeDepositsSuiteCompoundingVersusCrediting() {
+        GbDateTime yearEnd = GbDateTime.parseCivil("2026-12-31");
+        Map<String, Object> plain = Deposits.apply(mk("daily"), List.of(), yearEnd);
+        Money credited = (Money) plain.get("credited");
+        Money balance = (Money) plain.get("balance");
+        Money accrued = (Money) plain.get("accrued");
+        Money available = (Money) plain.get("available");
+        assertTrue(credited.compareTo(usd("500.00")) > 0);
+        assertEquals(usd("10000.00").add(credited), balance);
+        assertTrue(accrued.compareTo(usd("0.00")) > 0);
+        assertEquals(balance.add(accrued), available);
+    }
+
+    @Test
+    void nativeDepositsSuiteTiers() {
+        List<Map<String, Object>> tiers = List.of(
+                Map.of("from", usd("0.00"), "rate", GbNumber.parse("0.01")),
+                Map.of("from", usd("10000.00"), "rate", GbNumber.parse("0.03")),
+                Map.of("from", usd("50000.00"), "rate", GbNumber.parse("0.05")));
+        assertEquals("0.05", GbPrint.format(Deposits.tieredRate(tiers, usd("60000.00"), "whole")));
+        assertEquals("0.01", GbPrint.format(Deposits.tieredRate(tiers, usd("500.00"), "whole")));
+
+        GbDateTime oneYear = GbDateTime.parseCivil("2027-01-01");
+        Money portioned = Deposits.tieredInterest(tiers, usd("60000.00"), OPENED, oneYear, "actual/365");
+        GbNumber wholeRate = Deposits.tieredRate(tiers, usd("60000.00"), "whole");
+        Money wholeAmt = Finance.accrue(usd("60000.00"), wholeRate, OPENED, oneYear, "actual/365");
+        assertNotEquals(portioned, wholeAmt);
+        assertTrue(portioned.compareTo(wholeAmt) < 0);
+        // 10000*0.01 + 40000*0.03 + 10000*0.05 = 100 + 1200 + 500 = 1800.00
+        assertEquals("1800.00", GbPrint.format(portioned));
+    }
+
+    @Test
+    void nativeDepositsSuiteCertificates() {
+        Map<String, Object> spec = new LinkedHashMap<>();
+        spec.put("opened", OPENED);
+        spec.put("balance", usd("10000.00"));
+        spec.put("rate", GbNumber.parse("0.05"));
+        spec.put("day_count", "actual/365");
+        spec.put("balance_method", "daily");
+        spec.put("crediting", GbNumber.integer(30));
+        spec.put("term_days", GbNumber.integer(365));
+        spec.put("penalty_days", GbNumber.integer(90));
+        Map<String, Object> cd = Deposits.certificate(spec);
+
+        GbDateTime early = GbDateTime.parseCivil("2026-02-01");
+        Map<String, Object> r = Deposits.redeem(cd, early);
+        assertEquals("42.47", GbPrint.format(r.get("interest")));
+        assertEquals("123.29", GbPrint.format(r.get("penalty")));
+        assertEquals(Boolean.TRUE, r.get("principal_reduced"));
+        assertEquals("9919.18", GbPrint.format(r.get("proceeds")));
+
+        // Later early redemption where interest > penalty -> principal_reduced is false
+        GbDateTime late = GbDateTime.parseCivil("2026-10-01");
+        Map<String, Object> rl = Deposits.redeem(cd, late);
+        assertEquals(Boolean.FALSE, rl.get("principal_reduced"));
+        assertTrue(((Money) rl.get("penalty")).compareTo(usd("0.00")) > 0);
+
+        GbDateTime matured = Deposits.matures(cd);
+        Map<String, Object> m = Deposits.redeem(cd, matured);
+        assertEquals(usd("0.00"), m.get("penalty"));
+        assertEquals(Boolean.FALSE, m.get("principal_reduced"));
+        assertEquals(usd("10000.00").add((Money) m.get("interest")), m.get("proceeds"));
+    }
+
+    @Test
+    void depositEventAndControls() {
+        Map<String, Object> okAcct = mk("average_daily");
+        assertEquals("average_daily", okAcct.get("balance_method"));
+
+        List<Map<String, Object>> fine = List.of(event(MID, "withdrawal", usd("100.00")));
+        Map<String, Object> okState = Deposits.apply(mk("daily"), fine, EOM);
+        assertEquals(usd("10000.00").subtract(usd("100.00")).add((Money) okState.get("credited")),
+                okState.get("balance"));
+
+        List<Map<String, Object>> dep = List.of(event(MID, "deposit", usd("5000.00")));
+        Map<String, Object> depState = Deposits.apply(mk("daily"), dep, EOM);
+        assertEquals(usd("15000.00").add((Money) depState.get("credited")), depState.get("balance"));
+    }
+
+    @Test
+    void refusalsAndExactBoundaries() {
+        assertEquals("deposits.account expects a record",
+                assertThrows(GbRuntimeException.class, () -> Deposits.account("nope")).getMessage());
+
+        Map<String, Object> missingMethod = new LinkedHashMap<>();
+        missingMethod.put("opened", OPENED);
+        missingMethod.put("balance", usd("1.00"));
+        missingMethod.put("rate", GbNumber.parse("0.01"));
+        missingMethod.put("day_count", "actual/365");
+        missingMethod.put("crediting", GbNumber.integer(30));
+        assertEquals("deposits.account needs a balance_method",
+                assertThrows(GbRuntimeException.class, () -> Deposits.account(missingMethod)).getMessage());
+
+        Map<String, Object> badMethod = new LinkedHashMap<>(missingMethod);
+        badMethod.put("balance_method", "vibes");
+        assertTrue(assertThrows(GbRuntimeException.class, () -> Deposits.account(badMethod))
+                .getMessage().contains("none is the default"));
+
+        // Exact-decimal boundary: 1.99999999999999999 must NOT round to 2 via double
+        Map<String, Object> fracCrediting = new LinkedHashMap<>(missingMethod);
+        fracCrediting.put("balance_method", "daily");
+        fracCrediting.put("crediting", GbNumber.parse("1.99999999999999999"));
+        assertEquals("deposits.account expects crediting as a whole number of days",
+                assertThrows(GbRuntimeException.class, () -> Deposits.account(fracCrediting)).getMessage());
+
+        Map<String, Object> negRate = new LinkedHashMap<>(missingMethod);
+        negRate.put("balance_method", "daily");
+        negRate.put("rate", GbNumber.parse("-0.01"));
+        assertEquals("deposits.account expects an annual rate as a number, 0 or more",
+                assertThrows(GbRuntimeException.class, () -> Deposits.account(negRate)).getMessage());
+
+        List<Map<String, Object>> over = List.of(event(MID, "withdrawal", usd("99999.00")));
+        assertTrue(assertThrows(GbRuntimeException.class, () -> Deposits.apply(mk("daily"), over, EOM))
+                .getMessage().contains("exceeds the balance"));
+
+        List<Map<String, Object>> odd = List.of(event(MID, "transmute", usd("1.00")));
+        assertTrue(assertThrows(GbRuntimeException.class, () -> Deposits.apply(mk("daily"), odd, EOM))
+                .getMessage().contains("unknown event kind"));
+
+        assertEquals("deposits.apply expects an array of events",
+                assertThrows(GbRuntimeException.class, () -> Deposits.apply(mk("daily"), "bad", EOM)).getMessage());
+
+        assertEquals("deposits.apply: the date is before the account opened",
+                assertThrows(GbRuntimeException.class,
+                        () -> Deposits.apply(mk("daily"), List.of(), GbDateTime.parseCivil("2025-12-31")))
+                        .getMessage());
+
+        assertEquals("deposits.tiered_rate expects a non-empty array of tiers",
+                assertThrows(GbRuntimeException.class, () -> Deposits.tieredRate(List.of(), usd("100.00"), "whole"))
+                        .getMessage());
+
+        assertTrue(assertThrows(GbRuntimeException.class,
+                () -> Deposits.tieredRate(List.of(Map.of("from", usd("0.00"), "rate", GbNumber.parse("0.01"))),
+                        usd("100.00"), "portion"))
+                .getMessage().contains("use deposits.tiered_interest"));
+
+        Map<String, Object> badCert = new LinkedHashMap<>(mk("daily"));
+        assertEquals("deposits.certificate needs a term_days",
+                assertThrows(GbRuntimeException.class, () -> Deposits.certificate(badCert)).getMessage());
+
+        Map<String, Object> certSpec = new LinkedHashMap<>(mk("daily"));
+        certSpec.put("term_days", GbNumber.integer(365));
+        certSpec.put("penalty_days", GbNumber.integer(90));
+        Map<String, Object> cert = Deposits.certificate(certSpec);
+        assertEquals("deposits.redeem: the date is before the certificate opened",
+                assertThrows(GbRuntimeException.class,
+                        () -> Deposits.redeem(cert, GbDateTime.parseCivil("2025-12-31")))
+                        .getMessage());
+
+        // Zero-rate account is allowed
+        Map<String, Object> zeroRate = new LinkedHashMap<>(missingMethod);
+        zeroRate.put("balance_method", "daily");
+        zeroRate.put("rate", GbNumber.integer(0));
+        assertFalse(Deposits.account(zeroRate).isEmpty());
+    }
+}
