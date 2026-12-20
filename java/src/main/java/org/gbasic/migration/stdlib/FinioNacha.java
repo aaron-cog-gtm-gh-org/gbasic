@@ -792,9 +792,15 @@ public final class FinioNacha {
         byte[] oldBytes = ((Finio.Raw) r.get("raw")).bytes();
         byte[] newBytes = oldBytes.clone();
         System.arraycopy(replacement, 0, newBytes, spec.offset(), spec.length());
-        r.put("raw", new Finio.Raw(newBytes));
-        ((Map<String, Object>) r.get("fields")).put(concept, parseField(newBytes, spec));
-        return doc;
+        Map<String, Object> updatedFields = new LinkedHashMap<>((Map<String, Object>) r.get("fields"));
+        updatedFields.put(concept, parseField(newBytes, spec));
+        Map<String, Object> updatedRecord = new LinkedHashMap<>(r);
+        updatedRecord.put("raw", new Finio.Raw(newBytes));
+        updatedRecord.put("fields", updatedFields);
+        List<Map<String, Object>> updatedRecords = new ArrayList<>(recs);
+        updatedRecords.set(recordIndex, updatedRecord);
+        return new Finio.Document(doc.adapter(), doc.revision(), doc.classification(), doc.reasons(),
+                doc.source(), updatedRecords, doc.entities(), doc.loss(), doc.byteFidelity());
     }
 
     public static Map<String, Object> registryEntry() {
