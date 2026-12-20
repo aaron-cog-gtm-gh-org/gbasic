@@ -699,7 +699,7 @@ public final class XlsxWorkbook {
 
     private static XlsxFormulaEngine.Val cellToVal(Cell c) {
         return switch (c.kind()) {
-            case "number" -> XlsxFormulaEngine.Val.num((BigDecimal) c.value());
+            case "number" -> XlsxFormulaEngine.Val.num((BigDecimal) c.value(), isCurrencyFormat(c.format()));
             case "date", "datetime", "time", "duration" ->
                     XlsxFormulaEngine.Val.num(c.serial() != null ? c.serial() : BigDecimal.ZERO);
             case "boolean" -> XlsxFormulaEngine.Val.bool((Boolean) c.value());
@@ -707,6 +707,17 @@ public final class XlsxWorkbook {
             case "error" -> XlsxFormulaEngine.Val.err((String) c.value());
             default -> XlsxFormulaEngine.Val.EMPTY;
         };
+    }
+
+    private static boolean isCurrencyFormat(String formatCode) {
+        if (formatCode == null || formatCode.isEmpty()) {
+            return false;
+        }
+        return formatCode.indexOf('$') >= 0
+                || formatCode.indexOf('€') >= 0
+                || formatCode.indexOf('£') >= 0
+                || formatCode.indexOf('¥') >= 0
+                || formatCode.indexOf('¤') >= 0;
     }
 
     private static boolean valuesAgree(XlsxFormulaEngine.Val a, XlsxFormulaEngine.Val b) {

@@ -22,14 +22,22 @@ final class XlsxFormulaEngine {
         EMPTY, NUMBER, BOOLEAN, STRING, ERROR
     }
 
-    record Val(Kind kind, BigDecimal num, boolean bool, String str) {
-        static final Val EMPTY = new Val(Kind.EMPTY, BigDecimal.ZERO, false, "");
+    record Val(Kind kind, BigDecimal num, boolean bool, String str, boolean money) {
+        Val(Kind kind, BigDecimal num, boolean bool, String str) {
+            this(kind, num, bool, str, false);
+        }
+
+        static final Val EMPTY = new Val(Kind.EMPTY, BigDecimal.ZERO, false, "", false);
 
         static Val num(BigDecimal d) {
+            return num(d, false);
+        }
+
+        static Val num(BigDecimal d, boolean money) {
             if (d == null) {
                 return err("#NUM!");
             }
-            return new Val(Kind.NUMBER, normalize(d), false, "");
+            return new Val(Kind.NUMBER, normalize(d), false, "", money);
         }
 
         static Val num(long n) {
@@ -501,19 +509,45 @@ final class XlsxFormulaEngine {
                 if (a.kind == Kind.ERROR) return a;
                 Val b = toNumber(right);
                 if (b.kind == Kind.ERROR) return b;
-                left = powDecimal(a.num, b.num);
+                left = powDecimal(a.num, b.num, a.money);
             }
             return left;
         }
 
-        private static Val powDecimal(BigDecimal base, BigDecimal exp) {
+        private static Val powDecimal(BigDecimal base, BigDecimal exp, boolean baseIsMoney) {
             try {
                 int intExp = exp.intValueExact();
-                if (intExp >= 0 && intExp <= 1000) {
-                    return Val.num(base.pow(intExp));
+                if (intExp == 0) {
+                    return Val.num(BigDecimal.ONE);
                 }
-            } catch (ArithmeticException ignored) {
-                // Non-integer exponent handled below
+                if (base.compareTo(BigDecimal.ZERO) == 0) {
+                    return intExp < 0 ? Val.err("#DIV/0!") : Val.num(BigDecimal.ZERO);
+                }
+                if (intExp > 0) {
+                    if (intExp <= 1000) {
+                        return Val.num(base.pow(intExp));
+                    }
+                    if (intExp <= 999_999_999) {
+                        return Val.num(base.pow(intExp, DIV_CONTEXT));
+                    }
+                    return Val.err("#NUM!");
+                }
+                int absExp = -intExp;
+                if (intExp == Integer.MIN_VALUE || absExp > 999_999_999) {
+                    return Val.err("#NUM!");
+                }
+                BigDecimal denom = absExp == 1
+                        ? base
+                        : (absExp <= 1000 ? base.pow(absExp) : base.pow(absExp, DIV_CONTEXT));
+                return Val.num(BigDecimal.ONE.divide(denom, DIV_CONTEXT));
+            } catch (ArithmeticException e) {
+                // Integer exponent that overflowed int/BigDecimal stays an error rather than degrading to double
+                if (exp.stripTrailingZeros().scale() <= 0) {
+                    return Val.err("#NUM!");
+                }
+            }
+            if (baseIsMoney) {
+                return Val.err("#VALUE!");
             }
             double r = Math.pow(base.doubleValue(), exp.doubleValue());
             if (!Double.isFinite(r)) {

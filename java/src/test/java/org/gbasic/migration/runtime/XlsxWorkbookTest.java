@@ -87,6 +87,51 @@ class XlsxWorkbookTest {
     }
 
     @Test
+    void exponentiationIsExactForIntegerExponentsAndRefusesDoubleFallbackOnMoneyCells() {
+        BigDecimal balance = new BigDecimal("4000000000000.000004");
+        XlsxFormulaEngine.Val moneyCell = XlsxFormulaEngine.Val.num(balance, true);
+
+        XlsxFormulaEngine.EvalOutcome reciprocalViaPow = XlsxFormulaEngine.evaluate(
+                "B2^-1", "Ledger", (sh, r) -> "B2".equals(r) ? moneyCell : XlsxFormulaEngine.Val.EMPTY);
+        XlsxFormulaEngine.EvalOutcome reciprocalViaDiv = XlsxFormulaEngine.evaluate(
+                "1/B2", "Ledger", (sh, r) -> "B2".equals(r) ? moneyCell : XlsxFormulaEngine.Val.EMPTY);
+
+        BigDecimal expected = new BigDecimal("2.4999999999999999975E-13");
+        assertEquals(expected, reciprocalViaDiv.value().num());
+        assertEquals(expected, reciprocalViaPow.value().num());
+        // Control: double pow collapses the low-order digits to 2.5E-13
+        assertNotEquals(expected, BigDecimal.valueOf(Math.pow(balance.doubleValue(), -1.0)));
+
+        // Positive and negative integer exponents stay exact in BigDecimal
+        assertEquals(new BigDecimal("10010.0025"),
+                XlsxFormulaEngine.evaluate("100.05^2", "Ledger", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().num());
+        assertEquals(new BigDecimal("0.25"),
+                XlsxFormulaEngine.evaluate("2^-2", "Ledger", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().num());
+        assertEquals(BigDecimal.ONE,
+                XlsxFormulaEngine.evaluate("B2^0", "Ledger", (sh, r) -> moneyCell).value().num());
+        assertEquals("#DIV/0!",
+                XlsxFormulaEngine.evaluate("0^-1", "Ledger", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().str());
+
+        // Non-integer exponents: refused on money-backed cells, double fallback allowed on non-money values
+        assertEquals("#VALUE!",
+                XlsxFormulaEngine.evaluate("B2^0.5", "Ledger", (sh, r) -> moneyCell).value().str());
+        assertEquals(new BigDecimal("2"),
+                XlsxFormulaEngine.evaluate("4^0.5", "Ledger", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().num());
+
+        // End-to-end through XlsxWorkbook with currency-formatted Ledger!B2
+        XlsxWorkbook wb = XlsxWorkbook.open("examples/fixtures/xlsx/basic.xlsx");
+        wb.set("Ledger", "B2", balance);
+        XlsxWorkbook.Cell b2 = wb.cell("Ledger", "B2");
+        assertEquals(balance, b2.value());
+        XlsxFormulaEngine.EvalOutcome wbPow = XlsxFormulaEngine.evaluate("B2^-1", "Ledger", (sh, r) -> {
+            XlsxWorkbook.Cell c = wb.cell(sh, r);
+            return c == null ? XlsxFormulaEngine.Val.EMPTY
+                    : XlsxFormulaEngine.Val.num((BigDecimal) c.value(), c.format() != null && c.format().contains("$"));
+        });
+        assertEquals(expected, wbPow.value().num());
+    }
+
+    @Test
     void setSupportsMoneyBigDecimalDateTimeGbNumberAndValidatesRefAndType() {
         XlsxWorkbook wb = XlsxWorkbook.open("examples/fixtures/xlsx/basic.xlsx");
 
