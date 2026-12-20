@@ -39,6 +39,13 @@ public final class GbOps {
 
     public enum Comparison { EQ, NE, LT, LE, GT, GE }
 
+    public static Object and(Object left, Supplier<Object> right, Site site) {
+        if (left != UNKNOWN && !condition(left, site)) return false;
+        Object result = right.get();
+        if (result != UNKNOWN && !condition(result, site)) return false;
+        return left == UNKNOWN || result == UNKNOWN ? UNKNOWN : true;
+    }
+
     public enum Arithmetic {
         ADD("+"), SUBTRACT("-"), MULTIPLY("*"), DIVIDE("/");
 
@@ -66,6 +73,25 @@ public final class GbOps {
 
     public static Object field(Object record, String key, Site site) {
         return field(record, key, site, site);
+    }
+
+    public static boolean has(Object record, String key, Site site) {
+        if (record instanceof Map<?, ?> map) return map.containsKey(key);
+        if (record instanceof GbRecord value) return value.has(key);
+        throw site.error(1003, "has: first argument must be a record");
+    }
+
+    public static Object invokeNamed(String name, Object target, Site site, Object... arguments) {
+        if (target instanceof GbFunction function) return function.invoke(arguments);
+        throw site.error(1003, "undefined function: " + name
+                + " -- no function, library function or builtin of that name is in scope at this call (has_builtin(\""
+                + name + "\") asks without raising)");
+    }
+
+    public static java.util.Collection<?> recordValues(Object record, Site site) {
+        if (record instanceof Map<?, ?> map) return map.values();
+        if (record instanceof GbRecord value) return value.keys().stream().map(value::get).toList();
+        throw site.error(1003, "keys: argument must be a record");
     }
 
     public static Object field(Object record, String key, Site site, Site statement) {
@@ -206,6 +232,10 @@ public final class GbOps {
         GbNumber a = comparisonNumber(left);
         GbNumber b = comparisonNumber(right);
         if (a == null || b == null) throw site.error(1003, "values cannot be compared");
+        if (left instanceof Boolean || right instanceof Boolean) {
+            a = GbNumber.inexact(a.doubleValue());
+            b = GbNumber.inexact(b.doubleValue());
+        }
         return switch (a.compare(b)) {
             case LESS -> ordered(op, -1);
             case EQUAL -> ordered(op, 0);

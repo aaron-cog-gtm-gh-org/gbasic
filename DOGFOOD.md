@@ -14785,3 +14785,9 @@ fumble"), so each mistake below is a finding about where a newcomer trips.
 - **Severity:** low
 - **What:** On x86-64 Ubuntu, `round(9223372036854775808 * 100, 1)` prints `-9.223372036854776e+17`: the native binary64 round scales by ten then converts to a signed 64-bit integer even when it no longer fits. Using the exact integer one smaller produces the same result after warning 2112 on the multiplication.
 - **Workaround:** Match the measured out-of-range round in these two Java percentage formatters without changing the shared round behavior for other ports.
+
+## 2026-12-20 — Codex — while: probing custom FINIO adapters
+- **Type:** language-surprise
+- **Severity:** low
+- **What:** Calling a local variable named `fn` that contains a non-function value reports “undefined function: fn”, rather than a non-callable-target error.
+- **Workaround:** Use the named indirect-call diagnostic for general-value FINIO adapter callbacks.
