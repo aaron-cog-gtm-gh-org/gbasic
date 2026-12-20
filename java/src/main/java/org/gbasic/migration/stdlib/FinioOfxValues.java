@@ -10,7 +10,7 @@ import org.gbasic.migration.runtime.GbText;
 import static org.gbasic.migration.runtime.GbOps.Comparison.EQ;
 import static org.gbasic.migration.runtime.GbOps.Comparison.NE;
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
-import static org.gbasic.migration.stdlib.FinioValues.record;
+import static org.gbasic.migration.stdlib.Finio.record;
 
 final class FinioOfxValues extends FinioValueValidator {
     FinioOfxValues() { super("ofx"); }

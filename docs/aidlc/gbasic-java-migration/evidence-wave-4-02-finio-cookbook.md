@@ -3,7 +3,7 @@
 ## Scope and traceability
 
 - Ticket: `gbasic-java-migration`; [approved plan](plan.md), 2026-12-20. Batch: `wave-4-02-finio-cookbook`.
-- Feature branch: `devin/java-migration-wave-4-02-finio-cookbook`. Integration/PR base: `devin/1797735878-java-migration`, at Wave 3 closeout `4554ab36e2b69ed88a8d2261a26b5c929f7d6d53` at branch creation. The follow-up merged base tip `aab107e2cc0f468887b403a63bdfe038091b375e` without rebasing.
+- Feature branch: `devin/java-migration-wave-4-02-finio-cookbook`. Integration/PR base: `devin/1797735878-java-migration`, at Wave 3 closeout `4554ab36e2b69ed88a8d2261a26b5c929f7d6d53` at branch creation. The follow-up merges include PR #68 at base tip `9d1495758a952e194e24a9e3da07b527b18b1093`.
 - Five Java 17 standalone mains in `org.gbasic.migration.examples.finio_cookbook`. They reuse `stdlib/finio.bas` → `Finio` and `stdlib/finio_all.bas` → `FinioAll`. The Java execution path does not require a native interpreter, original BASIC sources, or JNI.
 
 | Original program | Java class (package above) | Spec | Tracked stdout |
@@ -20,7 +20,7 @@
 |---|---|
 | Install Ubuntu dependencies and build with `make` | Build exit 0; `./gbasic --modules` reports `xml built libxml2`. |
 | `./tests/run_finio_cookbook.sh` | `run_finio_cookbook: PASS=30 SKIP=0`. |
-| `cd java && env -u JDK_JAVA_OPTIONS mvn -B verify` | `Tests run: 18263, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`. Includes 51 tests in `FinioCookbookTest` and 2,924 tests in `FinioCookbookValueMatrixTest`. |
+| `cd java && env -u JDK_JAVA_OPTIONS mvn -B verify` | `Tests run: 18274, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`. Includes 51 tests in `FinioCookbookTest`, 2,924 tests in `FinioCookbookValueMatrixTest`, and the merged tutorial's 866-case native matrix (0 mismatches, 0 raw Java exceptions). |
 | JaCoCo | `java/target/site/jacoco/jacoco.csv`, cookbook package: 221/222 lines (99.5%). |
 | Standalone native vs Java | 19 cases, 0 stdout/stderr/exit-status mismatches, 0 raw Java exceptions. All five tracked goldens match byte-for-byte with empty stderr and exit 0. No fixture bytes changed and no recipe emits an artifact. |
 
@@ -200,11 +200,11 @@ including empty, malformed and parsed-fixture documents. Each is checked with
 both Java maps and recursively materialized `GbRecord` values against the same
 native expectation.
 
-`Finio` keeps its typed signatures and adds Object overloads that dispatch
-through `FinioValues`. BAI2, camt.053, OFX, and pain.001 use separate
-dynamic validators without changing their typed validators. `FinioNacha`
-shares its validator between typed and dynamic calls, using located
-operations for nested values. `FinioCamt` maps
+`Finio` keeps its typed signatures as wrappers over the same general-value
+read, identify, lookup and validation paths. All five adapters use the
+general-document callback registration from PR #68; typed validation
+delegates to that same implementation. The classification and write
+callbacks from PR #68 are retained. `FinioCamt` maps
 XML parser refusals to located runtime errors and reuses the encoding check
 in `FinioPain001`. `GbWarnings` adds site-scoped numeric/text warnings so
 the matrix can compare the diagnostic stream as well as errors.

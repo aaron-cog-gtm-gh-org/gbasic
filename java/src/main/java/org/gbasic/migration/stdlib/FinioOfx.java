@@ -1,5 +1,7 @@
 package org.gbasic.migration.stdlib;
 
+import org.gbasic.migration.runtime.GbOps;
+
 import org.gbasic.migration.runtime.Money;
 
 import java.util.ArrayList;
@@ -196,100 +198,21 @@ public final class FinioOfx {
     }
 
     public static List<Map<String, Object>> validateDoc(Finio.Document doc) {
-        var issues = new ArrayList<Map<String, Object>>();
-        var records = rows(doc.records());
-        for (var row : records) {
-            if (!row.get("kind").equals("status")) continue;
-            var fields = map(row.get("fields"));
-            if (!fields.containsKey("CODE")) {
-                issues.add(issue("status_missing_code", row.get("index"), "a STATUS aggregate carries no CODE"));
-                continue;
-            }
-            var code = map(fields.get("CODE"));
-            String value = (String) code.get("value");
-            if (!value.equals("0")) {
-                String suffix = fields.containsKey("MESSAGE") ? " -- " + map(fields.get("MESSAGE")).get("value") : "";
-                issues.add(record("code", "status_not_ok", "severity", "error", "record", row.get("index"), "concept", "CODE",
-                        "message", "the response at " + Finio.describeLocation(map(code.get("location"))) + " carries status code "
-                                + value + ", not 0" + suffix, "found", value, "expected", "0"));
-            }
-        }
-
-        var statements = rows(map(doc.entities()).get("statements"));
-        var attached = new HashSet<>();
-        for (var statement : statements) attached.addAll((List<?>) statement.get("transactions"));
-        int orphans = 0;
-        Object first = UNKNOWN;
-        for (var row : records) {
-            if (row.get("kind").equals("transaction") && !attached.contains(row.get("index"))) {
-                if (orphans++ == 0) first = row.get("index");
-            }
-        }
-        if (orphans > 0) {
-            issues.add(record("code", "unmodelled_statement", "severity", "error", "record", first,
-                    "message", orphans + " transaction(s) sit inside a statement kind this adapter does not interpret"
-                            + " -- their amounts are in no statement, and a reader taking this file as a bank statement"
-                            + " sees an account with no activity", "found", Integer.toString(orphans)));
-        }
-        for (var statement : statements) {
-            var seen = new HashSet<String>();
-            for (Object index : (List<?>) statement.get("transactions")) {
-                int i = (int) index;
-                var fields = map(records.get(i).get("fields"));
-                if (fields.containsKey("FITID")) {
-                    var fitid = map(fields.get("FITID"));
-                    String id = (String) fitid.get("value");
-                    if (!seen.add(id)) issues.add(record("code", "duplicate_fitid", "severity", "error", "record", i,
-                            "concept", "FITID", "message", "FITID '" + id + "' appears more than once in this statement ("
-                                    + Finio.describeLocation(map(fitid.get("location")))
-                                    + "). A consumer deduplicating on it will drop one of them.", "found", id));
-                } else {
-                    issues.add(issue("missing_fitid", i, "the transaction at " + i
-                            + " carries no FITID, so a consumer cannot tell it from one it has already imported"));
-                }
-                if (!fields.containsKey("TRNAMT")) {
-                    issues.add(issue("missing_amount", i, "a transaction carries no TRNAMT"));
-                } else {
-                    var amount = map(fields.get("TRNAMT"));
-                    if (!amount.get("status").equals("ok")) {
-                        String raw = amount.get("raw").toString();
-                        issues.add(record("code", "amount_not_decimal", "severity", "error", "record", i, "concept", "TRNAMT",
-                                "message", "'" + raw + "' is not a usable amount: " + amount.getOrDefault("why", "the field is absent or empty"),
-                                "found", raw));
-                    }
-                }
-                if (statement.get("period") != UNKNOWN && fields.containsKey("DTPOSTED")) {
-                    var period = map(records.get((int) statement.get("period")).get("fields"));
-                    if (period.containsKey("DTSTART") && period.containsKey("DTEND")) {
-                        byte[] posted = date8(fields.get("DTPOSTED")), start = date8(period.get("DTSTART")), end = date8(period.get("DTEND"));
-                        if (posted.length == 8 && start.length == 8 && end.length == 8
-                                && (Arrays.compareUnsigned(posted, start) < 0 || Arrays.compareUnsigned(posted, end) > 0)) {
-                            String date = text(posted, 0, 8);
-                            issues.add(record("code", "posted_outside_period", "severity", "warning", "record", i, "concept", "DTPOSTED",
-                                    "message", "a transaction posted " + date + " sits outside the list's declared period "
-                                            + text(start, 0, 8) + ".." + text(end, 0, 8), "found", date));
-                        }
-                    }
-                }
-            }
-        }
-        return issues;
+        return validateDoc((Object) doc);
     }
 
-    private static Map<String, Object> issue(String code, Object index, String message) {
-        return record("code", code, "severity", "error", "record", index, "message", message);
+    public static List<Map<String, Object>> validateDoc(Object doc) {
+        return new FinioOfxValues().validate(doc);
     }
 
-    private static byte[] date8(Object field) {
-        byte[] bytes = ((Raw) map(field).get("raw")).bytes();
-        int start = 0, end = bytes.length;
-        while (start < end && whitespace(bytes[start])) start++;
-        while (end > start && whitespace(bytes[end - 1])) end--;
-        return Arrays.copyOfRange(bytes, start, Math.min(end, start + 8));
-    }
 
     public static Map<String, Object> writeDoc(Finio.Document doc) {
-        return record("text", doc.source().text(), "loss", List.of());
+        return writeDoc((Object) doc);
+    }
+
+    public static Map<String, Object> writeDoc(Object doc) {
+        return record("text", Finio.documentSourceText(doc, ofxSite(691, 23), ofxSite(691, 30), ofxSite(691, 5)),
+                "loss", List.of());
     }
 
     public static Map<String, Object> registryEntry() {
@@ -348,7 +271,12 @@ public final class FinioOfx {
 
     public static Finio.Adapter adapter() {
         return Finio.adapter(new Finio.Adapter("ofx", revisions(), FinioOfx::recognise, FinioOfx::readSource,
-                FinioOfx::validateDoc, FinioOfx::writeDoc, null, registryEntry(), true, true));
+                FinioOfx::validateDoc, FinioOfx::writeDoc, null, registryEntry(), true, true)
+                .withDocuments(FinioOfx::validateDoc, FinioOfx::writeDoc, null));
+    }
+
+    private static GbOps.Site ofxSite(int line, int column) {
+        return new GbOps.Site("stdlib/finio_ofx.bas", line, column);
     }
 
     private static int find(byte[] bytes, byte needle, int from) {

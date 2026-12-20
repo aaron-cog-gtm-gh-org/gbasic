@@ -14,7 +14,7 @@ import static org.gbasic.migration.runtime.GbOps.Arithmetic.SUBTRACT;
 import static org.gbasic.migration.runtime.GbOps.Comparison.EQ;
 import static org.gbasic.migration.runtime.GbOps.Comparison.NE;
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
-import static org.gbasic.migration.stdlib.FinioValues.record;
+import static org.gbasic.migration.stdlib.Finio.record;
 
 abstract class FinioValueValidator {
     private final String source;
@@ -33,7 +33,7 @@ abstract class FinioValueValidator {
     }
 
     Object field(Object row, String key, int line, int column, int enclosing) {
-        return GbOps.field(row, key, site(line, column), site(line, enclosing));
+        return Finio.documentField(row, key, site(line, column), site(line, enclosing));
     }
 
     Object index(Object rows, Object key, int line, int column) {
@@ -78,12 +78,13 @@ abstract class FinioValueValidator {
     }
 
     boolean has(Object value, String key, int line, int column) {
-        var row = FinioValues.asRecord(value);
+        var row = Finio.asRecord(value);
         if (row == null) throw site(line, column).error(1003, "has: first argument must be a record");
         return row.containsKey(key);
     }
 
     static String text(Object value) {
+        if (value instanceof java.math.BigInteger integer) return integer.toString();
         return value instanceof Finio.Raw raw ? raw.toString() : GbPrint.format(value);
     }
 

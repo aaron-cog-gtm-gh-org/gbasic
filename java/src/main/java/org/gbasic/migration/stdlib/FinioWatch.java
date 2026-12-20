@@ -3,9 +3,11 @@ package org.gbasic.migration.stdlib;
 import org.gbasic.migration.runtime.GbCalendar;
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbDuration;
+import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbValues;
 import org.gbasic.migration.runtime.Money;
 
@@ -115,20 +117,31 @@ public final class FinioWatch {
         return copyRecord(opts);
     }
 
+    @SuppressWarnings("unchecked")
     public static Map<String, Map<String, Object>> observe(Map<String, ? extends Map<String, ?>> log, Object input) {
+        return (Map<String, Map<String, Object>>) (Map<?, ?>) observe((Object) log, input);
+    }
+
+    public static Map<String, Object> observe(Object log, Object input) {
         return observe(log, input, System.err::println);
     }
 
+    @SuppressWarnings("unchecked")
     public static Map<String, Map<String, Object>> observe(Map<String, ? extends Map<String, ?>> log, Object input,
                                                             Consumer<String> warning) {
+        return (Map<String, Map<String, Object>>) (Map<?, ?>) observe((Object) log, input, warning);
+    }
+
+    private static Map<String, Object> observe(Object log, Object input, Consumer<String> warning) {
         var o = observation(input);
         String key = text(o.get("adapter")) + "/" + text(o.get("revision")) + "/" + text(o.get("kind")) + "/" + text(o.get("detail"));
-        var out = new LinkedHashMap<String, Map<String, Object>>();
-        log.forEach((id, row) -> out.put(id, copyRecord(row)));
+        var out = new LinkedHashMap<>(copyRecord(asRecord(log, 178, 5, "has: first argument must be a record")));
         Object seen = o.get("seen");
         if (out.containsKey(key)) {
-            var row = new LinkedHashMap<>(out.get(key));
-            row.put("occurrences", add(field(row, "occurrences", 180, 26), 1, 180, 39, warning));
+            Object saved = out.get(key);
+            Object occurrences = field(saved, "occurrences", 180, 26, 39);
+            var row = new LinkedHashMap<>(copyRecord((Map<?, ?>) saved));
+            row.put("occurrences", add(occurrences, 1, 180, 39, warning));
             Object last = field(row, "last_seen", 181, 22);
             if (ordered(seen, last, true, 181, 9, 19)) row.put("last_seen", seen);
             Object first = field(row, "first_seen", 184, 22);
@@ -146,24 +159,37 @@ public final class FinioWatch {
     }
 
     public static List<Map<String, Object>> observationsFor(Map<String, ? extends Map<String, ?>> log, Object adapter) {
+        return observationsFor((Object) log, adapter);
+    }
+
+    public static List<Map<String, Object>> observationsFor(Object log, Object adapter) {
         return observationsFor(log, adapter, System.err::println);
     }
 
     public static List<Map<String, Object>> observationsFor(Map<String, ? extends Map<String, ?>> log, Object adapter,
                                                             Consumer<String> warning) {
+        return observationsFor((Object) log, adapter, warning);
+    }
+
+    private static List<Map<String, Object>> observationsFor(Object log, Object adapter, Consumer<String> warning) {
         var out = new ArrayList<Map<String, Object>>();
-        for (var entry : log.values()) {
-            Object observed = field(entry, "adapter", 211, 18);
+        for (Object entry : asRecord(log, 210, 5, "keys: argument must be a record").values()) {
+            Object observed = field(entry, "adapter", 211, 18, 27);
             condition(observed, 211, 9);
             condition(adapter, 211, 9);
-            if (equal(observed, adapter, 211, 27, warning)) out.add(copyRecord(entry));
+            if (equal(observed, adapter, 211, 27, warning)) out.add(copyRecord((Map<?, ?>) entry));
         }
         return List.copyOf(out);
     }
 
     public static List<Map<String, Object>> due(List<? extends Map<String, ?>> entries, Object today) {
+        return due((Object) entries, today);
+    }
+
+    private static List<Map<String, Object>> due(Object entries, Object today) {
         var out = new ArrayList<Map<String, Object>>();
-        for (var entry : entries) {
+        for (Object value : GbOps.iterable(entries, new GbOps.Site("stdlib/finio_watch.bas", 224, 5))) {
+            var entry = asRecord(value, 226, 9, "has: first argument must be a record");
             Object priority = entry.containsKey("maintenance_priority") ? entry.get("maintenance_priority") : "periodic";
             condition(priority, 234, 9);
             if (equal(priority, "dormant", 234, 16)) continue;
@@ -182,11 +208,20 @@ public final class FinioWatch {
 
     public static List<Map<String, Object>> reviewQueue(List<? extends Map<String, ?>> entries,
                                                          Map<String, ? extends Map<String, ?>> log, Object today) {
+        return reviewQueue((Object) entries, log, today);
+    }
+
+    public static List<Map<String, Object>> reviewQueue(Object entries, Object log, Object today) {
         return reviewQueue(entries, log, today, System.err::println);
     }
 
     public static List<Map<String, Object>> reviewQueue(List<? extends Map<String, ?>> entries,
                                                          Map<String, ? extends Map<String, ?>> log, Object today,
+                                                         Consumer<String> warning) {
+        return reviewQueue((Object) entries, log, today, warning);
+    }
+
+    private static List<Map<String, Object>> reviewQueue(Object entries, Object log, Object today,
                                                          Consumer<String> warning) {
         var out = new ArrayList<Map<String, Object>>();
         for (var row : due(entries, today)) {
@@ -204,17 +239,17 @@ public final class FinioWatch {
             }
             out.add(review(row.get("id"), row.get("due"), row.get("priority"), observations.size(), total, rank, why));
         }
-        for (var item : log.values()) {
+        for (Object item : asRecord(log, 275, 5, "keys: argument must be a record").values()) {
             boolean already = false;
             for (var row : out) {
-                Object adapter = field(item, "adapter", 279, 24);
+                Object adapter = field(item, "adapter", 279, 24, 21);
                 condition(row.get("id"), 279, 13);
                 condition(adapter, 279, 13);
                 if (equal(row.get("id"), adapter, 279, 21, warning)) already = true;
             }
             if (!already) {
-                Object adapter = field(item, "adapter", 284, 32);
-                Object occurrences = field(item, "occurrences", 285, 63);
+                Object adapter = field(item, "adapter", 284, 32, 284, 13);
+                Object occurrences = field(item, "occurrences", 285, 63, 284, 13);
                 Object rank = add(2, occurrences, 286, 35, warning);
                 out.add(review(adapter, UNKNOWN, "unscheduled", 1, occurrences, rank,
                         "not due, but production has produced " + text(occurrences)
@@ -264,6 +299,21 @@ public final class FinioWatch {
     private static Object field(Map<?, ?> map, String key, int line, int column) {
         if (!map.containsKey(key)) throw runtimeError(line, column, "unknown record field: " + key);
         return map.get(key);
+    }
+
+    private static Map<?, ?> asRecord(Object value, int line, int column, String message) {
+        if (value instanceof Map<?, ?> map) return map;
+        throw new GbRuntimeException(1003, message, "stdlib/finio_watch.bas", line, column);
+    }
+
+    private static Object field(Object value, String key, int line, int column, int statementColumn) {
+        return field(value, key, line, column, line, statementColumn);
+    }
+
+    private static Object field(Object value, String key, int line, int column, int statementLine, int statementColumn) {
+        if (value instanceof Map<?, ?> map) return field(map, key, line, column);
+        return GbOps.field(value, key, new GbOps.Site("stdlib/finio_watch.bas", line, column),
+                new GbOps.Site("stdlib/finio_watch.bas", statementLine, statementColumn));
     }
 
     private static Map<String, Object> record(Object... fields) {

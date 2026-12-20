@@ -1,5 +1,8 @@
 package org.gbasic.migration.stdlib;
 
+import org.gbasic.migration.runtime.GbOps;
+import org.gbasic.migration.runtime.GbPrint;
+
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -416,90 +419,14 @@ public final class FinioBai2 {
 
     @SuppressWarnings("unchecked")
     public static List<Map<String, Object>> validateDoc(Finio.Document doc) {
-        List<Map<String, Object>> issues = new ArrayList<>();
-        List<Map<String, Object>> recs = (List<Map<String, Object>>) doc.records();
-        int n = recs.size();
-        Map<String, Object> ent = (Map<String, Object>) doc.entities();
-        if (ent.get("header") == UNKNOWN) {
-            issues.add(mapOf("code", "missing_file_header", "severity", "error",
-                    "message", "the file has no file header record (01)"));
-        }
-        if (ent.get("trailer") == UNKNOWN) {
-            issues.add(mapOf("code", "missing_file_trailer", "severity", "error",
-                    "message", "the file has no file trailer record (99)"));
-        }
-        for (Map<String, Object> r : recs) {
-            if ("unknown".equals(r.get("kind"))) {
-                issues.add(mapOf("code", "record_code", "severity", "error",
-                        "record", r.get("index"),
-                        "message", "record " + r.get("index") + " carries code '" + r.get("code")
-                                + "', which this format does not define",
-                        "found", r.get("code")));
-            }
-        }
-        BigInteger fileTotal = BigInteger.ZERO;
-        List<Map<String, Object>> groups = (List<Map<String, Object>>) ent.get("groups");
-        for (Map<String, Object> g : groups) {
-            if (g.get("trailer") == UNKNOWN) {
-                issues.add(mapOf("code", "missing_group_trailer", "severity", "error",
-                        "record", g.get("header"),
-                        "message", "the group beginning at record " + g.get("header") + " has no trailer (98)"));
-            }
-            BigInteger groupTotal = BigInteger.ZERO;
-            List<Map<String, Object>> accounts = (List<Map<String, Object>>) g.get("accounts");
-            for (Map<String, Object> a : accounts) {
-                Map<String, Object> t = accountTotal(recs, a);
-                if (a.get("trailer") == UNKNOWN) {
-                    issues.add(mapOf("code", "missing_account_trailer", "severity", "error",
-                            "record", a.get("identifier"),
-                            "message", "the account beginning at record " + a.get("identifier") + " has no trailer (49)"));
-                } else {
-                    int aTrailer = (int) a.get("trailer");
-                    int aIdent = (int) a.get("identifier");
-                    Map<String, Object> c = (Map<String, Object>) recs.get(aTrailer).get("fields");
-                    BigInteger acctTot = (BigInteger) t.get("total");
-                    groupTotal = groupTotal.add(acctTot);
-                    issues.addAll(compare(c, "account_control_total", acctTot, aTrailer,
-                            "account_control_total", "the account trailer's control total is"));
-                    issues.addAll(compare(c, "number_of_records", BigInteger.valueOf(counted(recs, aIdent, aTrailer)), aTrailer,
-                            "account_record_count", "the account trailer counts"));
-                }
-            }
-            if (g.get("trailer") != UNKNOWN) {
-                int gTrailer = (int) g.get("trailer");
-                int gHeader = (int) g.get("header");
-                Map<String, Object> gc = (Map<String, Object>) recs.get(gTrailer).get("fields");
-                fileTotal = fileTotal.add(groupTotal);
-                issues.addAll(compare(gc, "group_control_total", groupTotal, gTrailer,
-                        "group_control_total", "the group trailer's control total is"));
-                issues.addAll(compare(gc, "number_of_accounts", BigInteger.valueOf(accounts.size()), gTrailer,
-                        "group_account_count", "the group trailer counts"));
-                issues.addAll(compare(gc, "number_of_records", BigInteger.valueOf(counted(recs, gHeader, gTrailer)), gTrailer,
-                        "group_record_count", "the group trailer counts"));
-            }
-        }
-        if (ent.get("trailer") != UNKNOWN) {
-            int fTrailer = (int) ent.get("trailer");
-            Map<String, Object> fc = (Map<String, Object>) recs.get(fTrailer).get("fields");
-            issues.addAll(compare(fc, "file_control_total", fileTotal, fTrailer,
-                    "file_control_total", "the file trailer's control total is"));
-            issues.addAll(compare(fc, "number_of_groups", BigInteger.valueOf(groups.size()), fTrailer,
-                    "file_group_count", "the file trailer counts"));
-            issues.addAll(compare(fc, "number_of_records", BigInteger.valueOf(counted(recs, 0, n - 1)), fTrailer,
-                    "file_record_count", "the file trailer counts"));
-        }
-        return issues;
+        return validateDoc((Object) doc);
     }
 
-    private static int counted(List<Map<String, Object>> recs, int first, int last) {
-        int n = 0;
-        for (int i = first; i <= last && i < recs.size(); i++) {
-            if (!"unknown".equals(recs.get(i).get("kind"))) {
-                n++;
-            }
-        }
-        return n;
+    @SuppressWarnings("unchecked")
+    public static List<Map<String, Object>> validateDoc(Object doc) {
+        return new FinioBai2Values().validate(doc);
     }
+
 
     @SuppressWarnings("unchecked")
     public static Map<String, Object> accountTotal(List<Map<String, Object>> recs, Map<String, Object> a) {
@@ -534,33 +461,21 @@ public final class FinioBai2 {
         return mapOf("total", total, "amounts", summed, "unreadable", unreadable);
     }
 
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> compare(Map<String, Object> fields, String concept, BigInteger want,
-                                                     int recordIndex, String code, String phrase) {
-        Map<String, Object> got = (Map<String, Object>) fields.get(concept);
-        if (!"ok".equals(got.get("status"))) {
-            return List.of(mapOf("code", code, "severity", "error", "record", recordIndex, "concept", concept,
-                    "message", phrase + " unreadable; the records give " + want,
-                    "expected", want.toString(), "found", String.valueOf(got.get("raw"))));
-        }
-        BigInteger val = (BigInteger) got.get("value");
-        if (val.equals(want)) {
-            return List.of();
-        }
-        return List.of(mapOf("code", code, "severity", "error", "record", recordIndex, "concept", concept,
-                "message", phrase + " " + val + "; the records give " + want
-                        + " (" + Finio.describeLocation((Map<String, ?>) got.get("location")) + ")",
-                "expected", want.toString(), "found", val.toString()));
+
+    public static Map<String, Object> writeDoc(Finio.Document doc) {
+        return writeDoc((Object) doc);
     }
 
-    @SuppressWarnings("unchecked")
-    public static Map<String, Object> writeDoc(Finio.Document doc) {
+    public static Map<String, Object> writeDoc(Object doc) {
         StringBuilder out = new StringBuilder();
-        Finio.Source src = doc.source();
-        List<Map<String, Object>> recs = (List<Map<String, Object>>) doc.records();
+        Object src = Finio.documentField(doc, "source", baiSite(716, 14), baiSite(716, 5));
+        List<?> recs = GbOps.iterable(Finio.documentField(doc, "records", baiSite(718, 22), baiSite(718, 5)), baiSite(718, 5));
         for (int i = 0; i < recs.size(); i++) {
-            String term = i < src.terminators().size() ? src.terminators().get(i).toString() : "";
-            out.append(recs.get(i).get("raw")).append(term);
+            Object terms = Finio.sourceField(src, "terminators", baiSite(720, 26), baiSite(720, 16));
+            Object term = i < GbOps.count(terms, baiSite(720, 16)) ? GbOps.index(terms, i, baiSite(721, 35)) : "";
+            Object raw = GbOps.field(recs.get(i), "raw", baiSite(723, 21), baiSite(723, 19));
+            out.append(raw instanceof Finio.Raw r ? r.toString() : GbPrint.format(raw))
+                    .append(term instanceof Finio.Raw r ? r.toString() : GbPrint.format(term));
         }
         return mapOf("text", out.toString(), "loss", List.of());
     }
@@ -638,7 +553,11 @@ public final class FinioBai2 {
                 FinioBai2::writeDoc,
                 null,
                 registryEntry(),
-                true));
+                true).withDocuments(FinioBai2::validateDoc, FinioBai2::writeDoc, null));
+    }
+
+    private static GbOps.Site baiSite(int line, int column) {
+        return new GbOps.Site("stdlib/finio_bai2.bas", line, column);
     }
 
     private static String trimAscii(String s) {

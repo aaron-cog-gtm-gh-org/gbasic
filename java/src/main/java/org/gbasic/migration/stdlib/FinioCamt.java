@@ -1,6 +1,8 @@
 package org.gbasic.migration.stdlib;
 
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbOps;
+import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbXml;
 import org.gbasic.migration.runtime.GbXmlException;
@@ -452,97 +454,13 @@ public final class FinioCamt {
         return FinioIso20022.trimAscii(GbXml.text(n));
     }
 
-    @SuppressWarnings("unchecked")
     public static List<Map<String, Object>> validateDoc(Finio.Document doc) {
-        List<Map<String, Object>> issues = new ArrayList<>();
-        List<Map<String, Object>> recs = (List<Map<String, Object>>) doc.records();
-        Map<String, Object> ent = (Map<String, Object>) doc.entities();
-        List<Map<String, Object>> stmts = (List<Map<String, Object>>) ent.get("statements");
+        return validateDoc((Object) doc);
+    }
 
-        for (Map<String, Object> st : stmts) {
-            int stmtIdx = (int) st.get("statement");
-            Map<String, Object> sr = recs.get(stmtIdx);
-            Map<String, Object> srFields = (Map<String, Object>) sr.get("fields");
-            String label = String.valueOf(((Map<String, Object>) srFields.get("statement_id")).get("value"));
-            String ccy = (String) st.get("currency");
-
-            Map<String, Object> opening = balanceOf(recs, st, "OPBD");
-            Map<String, Object> closing = balanceOf(recs, st, "CLBD");
-            if (opening == null) {
-                issues.add(mapOf("code", "missing_opening_balance", "severity", "error", "record", stmtIdx,
-                        "message", "statement " + label + " carries no OPBD (opening) balance"));
-            }
-            if (closing == null) {
-                issues.add(mapOf("code", "missing_closing_balance", "severity", "error", "record", stmtIdx,
-                        "message", "statement " + label + " carries no CLBD (closing) balance"));
-            }
-
-            Map<String, Object> t = entryTotals(recs, st);
-            issues.addAll((List<Map<String, Object>>) t.get("unusable"));
-            boolean usable = (boolean) t.get("usable");
-            if (opening != null && closing != null && usable) {
-                Money openAmt = (Money) opening.get("amount");
-                Money closeAmt = (Money) closing.get("amount");
-                Money credits = (Money) t.get("credits");
-                Money debits = (Money) t.get("debits");
-                Money expected = openAmt.add(credits).subtract(debits);
-                if (!expected.equals(closeAmt)) {
-                    issues.add(mapOf("code", "balance_movement", "severity", "error", "record", stmtIdx,
-                            "message", "statement " + label + ": the opening balance " + openAmt
-                                    + " plus " + credits + " credited less " + debits + " debited gives "
-                                    + expected + ", and the closing balance says " + closeAmt,
-                            "expected", expected.toString(), "found", closeAmt.toString()));
-                }
-            }
-
-            Object sumIdxObj = st.get("summary");
-            if (sumIdxObj != UNKNOWN) {
-                int sumIdx = (int) sumIdxObj;
-                Map<String, Object> sm = (Map<String, Object>) recs.get(sumIdx).get("fields");
-                List<Integer> entries = (List<Integer>) st.get("entries");
-                issues.addAll(compare(sm, "total_entries", BigInteger.valueOf(entries.size()), sumIdx,
-                        "summary_entry_count", "statement " + label + ": the summary counts"));
-                if (usable) {
-                    issues.addAll(compareMoney(sm, "credit_sum", (Money) t.get("credits"), sumIdx,
-                            "summary_credit_total", "statement " + label + ": the summary's credit total is"));
-                    issues.addAll(compareMoney(sm, "debit_sum", (Money) t.get("debits"), sumIdx,
-                            "summary_debit_total", "statement " + label + ": the summary's debit total is"));
-                }
-            }
-
-            List<Integer> entries = (List<Integer>) st.get("entries");
-            for (int ei : entries) {
-                Map<String, Object> ef = (Map<String, Object>) recs.get(ei).get("fields");
-                Map<String, Object> a = (Map<String, Object>) ef.get("amount");
-                if ("ok".equals(a.get("status"))) {
-                    Object aCcy = a.get("currency");
-                    if (aCcy != UNKNOWN && !ccy.isEmpty() && !ccy.equals(aCcy)) {
-                        issues.add(mapOf("code", "entry_currency", "severity", "error", "record", ei,
-                                "concept", "amount",
-                                "message", "statement " + label + " is held in " + ccy
-                                        + " and the entry at " + Finio.describeLocation((Map<String, ?>) a.get("location"))
-                                        + " is in " + aCcy,
-                                "expected", ccy, "found", String.valueOf(aCcy)));
-                    }
-                }
-                Map<String, Object> ind = (Map<String, Object>) ef.get("indicator");
-                if (!"ok".equals(ind.get("status"))) {
-                    issues.add(mapOf("code", "missing_indicator", "severity", "error", "record", ei,
-                            "concept", "indicator",
-                            "message", "the entry at " + Finio.describeLocation((Map<String, ?>) ind.get("location"))
-                                    + " has no CdtDbtInd, so its direction is unstated"));
-                } else {
-                    String iv = String.valueOf(ind.get("value"));
-                    if (!"CRDT".equals(iv) && !"DBIT".equals(iv)) {
-                        issues.add(mapOf("code", "unknown_indicator", "severity", "error", "record", ei,
-                                "concept", "indicator",
-                                "message", "'" + iv + "' is not CRDT or DBIT",
-                                "found", iv));
-                    }
-                }
-            }
-        }
-        return issues;
+    @SuppressWarnings("unchecked")
+    public static List<Map<String, Object>> validateDoc(Object doc) {
+        return new FinioCamtValues().validate(doc);
     }
 
     @SuppressWarnings("unchecked")
@@ -619,44 +537,22 @@ public final class FinioCamt {
         return null;
     }
 
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> compare(Map<String, Object> fields, String concept, BigInteger want,
-                                                     int recordIndex, String code, String phrase) {
-        Map<String, Object> got = (Map<String, Object>) fields.get(concept);
-        if (!"ok".equals(got.get("status"))) {
-            return List.of(mapOf("code", code, "severity", "error", "record", recordIndex, "concept", concept,
-                    "message", phrase + " nothing readable; the entries give " + want,
-                    "expected", want.toString(), "found", String.valueOf(got.get("raw"))));
-        }
-        BigInteger val = (BigInteger) got.get("value");
-        if (val.equals(want)) {
-            return List.of();
-        }
-        return List.of(mapOf("code", code, "severity", "error", "record", recordIndex, "concept", concept,
-                "message", phrase + " " + val + "; the entries give " + want,
-                "expected", want.toString(), "found", val.toString()));
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> compareMoney(Map<String, Object> fields, String concept, Money want,
-                                                          int recordIndex, String code, String phrase) {
-        Map<String, Object> got = (Map<String, Object>) fields.get(concept);
-        if (!"ok".equals(got.get("status"))) {
-            return List.of(mapOf("code", code, "severity", "error", "record", recordIndex, "concept", concept,
-                    "message", phrase + " nothing readable; the entries give " + want,
-                    "expected", want.toString(), "found", String.valueOf(got.get("raw"))));
-        }
-        Money val = (Money) got.get("value");
-        if (val.equals(want)) {
-            return List.of();
-        }
-        return List.of(mapOf("code", code, "severity", "error", "record", recordIndex, "concept", concept,
-                "message", phrase + " " + val + "; the entries give " + want,
-                "expected", want.toString(), "found", val.toString()));
-    }
 
     public static Map<String, Object> writeDoc(Finio.Document doc) {
-        String encoded = GbXml.encode(GbXml.parse(doc.source().text().toString()), false);
+        return writeDoc((Object) doc);
+    }
+
+    public static Map<String, Object> writeDoc(Object doc) {
+        Object text = Finio.documentSourceText(doc, camtSite(848, 44), camtSite(848, 51), camtSite(848, 5));
+        if (!(text instanceof String || text instanceof Finio.Raw)) {
+            throw camtSite(848, 5).error(5001, "xml.parse expects a string");
+        }
+        String encoded;
+        try {
+            encoded = GbXml.encode(GbXml.parse(text.toString()), false);
+        } catch (GbXmlException e) {
+            throw camtSite(848, 5).error(5001, e.getMessage());
+        }
         return mapOf("text", encoded,
                 "loss", List.of(Finio.lossNote("narrowed", mapOf(
                         "why", "this document was re-serialized from its parsed form: "
@@ -725,7 +621,11 @@ public final class FinioCamt {
                 FinioCamt::writeDoc,
                 null,
                 registryEntry(),
-                false));
+                false).withDocuments(FinioCamt::validateDoc, FinioCamt::writeDoc, null));
+    }
+
+    private static GbOps.Site camtSite(int line, int column) {
+        return new GbOps.Site("stdlib/finio_camt.bas", line, column);
     }
 
     private static Map<String, Object> mapOf(Object... kv) {

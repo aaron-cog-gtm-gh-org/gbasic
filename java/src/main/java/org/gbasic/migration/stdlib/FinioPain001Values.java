@@ -10,7 +10,7 @@ import org.gbasic.migration.runtime.Money;
 import static org.gbasic.migration.runtime.GbOps.Comparison.EQ;
 import static org.gbasic.migration.runtime.GbOps.Comparison.NE;
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
-import static org.gbasic.migration.stdlib.FinioValues.record;
+import static org.gbasic.migration.stdlib.Finio.record;
 
 final class FinioPain001Values extends FinioValueValidator {
     FinioPain001Values() { super("pain001"); }
@@ -28,8 +28,8 @@ final class FinioPain001Values extends FinioValueValidator {
         for (Object block : each(blocks, 168, 5)) {
             Object payment = field(block, "payment_info", 169, 20, 9);
             Object paymentFields = fields(rows, payment, 169, 18, 34, 9);
-            Object txs = field(block, "transactions", 233, 21, 5);
-            var t = blockTotal(rows, txs);
+            Object txs = transactions(block);
+            var t = totalTransactions(rows, txs);
             int size = count(txs, 171, 31);
             totalCount = add(totalCount, size, 171, 31);
             issues.addAll(t.problems());
@@ -71,9 +71,17 @@ final class FinioPain001Values extends FinioValueValidator {
         return issues;
     }
 
-    private record Total(Object total, Object currency, boolean usable, List<Map<String, Object>> problems) {}
+    record Total(Object total, Object currency, boolean usable, List<Map<String, Object>> problems) {}
 
-    private Total blockTotal(Object rows, Object txs) {
+    Total blockTotal(Object rows, Object block) {
+        return totalTransactions(rows, transactions(block));
+    }
+
+    private Object transactions(Object block) {
+        return field(block, "transactions", 233, 21, 5);
+    }
+
+    private Total totalTransactions(Object rows, Object txs) {
         Object total = UNKNOWN, currency = "";
         boolean usable = true;
         var problems = new ArrayList<Map<String, Object>>();
@@ -95,7 +103,7 @@ final class FinioPain001Values extends FinioValueValidator {
                             "message", "this payment block mixes " + text(currency) + " and " + text(ccy)
                                     + ", and a control sum carries no currency of its own -- so it can total only one"));
                 } else {
-                    total = add(total, field(a, "value", 251, 39, 37), 251, 36);
+                    total = add(total, field(a, "value", 251, 39, 37), 251, 35);
                 }
             }
         }

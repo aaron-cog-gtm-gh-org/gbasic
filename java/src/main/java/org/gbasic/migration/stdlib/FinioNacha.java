@@ -1,8 +1,9 @@
 package org.gbasic.migration.stdlib;
 
-import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbText;
 import org.gbasic.migration.runtime.GbWarnings;
 import org.gbasic.migration.runtime.Money;
@@ -512,12 +513,12 @@ public final class FinioNacha {
     }
 
     public static List<Map<String, Object>> validateDoc(Finio.Document doc) {
-        return validateRecords(doc.records(), doc::entities);
+        return validateDoc((Object) doc);
     }
 
-    static List<Map<String, Object>> validateValue(Object doc) {
-        return validateRecords(validationField(doc, "records", 743, 15, 5),
-                () -> validationField(doc, "entities", 799, 14, 5));
+    public static List<Map<String, Object>> validateDoc(Object doc) {
+        return validateRecords(Finio.documentField(doc, "records", validationSite(743, 15), validationSite(743, 5)),
+                () -> Finio.documentField(doc, "entities", validationSite(799, 14), validationSite(799, 5)));
     }
 
     private static List<Map<String, Object>> validateRecords(Object records, java.util.function.Supplier<Object> entities) {
@@ -727,7 +728,7 @@ public final class FinioNacha {
     }
 
     private static boolean validationHas(Object value, String field, int line, int col) {
-        var record = FinioValues.asRecord(value);
+        var record = Finio.asRecord(value);
         if (record == null) throw validationSite(line, col).error(1003, "has: first argument must be a record");
         return record.containsKey(field);
     }
@@ -866,71 +867,178 @@ public final class FinioNacha {
         return moneyFromCentsDigits("0".repeat(12 - digits.length()) + digits);
     }
 
-    private static String digits(long n, int width) {
-        String s = Long.toString(n);
-        if (s.length() > width) {
-            throw new IllegalArgumentException("finio_nacha: " + s + " does not fit a " + width + "-digit field");
-        }
-        if (s.length() < width) {
-            s = "0".repeat(width - s.length()) + s;
-        }
-        return s;
+    private static GbOps.Site nachaSite(int line, int col) {
+        return new GbOps.Site("stdlib/finio_nacha.bas", line, col);
     }
 
-    @SuppressWarnings("unchecked")
-    public static Map<String, Object> writeDoc(Finio.Document doc) {
+    private static Map<String, Object> docView(Finio.Document doc) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("adapter", doc.adapter());
+        m.put("revision", doc.revision());
+        m.put("classification", doc.classification());
+        m.put("reasons", doc.reasons());
+        m.put("source", sourceView(doc.source()));
+        m.put("records", doc.records());
+        m.put("entities", doc.entities());
+        m.put("loss", doc.loss());
+        m.put("byte_fidelity", doc.byteFidelity());
+        return m;
+    }
+
+    private static Map<String, Object> sourceView(Finio.Source src) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("text", src.text());
+        m.put("terminators", src.terminators());
+        m.put("format", src.format());
+        m.put("revision", src.revision());
+        m.put("framing", src.framing());
+        m.put("record_length", src.recordLength());
+        m.put("record_terminator", src.recordTerminator());
+        m.put("origin", src.origin());
+        return m;
+    }
+
+    private static byte[] rawOrFormattedBytes(Object value) {
+        if (value instanceof Finio.Raw r) return r.bytes();
+        if (value instanceof String s) return s.getBytes(StandardCharsets.UTF_8);
+        return GbPrint.format(value).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static byte[] rawByteSlice(byte[] bytes, int start, int length) {
+        int s = Math.max(0, Math.min(start, bytes.length));
+        int len = Math.max(0, Math.min(length, bytes.length - s));
+        return Arrays.copyOfRange(bytes, s, s + len);
+    }
+
+
+    public static Map<String, Object> writeDoc(Object doc) {
+        Object view = doc instanceof Finio.Document d ? docView(d) : doc;
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        Finio.Source src = doc.source();
-        List<Map<String, Object>> recs = (List<Map<String, Object>>) doc.records();
+        Object src = GbOps.field(view, "source", nachaSite(1022, 14), nachaSite(1022, 5));
+        if (src instanceof Finio.Source s) src = sourceView(s);
+        Object recsVal = GbOps.field(view, "records", nachaSite(1024, 22), nachaSite(1024, 5));
+        List<?> recs = GbOps.iterable(recsVal, nachaSite(1024, 5));
         for (int i = 0; i < recs.size(); i++) {
-            byte[] rb = ((Finio.Raw) recs.get(i).get("raw")).bytes();
-            out.writeBytes(rb);
-            if (i < src.terminators().size()) {
-                out.writeBytes(src.terminators().get(i).bytes());
+            Object r = recs.get(i);
+            Object terms = GbOps.field(src, "terminators", nachaSite(1026, 25), nachaSite(1026, 14));
+            int termCount = GbOps.count(terms, nachaSite(1026, 14));
+            Object term = "";
+            if (i < termCount) {
+                term = GbOps.index(terms, GbNumber.integer(i), nachaSite(1027, 35));
             }
+            Object rawVal = GbOps.field(r, "raw", nachaSite(1029, 22), nachaSite(1029, 19));
+            out.writeBytes(rawOrFormattedBytes(rawVal));
+            out.writeBytes(rawOrFormattedBytes(term));
         }
         return mapOf("text", new Finio.Raw(out.toByteArray()), "loss", List.of());
     }
 
     @SuppressWarnings("unchecked")
-    public static Finio.Document setField(Finio.Document doc, int recordIndex, String concept, String text) {
-        List<Map<String, Object>> recs = (List<Map<String, Object>>) doc.records();
-        if (recordIndex < 0 || recordIndex >= recs.size()) {
-            throw new IllegalArgumentException("finio_nacha.set_field: no record " + recordIndex + " in this document");
+    public static Object setField(Object doc, Object recordIndex, Object concept, Object text) {
+        Object view = doc instanceof Finio.Document d ? docView(d) : doc;
+        Object lt0 = GbOps.compare(GbOps.Comparison.LT, recordIndex, GbNumber.integer(0), nachaSite(1039, 21));
+        boolean outOfRange = GbOps.condition(lt0, nachaSite(1039, 5));
+        Object recsVal = null;
+        if (!outOfRange) {
+            recsVal = GbOps.field(view, "records", nachaSite(1039, 53), nachaSite(1039, 41));
+            int recCount = GbOps.count(recsVal, nachaSite(1039, 41));
+            Object geCount = GbOps.compare(GbOps.Comparison.GE, recordIndex, GbNumber.integer(recCount), nachaSite(1039, 21));
+            outOfRange = GbOps.condition(geCount, nachaSite(1039, 5));
         }
-        Map<String, Object> r = recs.get(recordIndex);
-        String kind = (String) r.get("kind");
-        if ("padding".equals(kind) || "unknown".equals(kind)) {
-            throw new IllegalArgumentException("finio_nacha.set_field: record " + recordIndex + " is " + kind + " and has no fields");
+        if (outOfRange) {
+            throw nachaSite(1040, 9).error(2000,
+                    "finio_nacha.set_field: no record " + GbPrint.format(recordIndex) + " in this document");
         }
-        List<Finio.Field> lay = layoutFor(kind);
-        if ("addenda".equals(kind)) {
-            lay = addendaLayoutFor((Finio.Raw) r.get("raw"));
+        Object r = GbOps.index(recsVal, recordIndex, nachaSite(1042, 20));
+        Object kind = GbOps.field(r, "kind", nachaSite(1043, 9), nachaSite(1043, 15));
+        boolean isPad = GbOps.condition(
+                GbOps.compare(GbOps.Comparison.EQ, kind, "padding", nachaSite(1043, 15)), nachaSite(1043, 5));
+        boolean isUnk = !isPad && GbOps.condition(
+                GbOps.compare(GbOps.Comparison.EQ, kind, "unknown", nachaSite(1043, 35)), nachaSite(1043, 5));
+        if (isPad || isUnk) {
+            throw nachaSite(1044, 9).error(2000,
+                    "finio_nacha.set_field: record " + GbPrint.format(recordIndex) + " is " + GbPrint.format(kind) + " and has no fields");
+        }
+        String kindStr = kind instanceof String s ? s : null;
+        List<Finio.Field> lay;
+        try {
+            if (kindStr == null) throw new IllegalArgumentException();
+            lay = layoutFor(kindStr);
+        } catch (IllegalArgumentException e) {
+            throw nachaSite(211, 5).error(2000,
+                    "finio_nacha: no layout for record kind '" + GbPrint.format(kind) + "'");
+        }
+        if ("addenda".equals(kindStr)) {
+            Object rawObj = GbOps.field(r, "raw", nachaSite(1048, 35), nachaSite(1048, 35));
+            Finio.Raw rr = rawObj instanceof Finio.Raw fr ? fr
+                    : rawObj instanceof String s ? new Finio.Raw(s.getBytes(StandardCharsets.UTF_8)) : null;
+            lay = rr == null ? null : addendaLayoutFor(rr);
             if (lay == null) {
-                throw new IllegalArgumentException("finio_nacha.set_field: record " + recordIndex + " is an addenda of a type this adapter does not interpret");
+                throw nachaSite(1050, 9).error(2000,
+                        "finio_nacha.set_field: record " + GbPrint.format(recordIndex)
+                                + " is an addenda of a type this adapter does not interpret");
             }
         }
         Finio.Field spec = null;
         for (Finio.Field f : lay) {
-            if (f.concept().equals(concept)) {
+            if (GbOps.condition(GbOps.compare(GbOps.Comparison.EQ, f.concept(), concept, nachaSite(1055, 22)),
+                    nachaSite(1055, 9))) {
                 spec = f;
-                break;
             }
         }
         if (spec == null) {
-            throw new IllegalArgumentException("finio_nacha.set_field: a " + kind + " record has no concept '" + concept + "'");
+            throw nachaSite(1060, 9).error(2000,
+                    "finio_nacha.set_field: a " + GbPrint.format(kind) + " record has no concept '" + GbPrint.format(concept) + "'");
         }
-        byte[] replacement = text.getBytes(StandardCharsets.UTF_8);
+        if (!(text instanceof String || text instanceof Finio.Raw)) {
+            throw nachaSite(1062, 25).error(1003, "byte_count: argument must be a string");
+        }
+        byte[] replacement = text instanceof Finio.Raw fr ? fr.bytes() : ((String) text).getBytes(StandardCharsets.UTF_8);
         if (replacement.length != spec.length()) {
-            throw new IllegalArgumentException("finio_nacha.set_field: '" + concept + "' is " + spec.length()
-                    + " bytes and the value given is " + replacement.length + " -- pad or refuse, never truncate");
+            throw nachaSite(1063, 9).error(2000,
+                    "finio_nacha.set_field: '" + GbPrint.format(concept) + "' is " + spec.length()
+                            + " bytes and the value given is " + replacement.length + " -- pad or refuse, never truncate");
         }
-        byte[] oldBytes = ((Finio.Raw) r.get("raw")).bytes();
-        byte[] newBytes = oldBytes.clone();
-        System.arraycopy(replacement, 0, newBytes, spec.offset(), spec.length());
-        r.put("raw", new Finio.Raw(newBytes));
-        ((Map<String, Object>) r.get("fields")).put(concept, parseField(newBytes, spec));
-        return doc;
+        Object rawVal = GbOps.field(r, "raw", nachaSite(1065, 24), nachaSite(1065, 24));
+        if (!(rawVal instanceof Finio.Raw || rawVal instanceof String)) {
+            throw nachaSite(1065, 45).error(1003, "byte_slice: expects a string, a number and an optional number");
+        }
+        byte[] oldBytes = rawVal instanceof Finio.Raw fr ? fr.bytes() : ((String) rawVal).getBytes(StandardCharsets.UTF_8);
+        byte[] prefix = rawByteSlice(oldBytes, 0, spec.offset());
+        byte[] suffix = rawByteSlice(oldBytes, spec.offset() + spec.length(), oldBytes.length - spec.offset() - spec.length());
+        ByteArrayOutputStream assembled = new ByteArrayOutputStream(prefix.length + replacement.length + suffix.length);
+        assembled.writeBytes(prefix);
+        assembled.writeBytes(replacement);
+        assembled.writeBytes(suffix);
+        byte[] newBytes = assembled.toByteArray();
+
+        Object fieldsVal = GbOps.field(r, "fields", nachaSite(1068, 5), nachaSite(1068, 5));
+        if (!(fieldsVal instanceof Map<?, ?> fieldsMap)) {
+            throw nachaSite(1068, 5).error(1003, "assignment index expects array[number] or record[string]");
+        }
+        int idx = (int) GbOps.number(recordIndex).doubleValue();
+        Map<String, Object> updatedFields = new LinkedHashMap<>((Map<String, Object>) fieldsMap);
+        updatedFields.put((String) concept, parseField(newBytes, spec));
+        Map<String, Object> updatedRecord = new LinkedHashMap<>((Map<String, Object>) r);
+        updatedRecord.put("raw", new Finio.Raw(newBytes));
+        updatedRecord.put("fields", updatedFields);
+        List<Object> updatedRecords = new ArrayList<>((List<?>) recsVal);
+        updatedRecords.set(idx, updatedRecord);
+        if (doc instanceof Finio.Document d) {
+            return new Finio.Document(d.adapter(), d.revision(), d.classification(), d.reasons(),
+                    d.source(), updatedRecords, d.entities(), d.loss(), d.byteFidelity());
+        }
+        Map<String, Object> updatedDoc = new LinkedHashMap<>((Map<String, Object>) view);
+        updatedDoc.put("records", updatedRecords);
+        return updatedDoc;
+    }
+
+    public static Map<String, Object> writeDoc(Finio.Document doc) {
+        return writeDoc((Object) doc);
+    }
+
+    public static Finio.Document setField(Finio.Document doc, int recordIndex, String concept, String text) {
+        return (Finio.Document) setField((Object) doc, GbNumber.integer(recordIndex), concept, text);
     }
 
     public static Map<String, Object> registryEntry() {
@@ -1008,7 +1116,7 @@ public final class FinioNacha {
                 FinioNacha::writeDoc,
                 null,
                 registryEntry(),
-                true));
+                true).withDocuments(FinioNacha::validateDoc, FinioNacha::writeDoc, null));
     }
 
     private static String byteSlice(byte[] bytes, int offset, int length) {
