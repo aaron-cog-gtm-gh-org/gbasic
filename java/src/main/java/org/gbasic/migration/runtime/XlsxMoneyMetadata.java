@@ -10,10 +10,10 @@ final class XlsxMoneyMetadata {
 
     private XlsxMoneyMetadata() {}
 
-    static String attributes(boolean money, boolean exactDecimal) {
-        if (!money && !exactDecimal) return "";
+    static String attributes(boolean money) {
+        if (!money) return "";
         return " xmlns:gbm=\"" + namespace + "\" xmlns:mc=\"" + compatibility + "\" mc:Ignorable=\"gbm\""
-                + (money ? " gbm:money=\"1\"" : "") + (exactDecimal ? " gbm:decimal=\"1\"" : "");
+                + " gbm:money=\"1\"";
     }
 
     static boolean isExactDecimal(Object value) {
@@ -24,12 +24,12 @@ final class XlsxMoneyMetadata {
         return "1".equals(cell.getAttributeNS(namespace, "money"));
     }
 
-    static boolean hasExactDecimal(Element cell) {
-        return "1".equals(cell.getAttributeNS(namespace, "decimal"));
+    static boolean hasLegacyDecimal(Element cell) {
+        return cell.hasAttributeNS(namespace, "decimal");
     }
 
-    static void write(Element cell, boolean money, boolean exactDecimal) {
-        if (money || exactDecimal) {
+    static void write(Element cell, boolean money) {
+        if (money) {
             cell.setAttributeNS(xmlns, "xmlns:gbm", namespace);
             cell.setAttributeNS(xmlns, "xmlns:mc", compatibility);
             String ignorable = cell.getAttributeNS(compatibility, "Ignorable");
@@ -39,7 +39,6 @@ final class XlsxMoneyMetadata {
         }
         if (money) cell.setAttributeNS(namespace, "gbm:money", "1");
         else cell.removeAttributeNS(namespace, "money");
-        if (exactDecimal) cell.setAttributeNS(namespace, "gbm:decimal", "1");
-        else cell.removeAttributeNS(namespace, "decimal");
+        cell.removeAttributeNS(namespace, "decimal");
     }
 }

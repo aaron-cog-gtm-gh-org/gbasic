@@ -728,12 +728,14 @@ Remaining gaps:
 
 ## 2026-12-20 — Wave 2 batch `wave-2-06-workbooks` intentional divergence
 
-- **W2-06-01 (`stdlib/grid.bas`, exact authored workbook cells):** Native
+- **W2-06-01 (`stdlib/grid.bas`, exact Money-backed workbook cells):** Native
   `grid.of` prints both an authored USD Money cell and an authored exact-decimal
   cell with input `9007199254740.993` as `9007199254740.99`, with a delta of
   `-0.001953125` from the exact input (exit 0, empty stderr). Java
-  `Grid.ofWithNativeNumbers` returns `9007199254740.993` exactly for both so
-  explicitly authored Money and decimal amounts do not pass through binary64.
-  Unmarked XLSX numbers retain native conversion. See the
+  `Grid.ofWithNativeNumbers` returns `9007199254740.993` for an explicitly
+  authored Money cell, including after save/reopen, using the existing Money
+  marker to avoid binary64 conversion. A plain decimal may remain exact in a
+  live Java workbook, but no decimal marker is saved: reopening it uses native
+  binary64 conversion, just like other plain XLSX numbers. See the
   [workbook batch evidence](../docs/aidlc/gbasic-java-migration/evidence-wave-2-06-workbooks.md#pr-51-review-exact-authored-cells)
   for the native repro and cross-editor save/reopen tests.

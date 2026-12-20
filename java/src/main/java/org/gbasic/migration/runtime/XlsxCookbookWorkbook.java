@@ -469,7 +469,7 @@ public final class XlsxCookbookWorkbook {
         }
 
         String cellKey = cellKey(sheetName, ref);
-        XlsxMoneyMetadata.write(cellEl, value instanceof Money, XlsxMoneyMetadata.isExactDecimal(value));
+        XlsxMoneyMetadata.write(cellEl, value instanceof Money);
         if (value instanceof Money) {
             moneyCells.add(cellKey);
             nonMoneyCells.remove(cellKey);
@@ -648,7 +648,7 @@ public final class XlsxCookbookWorkbook {
                         XlsxFormulaEngine.Val nv = evaluatedCells.get(ref);
                         if (nv != null && (changedCells.contains(ref)
                                 || nv.money() != XlsxMoneyMetadata.hasMoney(cellEl)
-                                || XlsxMoneyMetadata.hasExactDecimal(cellEl))) {
+                                || XlsxMoneyMetadata.hasLegacyDecimal(cellEl))) {
                             writeCachedFormulaVal(doc, cellEl, nv);
                             dirty = true;
                         }
@@ -693,7 +693,7 @@ public final class XlsxCookbookWorkbook {
     }
 
     private void writeCachedFormulaVal(Document doc, Element cellEl, XlsxFormulaEngine.Val val) {
-        XlsxMoneyMetadata.write(cellEl, val.money(), false);
+        XlsxMoneyMetadata.write(cellEl, val.money());
         Element existingV = findChild(cellEl, "v");
         if (existingV != null) {
             cellEl.removeChild(existingV);

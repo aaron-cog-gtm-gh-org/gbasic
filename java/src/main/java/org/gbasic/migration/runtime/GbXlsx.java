@@ -16,11 +16,13 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -78,6 +80,7 @@ public final class GbXlsx {
         final String name;
         byte[] data;
         boolean modelled;
+        final Set<String> exactDecimals = new HashSet<>();
 
         Part(String name, byte[] data) {
             this.name = name;
@@ -112,6 +115,7 @@ public final class GbXlsx {
         boolean arrayFormula;
         boolean money;
         boolean exactDecimal;
+        boolean legacyDecimal;
 
         RawCell(String ref, int row, int col) {
             this.ref = ref;
@@ -623,7 +627,7 @@ public final class GbXlsx {
                     && !Objects.equals(v.str(), old.str())) {
                 differs = true;
             }
-            if (differs || v.money() != c.money || c.exactDecimal) {
+            if (differs || v.money() != c.money || c.legacyDecimal) {
                 if (differs) changed++;
                 applyValToRawCell(c, v);
                 dirty = true;
@@ -1180,7 +1184,8 @@ public final class GbXlsx {
             }
             RawCell raw = new RawCell(ref, rc[1], rc[0]);
             raw.money = XlsxMoneyMetadata.hasMoney(cel);
-            raw.exactDecimal = XlsxMoneyMetadata.hasExactDecimal(cel);
+            raw.exactDecimal = sp.exactDecimals.contains(ref);
+            raw.legacyDecimal = XlsxMoneyMetadata.hasLegacyDecimal(cel);
             raw.type = cel.getAttribute("t");
             raw.style = parseIntAttr(cel, "s", 0);
             NodeList kids = cel.getChildNodes();
@@ -1237,7 +1242,11 @@ public final class GbXlsx {
     }
 
     private void saveSheetModel(SheetEntry sheet, SheetModel model) {
-        parts.put(sheet.partPath, modelledPart(sheet.partPath, buildWorksheetXml(model)));
+        Part part = modelledPart(sheet.partPath, buildWorksheetXml(model));
+        model.rows.values().forEach(row -> row.values().forEach(cell -> {
+            if (cell.exactDecimal) part.exactDecimals.add(cell.ref);
+        }));
+        parts.put(sheet.partPath, part);
     }
 
     private SheetEntry findSheet(String name) {
@@ -1480,7 +1489,7 @@ public final class GbXlsx {
                 if (c.type != null && !c.type.isEmpty()) {
                     sb.append(" t=\"").append(escapeXml(c.type)).append("\"");
                 }
-                sb.append(XlsxMoneyMetadata.attributes(c.money, c.exactDecimal));
+                sb.append(XlsxMoneyMetadata.attributes(c.money));
                 sb.append(">");
                 if (c.formula != null) {
                     sb.append("<f>").append(escapeXml(c.formula)).append("</f>");

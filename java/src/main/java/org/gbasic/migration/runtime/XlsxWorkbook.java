@@ -334,7 +334,7 @@ public final class XlsxWorkbook {
         Element node = entry.xml;
         for (Node child; (child = node.getFirstChild()) != null;) node.removeChild(child);
         writeValue(node, value instanceof Money money ? money.amount() : value, false);
-        XlsxMoneyMetadata.write(node, value instanceof Money, XlsxMoneyMetadata.isExactDecimal(value));
+        XlsxMoneyMetadata.write(node, value instanceof Money);
         dirty.add(tab);
     }
 
@@ -353,7 +353,7 @@ public final class XlsxWorkbook {
         }
         for (Node old; (old = cell.getFirstChild()) != null;) cell.removeChild(old);
         cell.removeAttribute("t");
-        XlsxMoneyMetadata.write(cell, false, false);
+        XlsxMoneyMetadata.write(cell, false);
         Element node = element(cell, "f");
         node.setTextContent(formula);
         cell.appendChild(node);
@@ -579,9 +579,9 @@ public final class XlsxWorkbook {
                 boolean money = item.getValue() instanceof XlsxFormulaEngine.Val value && value.money();
                 boolean changedValue = recalcDiffers(cached(entry), stored);
                 if (changedValue || money != XlsxMoneyMetadata.hasMoney(entry.xml)
-                        || XlsxMoneyMetadata.hasExactDecimal(entry.xml)) {
+                        || XlsxMoneyMetadata.hasLegacyDecimal(entry.xml)) {
                     writeValue(entry.xml, stored, true);
-                    XlsxMoneyMetadata.write(entry.xml, money, false);
+                    XlsxMoneyMetadata.write(entry.xml, money);
                     dirty.add(key.sheet);
                     if (changedValue) changed++;
                 }

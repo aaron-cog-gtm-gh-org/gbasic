@@ -116,19 +116,22 @@ class GridTest {
     }
 
     @Test
-    void nativeNumbersPreserveExactDecimalBackedCells() {
+    void nativeNumbersPreserveExactDecimalsInMemoryButNotAfterReopening() throws Exception {
         var workbook = GbXlsx.create("Sheet");
         var amount = new BigDecimal("9007199254740.993");
         workbook.set("Sheet", "A1", amount);
         workbook.set("Sheet", "B1", GbNumber.parse("1.00000000000000001"), GbXlsx.CellStyleOptions.format("0.0%"));
+        workbook.freeze("Sheet", 1, 0);
+        var inMemory = Grid.ofWithNativeNumbers(workbook, "Sheet");
+        assertEquals(amount, inMemory.at(1, 0));
+        assertEquals(new BigDecimal("1.00000000000000001"), inMemory.at(1, 1));
         Path path = directory.resolve("decimal.xlsx");
         workbook.save(path);
-        for (var input : List.of(workbook, GbXlsx.open(path))) {
-            var grid = Grid.ofWithNativeNumbers(input, "Sheet");
-            assertEquals(amount, grid.at(1, 0));
-            assertEquals(new BigDecimal("1.00000000000000001"), grid.at(1, 1));
-            assertEquals("percent", grid.kindAt(1, 1));
-        }
+        assertFalse(sheetXml(path).contains("gbm:decimal="));
+        var reopened = Grid.ofWithNativeNumbers(GbXlsx.open(path), "Sheet");
+        assertNativeNumber(reopened.at(1, 0), GbNumber.Kind.INEXACT, "9007199254740.992", "plain decimal");
+        assertNativeNumber(reopened.at(1, 1), GbNumber.Kind.INTEGER, "1", "near-one percent");
+        assertEquals("percent", reopened.kindAt(1, 1));
     }
 
     @Test
@@ -161,6 +164,9 @@ class GridTest {
             workbook.set("Sheet", "E1", exact);
             workbook.freeze("Sheet", 1, 0);
             workbook.save(path);
+            addLegacyDecimalMarker(path, "A1");
+            assertNativeNumber(Grid.ofWithNativeNumbers(GbXlsx.open(path), "Sheet").at(1, 0),
+                    GbNumber.Kind.INEXACT, "9007199254740.992", "legacy decimal marker");
 
             switch (editor) {
                 case "gbasic" -> {
@@ -187,9 +193,10 @@ class GridTest {
                 assertEquals(GbNumber.Kind.INTEGER, value.kind());
                 assertEquals("9007199254740992", value.toString());
             }
-            assertEquals(0, exact.compareTo(assertInstanceOf(BigDecimal.class, grid.at(1, 2), editor)));
+            assertNativeNumber(grid.at(1, 2), GbNumber.Kind.INEXACT, "9007199254740.992", editor);
             assertEquals(0, exact.compareTo(assertInstanceOf(BigDecimal.class, grid.at(1, 3), editor)));
-            assertEquals(exact, grid.at(1, 4));
+            assertNativeNumber(grid.at(1, 4), GbNumber.Kind.INEXACT, "9007199254740.992", editor);
+            assertFalse(sheetXml(path).contains("gbm:decimal="), editor);
         }
     }
 
@@ -201,6 +208,7 @@ class GridTest {
             workbook.set("Sheet", "A1", new BigDecimal("9007199254740.993"));
             workbook.set("Sheet", "B1", Money.of("USD", "9007199254740.993"));
             workbook.save(path);
+            addLegacyDecimalMarker(path, "A1");
             if (useGbXlsx) {
                 var edit = GbXlsx.open(path);
                 edit.setFormula("Sheet", "A1", "1+1");
@@ -212,11 +220,9 @@ class GridTest {
                 edit.setFormula("Sheet", "B1", "1+1");
                 edit.save(path);
             }
-            try (var zip = FileSystems.newFileSystem(path)) {
-                String xml = Files.readString(zip.getPath("/xl/worksheets/sheet1.xml"));
-                assertFalse(xml.contains("gbm:decimal="));
-                assertFalse(xml.contains("gbm:money="));
-            }
+            String xml = sheetXml(path);
+            assertFalse(xml.contains("gbm:decimal="));
+            assertFalse(xml.contains("gbm:money="));
         }
     }
 
@@ -230,6 +236,7 @@ class GridTest {
             workbook.setFormula("Sheet", "C1", "D1");
             workbook.set("Sheet", "D1", Money.of("USD", "9007199254740.993"));
             workbook.save(path);
+            addLegacyDecimalMarker(path, "A1");
             try (var zip = FileSystems.newFileSystem(path)) {
                 Path part = zip.getPath("/xl/worksheets/sheet1.xml");
                 String xml = Files.readString(part)
@@ -262,6 +269,30 @@ class GridTest {
             }
             assertEquals(0, new BigDecimal("9007199254740.993")
                     .compareTo(assertInstanceOf(BigDecimal.class, grid.at(1, 2), editor)));
+            assertFalse(sheetXml(path).contains("gbm:decimal="), editor);
+        }
+    }
+
+    private static void assertNativeNumber(Object value, GbNumber.Kind kind, String text, String context) {
+        GbNumber number = assertInstanceOf(GbNumber.class, value, context);
+        assertEquals(kind, number.kind(), context);
+        assertEquals(text, number.toString(), context);
+    }
+
+    private static String sheetXml(Path path) throws Exception {
+        try (var zip = FileSystems.newFileSystem(path)) {
+            return Files.readString(zip.getPath("/xl/worksheets/sheet1.xml"));
+        }
+    }
+
+    private static void addLegacyDecimalMarker(Path path, String ref) throws Exception {
+        try (var zip = FileSystems.newFileSystem(path)) {
+            Path part = zip.getPath("/xl/worksheets/sheet1.xml");
+            String cell = "<c r=\"" + ref + "\"";
+            String legacyMarker = " xmlns:gbm=\"urn:gbasic:xlsx:formula-value:1\" gbm:decimal=\"1\"";
+            String xml = Files.readString(part);
+            assertTrue(xml.contains(cell));
+            Files.writeString(part, xml.replace(cell, cell + legacyMarker));
         }
     }
 

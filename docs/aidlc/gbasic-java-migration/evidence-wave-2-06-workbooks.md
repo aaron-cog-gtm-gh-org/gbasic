@@ -116,43 +116,49 @@ Money cell delta from exact input: -0.001953125
 Decimal cell delta from exact input: -0.001953125
 ```
 
-Java intentionally differs for cells explicitly backed by Money, `BigDecimal`, or
-an exact-decimal `GbNumber`. The workbook retains that provenance in its ignorable
-gBASIC cell metadata, including through a Java save/reopen. The opt-in grid returns
-the original exact decimal amount without a binary64 conversion. A currency
-format on its own does not identify an authored Money value; unmarked XLSX
-numbers still get the native binary64 conversion. This also applies to older
-workbooks without the provenance metadata.
+The opt-in Java grid intentionally returns the exact authored Money amount,
+`9007199254740.993`, including after save/reopen with the existing `gbm:money`
+metadata. Currency formatting alone does not mark an ordinary value as Money.
+Plain `BigDecimal` and exact-decimal `GbNumber` values remain exact in a live
+`GbXlsx` workbook, but are saved as ordinary XLSX numbers with no
+`gbm:decimal` marker. After reopening they use the native binary64 path (the
+boundary example has Java's binary64 display `9007199254740.992`; native stdout
+uses fewer digits for the same binary64 value).
 
-`GridTest` covers Money (default and General formats), both exact-decimal input
-types, save/reopen, and a currency-formatted ordinary number overwriting an exact
-value. Both exactness tests failed before the fix, each returning
-`9007199254740.992` instead of `9007199254740.993`.
-`WorkbooksWave206Test.s08SumsExplicitDecimalCellsWithoutRounding` covers a report
-that sums a marked decimal with ordinary numbers. The 48 CLI parity comparisons
-above were rerun: stdout, stderr, and exit status still match and artifacts
-remain unchanged.
-
-The re-review found that DOM-based editors could retain an authored-decimal
-marker when writing an ordinary integer. `GridTest.allEditorsReplaceExactCellProvenanceAcrossSaveAndReopen`
-checks both directions for `GbXlsx`, `XlsxWorkbook`, and `XlsxCookbookWorkbook`:
-ordinary `9007199254740993L` reopens as native `9007199254740992` after replacing
-either an exact decimal or Money; each editor also marks newly authored decimals
-and Money, including Money written to a currency-formatted cell.
-`formulaSettersClearAuthoredProvenance` checks the two formula setters.
-`allRecalculatorsReplaceCachedValueProvenance` checks that all three recalc paths
-clear old markers, even when the cached number stays the same, and mark
-Money-derived formula results. Sheet layout edits and unchanged cells retain
-their provenance. Cookbook recipe 04 writes the same ordinary numeric cell as
-its native source, not a Money value; this preserves the native deterministic
-ZIP byte count in its tracked golden. The intentional divergence is tracked as **W2-06-01** in
+`GridTest.nativeNumbersPreserveExactDecimalsInMemoryButNotAfterReopening` covers
+both decimal input types and checks the saved XML. The cross-editor regression
+covers `GbXlsx`, `XlsxWorkbook`, and `XlsxCookbookWorkbook`: an ordinary
+`9007199254740993L` reopens as `9007199254740992` after overwriting Money or a cell
+with a legacy decimal marker. Writing Money back preserves exactness, while
+writing a plain decimal back uses binary64 on reopen. Readers ignore any legacy
+decimal marker, and value writers remove it when replacing that cell. The
+formula setter and recalc regressions cover stale markers, including when a
+cached number does not change. `WorkbooksWave206Test.s08SumsMoneyBackedCellsWithoutRounding`
+covers report totals with marked Money and ordinary numbers. All 48 CLI
+comparisons above were rerun with unchanged output, status, and artifacts.
+The Money divergence is tracked as **W2-06-01** in
 [`.migration/progress.md`](../../../.migration/progress.md).
+
+### Recipe 04 saved bytes
+
+Recipe 04 writes the ordinary exact decimal `9999.99`, not a Java double or
+Money. For the byte comparison, standalone callers retained the files rather
+than deleting them as the recipe does. From the repository root, use
+`GBASIC_PATH=stdlib ./gbasic "$HOME/workbooks-recipe04-native.gbas"` and
+`env -u JDK_JAVA_OPTIONS java -cp java/target/classes "$HOME/WorkbooksRecipe04Java.java"`.
+Both callers open `examples/fixtures/xlsx/basic.xlsx`, set Ledger cells B2, A1
+and B6 to `9999.99`, `"Renamed"` and `false`, respectively (Java uses
+`new BigDecimal("9999.99")` for B2), and save to
+`$HOME/workbooks-recipe04-native.xlsx` / `$HOME/workbooks-recipe04-java.xlsx`.
+`wc -c` reported 4,049 bytes for each ZIP. `diff -u` of the two
+`unzip -p <xlsx> xl/worksheets/sheet1.xml` streams and `cmp` of the complete ZIPs
+both exited zero with empty output.
 
 ## Build, scans and limitations
 
-- `cd java && env -u JDK_JAVA_OPTIONS mvn -B verify`: `Tests run: 1148, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`. This includes three new re-review regression tests. JaCoCo XML shows 314/324 changed executable production lines covered against the migration base (96.9%) and 30/30 for the re-review fix (100%); AIDLC's configured coverage gate does not apply because the repository has no `.aidlc/config.yml`.
+- `cd java && env -u JDK_JAVA_OPTIONS mvn -B verify`: `Tests run: 1148, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`. JaCoCo XML shows 317/327 changed executable production lines covered against the migration base (96.9%) and 22/22 for the final persistence decision (100%); AIDLC's configured coverage gate does not apply because the repository has no `.aidlc/config.yml`.
 - Native dependencies: `sudo -n apt-get install -y bison libpcre2-dev pkg-config libxml2-dev libcurl4-openssl-dev`; `make -j4` and `make dev -j4` built the native tools. `tests/run_grid.sh` and `tests/run_consolidate.sh` passed their golden and domain tiers (14 and 20 library assertions respectively). Valgrind was not installed.
-- Semgrep 1.190.0 with `p/owasp-top-ten`, `p/secrets`, `p/java`, metrics off: 99 rules with 0 findings for the original batch, review fix, and all six Java files changed by the re-review. No network/services or new runtime dependencies in the applications. The CLI reports are intended for these local synthetic workbook fixtures, not as hardened upload endpoints. Existing XLSX container/XML error behavior beyond the probed missing file, missing sheet, and invalid ZIP header is not exhaustively mapped. No other malformed workbook, architecture, or OS was tested.
+- Semgrep 1.190.0 with `p/owasp-top-ten`, `p/secrets`, `p/java`, metrics off: 99 rules with 0 findings for the original batch and subsequent review changes, including all seven Java files changed by the final persistence decision. No network/services or new runtime dependencies in the applications. The CLI reports are intended for these local synthetic workbook fixtures, not as hardened upload endpoints. Existing XLSX container/XML error behavior beyond the probed missing file, missing sheet, and invalid ZIP header is not exhaustively mapped. No other malformed workbook, architecture, or OS was tested.
 - Fixtures are synthetic. No writes, secrets, database reads, or customer data. The AIDLC data-handling diff scan was clean against the migration base. No UI changes; no design-system check applies.
 - No assigned adapter branch is deferred. G-SQL/SQLite examples named in the inventory remain outside this batch. An independent parity audit and the PR are owned by the lead. Roll back by reverting the additive batch commit.
 - The full two-lane native gate remains a final-rollup check per [.migration/progress.md](../../../.migration/progress.md) and was not run for this batch. No GitHub Actions result is claimed.

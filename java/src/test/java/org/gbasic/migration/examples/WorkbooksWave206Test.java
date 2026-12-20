@@ -2,7 +2,6 @@ package org.gbasic.migration.examples;
 
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
-import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -20,6 +19,7 @@ import org.gbasic.migration.examples.xlsx_cookbook.Example10ConsolidateManySheet
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbXlsx;
+import org.gbasic.migration.runtime.Money;
 import org.gbasic.migration.stdlib.Grid;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -81,10 +81,10 @@ class WorkbooksWave206Test {
     }
 
     @Test
-    void s08SumsExplicitDecimalCellsWithoutRounding() throws Exception {
+    void s08SumsMoneyBackedCellsWithoutRounding() throws Exception {
         Path path = fixture(MESSY);
         var workbook = GbXlsx.open(path);
-        workbook.set("Clean", "B2", new BigDecimal("9007199254740.993"));
+        workbook.set("Clean", "B2", Money.of("USD", "9007199254740.993"));
         workbook.set("Clean", "B3", 0.5);
         workbook.save(path);
         var result = run(Example08SheetToFrame.class);
