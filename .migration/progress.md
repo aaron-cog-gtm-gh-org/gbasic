@@ -790,3 +790,34 @@ Remaining gaps:
    string bytes that native `json_decode` preserves, and the legacy
    strict Java file reader still rejects malformed UTF-8. These are
    pre-existing limits outside the Wave 2 lenient reader paths.
+
+## 2026-12-20 — Wave 3 integrated
+
+All four Wave 3 batches (26 programs, none deferred) are integrated. The
+[final independent audit](../docs/audit/wave-3.md), merged in PR #65, is
+**PASS WITH GAPS** at `c88d7ece`. All six findings were resolved in the
+tested cases; no new parity mismatch was found. The audit recorded 329/329
+strict probe matches and 24/24 standalone runs matching native stdout,
+stderr, exit status, and checked-in goldens. `cd java && mvn -B verify`
+ran **8,780 tests** with 0 failures, 0 errors, and 0 skipped.
+
+The previously documented accepted divergences carry forward; the final
+audit did not re-file them.
+
+Remaining gaps:
+
+1. Exhaustive combinations of malformed values and date/time, UTF-8, and
+   currency inputs; untested paths in the fixed-input Automation Lab and
+   Monitor examples; and full Finance, Dates, Accounting, and other shared
+   API domains.
+2. Native provenance was sampled, not independently regenerated for every
+   matrix row. Finio probing did not cover malformed or unusual files for
+   adapters beyond selected pain.001 inputs, exhaustive permissions and
+   ownership cases, or artifact side effects beyond the sampled Finio and
+   Worksplicer cases.
+3. Unbounded schedules, portfolio counts, and allocations were not tested.
+4. The full native gate and full earlier-wave native baseline were not run.
+   Tests did not cover Valgrind, other time zones or platforms, optional
+   native-module builds, live providers, or customer fixtures. The headless
+   vocabulary comparison did not visually exercise UI behavior. The seven
+   reproduced native-gate failures remain open for the final rollup.
