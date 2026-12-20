@@ -12,6 +12,11 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HeartbeatTest {
+    @Test
+    void tickPreservesNegativeDecimalText() {
+        assertEquals("tick -0.125", Heartbeat.tick(GbNumber.parse("-0.125")));
+    }
+
     // examples/libs/heartbeat.bas:4-7; examples/qualified_function_value_test.bas:25-36
     @Test
     void hbV01_tickIsCallableDirectlyAndAsAValue() {

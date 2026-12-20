@@ -14,6 +14,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class MatrixTest {
+    @Test
+    void zeroSizeIdentityHasNoRows() {
+        assertEquals(List.of(), Matrix.matIdentity(GbNumber.integer(0)));
+    }
+
     private static final IntConsumer UNEXPECTED_WARNING = code -> {
         throw new AssertionError("Unexpected warning " + code);
     };

@@ -26,6 +26,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ReasoningTest {
     @Test
+    void emptyContextIsAcceptedWithoutInventingThresholds() {
+        assertEquals(org.gbasic.migration.runtime.GbPrint.Missing.NOTHING,
+                Reasoning.checkContext(Map.of(), "audit"));
+    }
+
+    @Test
     void sourceStdout() throws IOException {
         var repo = Path.of(System.getProperty("gbasic.repo.root"));
         GoldenTestSupport.assertStdoutAgainst(repo.resolve("java/src/test/resources/reasoning.stdout"), args -> {

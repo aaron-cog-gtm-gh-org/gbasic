@@ -31,6 +31,13 @@ back to gBASIC. Clearly label any later external service or driver requirement.
   `LocalDate`, `LocalTime`, `LocalDateTime` and `Instant` for the
   corresponding civil/UTC meanings, `ZoneId` at display boundaries, and
   explicitly distinguish fixed from calendar duration where required.
+  **Intentional Wave 0 divergence (audit W0-01):** In native gBASIC,
+  `m{USD}= "0.000001"` followed by
+  `print money.text(m * 9007199254740993)` prints `9007199254.740992`
+  because dispatch uses the exact scalar's cached binary64 value. Java
+  `Money.of("USD", "0.000001").multiply(GbNumber.parse("9007199254740993")).text()`
+  returns `9007199254.740993` by retaining the exact scalar. Multiplication
+  by `3` returns `0.000003` in both. Keep the Java fixed-point result.
 - **State and IO:** gBASIC is not PRO/5. Keep zero-based arrays, value/copy
   semantics, case-sensitive names, scoped module imports, ordered records,
   distinct `nothing`/`unknown` and three-valued logic. Use typed results and

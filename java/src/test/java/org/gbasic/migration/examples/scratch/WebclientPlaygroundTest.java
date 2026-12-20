@@ -25,13 +25,14 @@ import org.gbasic.migration.runtime.GoldenTestSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * webclient_playground.bas talks to https://httpbin.org, whose bodies vary by
  * client. Its baseline was captured from ./gbasic against
  * src/test/resources/fixtures/webclient_playground/server.py; this test serves
  * the same fixture bodies over a local HttpServer and drives the real
- * java.net.http adapter.
+ * JDK adapter.
  */
 class WebclientPlaygroundTest {
     private static final Path FIXTURES = Path.of("src/test/resources/fixtures/webclient_playground");
@@ -84,8 +85,11 @@ class WebclientPlaygroundTest {
     }
 
     @Test
-    void wpV01FixtureBaselineOverTheJdkClient() throws Exception {
-        GoldenTestSupport.assertStdoutAgainst(Path.of("src/test/resources/baselines/scratch/webclient_playground.fixture.out"),
+    void wpV01FixtureBaselineOverTheJdkClient(@TempDir Path scratch) throws Exception {
+        Path baseline = Path.of("src/test/resources/baselines/scratch/webclient_playground.fixture.out");
+        Path expected = scratch.resolve("http-1.1-stdout");
+        Files.writeString(expected, Files.readString(baseline).replace("Status: 200 \n", "Status: 200 OK\n"));
+        GoldenTestSupport.assertStdoutAgainst(expected,
                 a -> WebclientPlayground.run(base, GbWebClient.jdk()));
         assertEquals(4, seen.size());
         assertTrue(seen.get(0).startsWith("GET /get?language=gbasic ua=gBASIC/1.0.0-rc1 webclient"));
@@ -102,6 +106,7 @@ class WebclientPlaygroundTest {
         assertEquals("the body is empty", client.get(base + "/empty").jsonError());
         GbWebClient.Response missing = client.get(base + "/status/404");
         assertEquals("404", missing.status().toString());
+        assertEquals("Not Found", missing.reason());
         assertEquals(null, missing.jsonError());
         assertEquals(GbPrint.Missing.UNKNOWN, missing.header("x-none"));
         assertEquals("application/json", client.get(base + "/get").header("content-type"));

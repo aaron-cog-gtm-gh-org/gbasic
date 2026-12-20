@@ -15,6 +15,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MailTest {
     @Test
+    void addressFormattingTrimsSurroundingSpace() {
+        assertEquals("a@example.test", Mail.formatAddress("from", "  a@example.test  "));
+    }
+
+    @Test
     void composeRoundTripsEnvelopeAlternativeDateAndBinaryContent() {
         byte[] binary = {0, 65, (byte) 255};
         var composed = Mail.compose(Map.of("from", "Müller <a@example.test>", "to", "b@example.test",

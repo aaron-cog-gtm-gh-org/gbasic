@@ -34,6 +34,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NotationTest {
     @Test
+    void tryDecoderReturnsFailureForUnterminatedArray() {
+        var result = Notation.tryFromText("[1");
+        assertEquals(false, result.get("ok"));
+        assertSame(NOTHING, result.get("value"));
+    }
+
+    @Test
     void v1SourceShapeGolden() throws IOException {
         // tests/run_notation.sh:70-97
         GbDateTime date = GbDateTime.date(LocalDate.of(2026, 3, 15), Precision.DAY);

@@ -1,5 +1,6 @@
 package org.gbasic.migration.runtime;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -15,6 +16,21 @@ import static org.gbasic.migration.runtime.GbNumber.Operator.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RuntimeValuesTest {
+    @Test
+    void decimalSourcePreservesDigitsPastBinary64Precision() {
+        GbNumber value = GbNumber.parse(" +900719925474099.3000 ");
+        assertEquals(GbNumber.Kind.DECIMAL, value.kind());
+        assertEquals(new BigDecimal("900719925474099.3"), value.exactValue());
+        assertEquals("-0", GbNumber.parse("-0.000").toString());
+    }
+
+    @Test
+    void moneyMultiplicationKeepsExactScalarAboveTwoToThe53rd() {
+        Money microDollar = Money.of("USD", "0.000001");
+        assertEquals("9007199254.740993", microDollar.multiply(GbNumber.parse("9007199254740993")).text());
+        assertEquals("0.000003", microDollar.multiply(GbNumber.parse("3")).text());
+    }
+
     @Test
     void exactNumberKindsAndRendering() {
         List<Integer> warnings = new ArrayList<>();

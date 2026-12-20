@@ -14,6 +14,14 @@ import org.gbasic.migration.runtime.GbPrint;
 import org.junit.jupiter.api.Test;
 
 class MarketTest {
+    @Test
+    void blankSymbolDoesNotInvokeTransport() throws Exception {
+        var handle = Market.withTransport(Market.stooq(), (h, req) -> {
+            throw new AssertionError("a blank symbol must not reach the transport");
+        });
+        assertEquals("market.daily needs a non-empty symbol", Market.daily(handle, "  ", FROM, TO).message());
+    }
+
     private static final Path ROOT = Path.of(System.getProperty("gbasic.repo.root"));
     private static final Path FIXTURES = ROOT.resolve("tests/market_fixtures");
     private static final LocalDate FROM = LocalDate.parse("2024-01-02");

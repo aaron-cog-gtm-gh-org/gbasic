@@ -16,6 +16,12 @@ import static org.gbasic.migration.stdlib.Accounting.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AccountingTest {
+    @Test
+    void normalSideRejectsAnUnrecognizedAccountKind() {
+        assertEquals("accounting: unknown account kind 'equities'",
+                assertThrows(IllegalArgumentException.class, () -> normalSide("equities")).getMessage());
+    }
+
     private static final GbDateTime FIRST = day("2026-03-01");
     private static final GbDateTime SECOND = day("2026-03-02");
     private static final Map<String, Account> BOOKS = chart(List.of(

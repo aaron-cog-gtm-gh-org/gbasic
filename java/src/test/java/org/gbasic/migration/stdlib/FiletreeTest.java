@@ -16,6 +16,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FiletreeTest {
+    @Test
+    void flattenAndDumpAnEmptyTree() {
+        assertEquals(List.of(), Filetree.flatten(List.of()));
+        assertEquals("", Filetree.dump(List.of()));
+    }
+
     @TempDir Path root;
 
     @Test

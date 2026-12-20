@@ -24,6 +24,11 @@ import static org.gbasic.migration.stdlib.LlmValues.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class LlmTest {
+    @Test
+    void toolRoundLimitCannotBeZero() {
+        refusal("with_max_tool_rounds expects at least 1", () -> Llm.withMaxToolRounds(LOCAL, 0));
+    }
+
     private static final Map<String, Object> A = Llm.anthropic("claude-test", "k");
     private static final Map<String, Object> O = Llm.openai("gpt-test", "k");
     private static final Map<String, Object> LOCAL = Llm.local("http://localhost:11434", "gpt-test");

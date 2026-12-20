@@ -1,5 +1,8 @@
 package org.gbasic.migration.examples;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import org.gbasic.migration.runtime.GbArrays;
@@ -19,7 +22,19 @@ final class ArraysRecordsGoldenTest {
 
     @Test
     void arrayCowTest_v01() throws Exception {
-        assertStdout("examples/array_cow_test.bas", ArrayCowTest::main);
+        var stderr = new ByteArrayOutputStream();
+        var previous = System.err;
+        try (var capture = new PrintStream(stderr, true, StandardCharsets.UTF_8)) {
+            System.setErr(capture);
+            assertStdout("examples/array_cow_test.bas", ArrayCowTest::main);
+        } finally {
+            System.setErr(previous);
+        }
+        assertEquals("warning: this changes `arr`, a COPY of what the caller passed "
+                + "(a function gets its own copy of a record or array), and `mutate_first` never hands "
+                + "`arr` back afterwards -- the change is lost when it returns. Return it (`return arr`) "
+                + "and assign it at the call (`x = mutate_first(x)`). at examples/array_cow_test.bas:12:5 [2125]\n",
+                stderr.toString(StandardCharsets.UTF_8));
     }
 
     @Test

@@ -93,6 +93,14 @@ class BagTest {
     }
 
     @Test
+    void emptyProjectReportsNativeDecodeErrorAndReturnsToMenu() throws Exception {
+        Files.createFile(directory.resolve("empty.bag"));
+        String stdout = run("n\n10\nempty.bag\n8\n");
+        assertTrue(stdout.contains("Could not load project: decode error: expected value at byte 0\n"), stdout);
+        assertTrue(stdout.endsWith("Choice: Goodbye.\n"), stdout);
+    }
+
+    @Test
     void invalidNumericAreaAnswerStops() {
         assertEquals("number modifier expects a valid number string",
                 assertThrows(IllegalArgumentException.class, () -> run("n\n1\nDen\nWarm\ninvalid\n")).getMessage());

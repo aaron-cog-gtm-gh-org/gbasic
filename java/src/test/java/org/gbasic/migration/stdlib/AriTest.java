@@ -18,6 +18,12 @@ import org.gbasic.migration.runtime.Money;
 import org.junit.jupiter.api.Test;
 
 class AriTest {
+    @Test
+    void onlyNumericDatePatternNeedsAnExplicitDialect() {
+        assertEquals(List.of("numeric"),
+                Ari.datePatterns().stream().filter(Ari.DatePattern::needsDialect).map(Ari.DatePattern::kind).toList());
+    }
+
     private static final Path ROOT = Path.of(System.getProperty("gbasic.repo.root"));
     private static final Path DELINQUENCY = ROOT.resolve("examples/fixtures/ari/delinquency.rpt");
     private static final String SPEC = """

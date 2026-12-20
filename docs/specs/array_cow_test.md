@@ -5,7 +5,7 @@ Wave 0 standalone example, [source](../../examples/array_cow_test.bas), [stdout 
 No gBASIC callers or loaded modules in this program. Array and record value semantics. Local functions: `read_first(arr)` reads element zero; `mutate_first(arr)` writes its copy then returns element zero; `make_array()` creates a fresh list; `join_nums(arr)` reads its list.
 
 ## Entry contract
-No arguments, stdin, `ENTER`, or `STBL` state. Output is one LF-terminated line per `print`; normal completion has status 0 and no stderr. No state survives invocation.
+No arguments, stdin, `ENTER`, or `STBL` state. Output is one LF-terminated line per `print`; normal completion has status 0. Stderr contains warning [2125] at line 12, column 5: `mutate_first` changes its private copy of `arr` without returning the array. No state survives invocation.
 
 ## Files, keys & record layouts
 No file channels, keyed files or `IOLIST` templates. Any in-memory field names and types are shown in the rules below.

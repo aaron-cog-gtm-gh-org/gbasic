@@ -52,6 +52,25 @@ class WorkbookExamplesTest {
     }
 
     @Test
+    void tryOpenWithMissingScratchDirectoryEmitsLocatedCopyError() throws Exception {
+        Path repo = Path.of(System.getProperty("gbasic.repo.root"));
+        Path scratch = tmp.resolve("missing");
+        var builder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", repo.resolve("java/target/classes").toString(), XlsxTryOpenTest.class.getName(),
+                scratch.toString()).directory(repo.toFile());
+        for (String key : List.of("JDK_JAVA_OPTIONS", "JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS")) {
+            builder.environment().remove(key);
+        }
+        var child = builder.start();
+        assertArrayEquals(new byte[0], child.getInputStream().readAllBytes());
+        assertEquals("runtime error at examples/xlsx_try_open_test.bas:24:5: could not copy file: "
+                        + "examples/fixtures/xlsx/basic.xlsx -> " + scratch.resolve("good.xlsx") + "\n",
+                new String(child.getErrorStream().readAllBytes(), StandardCharsets.UTF_8));
+        assertEquals(1, child.waitFor());
+        assertFalse(Files.exists(scratch));
+    }
+
+    @Test
     void workbookRecalcGolden() throws IOException {
         assertStdout("examples/xlsx_workbook_recalc_test.bas",
                 ignored -> XlsxWorkbookRecalcTest.run(fixtures, tmp, System.out));
