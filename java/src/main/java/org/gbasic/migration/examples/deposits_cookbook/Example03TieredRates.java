@@ -35,9 +35,9 @@ public final class Example03TieredRates {
         GbDateTime opened = GbDateTime.parseCivil("2026-01-01");
         GbDateTime oneYear = GbDateTime.parseCivil("2027-01-01");
 
-        GbNumber wholeRate = Deposits.tieredRate(tiers, large, "whole");
+        Object wholeRate = Deposits.tieredRate(tiers, large, "whole");
         Money wholeAmt = Finance.accrue(large, wholeRate, opened, oneYear, "actual/365");
-        Money portioned = Deposits.tieredInterest(tiers, large, opened, oneYear, "actual/365");
+        Money portioned = (Money) Deposits.tieredInterest(tiers, large, opened, oneYear, "actual/365");
 
         GbPrint.print("");
         GbPrint.print("a year on 60,000:");

@@ -5,6 +5,7 @@ import org.gbasic.migration.runtime.GbRuntimeException;
 
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -404,7 +405,7 @@ public final class Finio {
                 body.getOrDefault("entities", Map.of()), body.getOrDefault("loss", List.of()), chosen.byteFidelity);
     }
 
-    public static Document readFile(Registry registry, Path path, Map<String, Object> options) throws IOException {
+    public static Document readFile(Registry registry, Path path, Map<String, Object> options) throws ReadException {
         var merged = new LinkedHashMap<>(options);
         merged.putIfAbsent("origin", path.toString());
         return readText(registry, new Raw(readBytes(path)), merged);
@@ -416,18 +417,33 @@ public final class Finio {
         }
 
         public String source() { return "stdlib/finio.bas"; }
+        public int code() { return 1004; }
         public int line() { return 896; }
         public int column() { return 5; }
+
+        public String diagnostic() {
+            return new GbRuntimeException(code(), getMessage(), source(), line(), column()).diagnostic();
+        }
     }
 
-    private static byte[] readBytes(Path path) throws IOException {
-        if (Files.isDirectory(path)) throw new ReadException(path, "Is a directory", null);
+    private static byte[] readBytes(Path path) throws ReadException {
         try {
+            if (Files.isDirectory(path)) throw new ReadException(path, "Is a directory", null);
             return Files.readAllBytes(path);
+        } catch (ReadException ex) {
+            throw ex;
         } catch (NoSuchFileException ex) {
             throw new ReadException(path, "No such file or directory", ex);
         } catch (AccessDeniedException ex) {
             throw new ReadException(path, "Permission denied", ex);
+        } catch (FileSystemException ex) {
+            String reason = ex.getReason();
+            if ("Too many levels of symbolic links or unable to access attributes of symbolic link".equals(reason)) {
+                reason = "Too many levels of symbolic links";
+            }
+            throw new ReadException(path, reason == null ? ex.getMessage() : reason, ex);
+        } catch (IOException ex) {
+            throw new ReadException(path, ex.getMessage(), ex);
         }
     }
 

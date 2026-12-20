@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Map;
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbDuration;
-import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbOps.Arithmetic;
@@ -110,8 +109,9 @@ public final class Lending {
     }
 
     public static GbNumber periodRate(Object l) {
-        return Finance.periodic(GbOps.field(l, "rate", site(88, 34), site(88, 9)),
-                dot(l, "periods_per_year", 88, 42));
+        return GbOps.libraryCall("lending", "period_rate", site(88, 9),
+                () -> Finance.periodic(GbOps.field(l, "rate", site(88, 34), site(88, 9)),
+                        dot(l, "periods_per_year", 88, 42)));
     }
 
     public static Money payment(Map<String, Object> l) {
@@ -120,8 +120,9 @@ public final class Lending {
 
     public static Money payment(Object l) {
         GbNumber r = periodRate(l);
-        return (Money) math(MULTIPLY, Finance.pmt(r, dot(l, "term", 95, 45),
-                dot(l, "principal", 95, 53)), GbNumber.integer(-1), 95, 65);
+        Money payment = GbOps.libraryCall("lending", "payment", site(95, 9),
+                () -> Finance.pmt(r, dot(l, "term", 95, 45), dot(l, "principal", 95, 53)));
+        return (Money) math(MULTIPLY, payment, GbNumber.integer(-1), 95, 65);
     }
 
     public static List<Finance.Installment> schedule(Map<String, Object> l) {
@@ -130,7 +131,8 @@ public final class Lending {
 
     public static List<Finance.Installment> schedule(Object l) {
         GbNumber r = periodRate(l);
-        return Finance.schedule(r, dot(l, "term", 99, 50), dot(l, "principal", 99, 58));
+        return GbOps.libraryCall("lending", "schedule", site(99, 9),
+                () -> Finance.schedule(r, dot(l, "term", 99, 50), dot(l, "principal", 99, 58)));
     }
 
     private static Site site(int line, int column) {
@@ -164,34 +166,21 @@ public final class Lending {
         if (test(EQ, dot(l, "basis", 127, 13), "daily_simple", 127, 9, 20)) {
             Object rate = dot(l, "rate", 131, 45);
             Object convention = dot(l, "day_count", 131, 67);
-            try {
-                return Finance.accrue(balance, rate, from, to, convention);
-            } catch (GbError error) {
-                throw locatedFinanceError(error);
-            }
+            return GbOps.libraryCall("lending", "_accrue", site(131, 13),
+                    () -> Finance.accrue(balance, rate, from, to, convention));
         }
         Object elapsed = math(SUBTRACT, periodsAt(l, to), periodsAt(l, from), 151, 40);
         if (test(LE, elapsed, ZERO, 152, 9, 20)) {
             return zero(l);
         }
-        GbNumber rate;
-        try {
-            rate = periodRate(l);
-        } catch (GbError error) {
-            throw locatedFinanceError(error);
-        }
+        GbNumber rate = periodRate(l);
         return math(MULTIPLY, balance, math(MULTIPLY, rate, elapsed, 155, 42), 155, 24);
-    }
-
-    private static GbRuntimeException locatedFinanceError(GbError error) {
-        return new GbRuntimeException((int) error.code(), error.getMessage(), error.source(),
-                (int) error.line(), (int) error.column())
-                .addFrame(new GbRuntimeException.Frame("_accrue", "lending", SOURCE, 123, 5));
     }
 
     private static Object periodsAt(Object l, Object date) {
         Object opened = dot(l, "opened", 160, 36);
-        Object days = GbNumber.integer(Dates.daysBetween(opened, date));
+        Object days = GbNumber.integer(GbOps.libraryCall("lending", "_periods_at", site(160, 9),
+                () -> Dates.daysBetween(opened, date)));
         if (test(LE, days, ZERO, 161, 9, 17)) {
             return ZERO;
         }
@@ -346,7 +335,7 @@ public final class Lending {
         }
         GbNumber n = GbNumber.parse(GbPrint.format(num));
         GbNumber d = GbNumber.parse(GbPrint.format(den));
-        return n.divide(d);
+        return math(DIVIDE, n, d, 322, 42);
     }
 
     public static Object ltv(Object loanAmount, Object value) {

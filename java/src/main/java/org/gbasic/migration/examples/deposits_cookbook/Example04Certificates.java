@@ -28,7 +28,7 @@ public final class Example04Certificates {
         Map<String, Object> cd = Deposits.certificate(spec);
 
         GbPrint.print("a 365-day certificate with a 90-day penalty");
-        GbPrint.print("  matures on " + ymd(Deposits.matures(cd)));
+        GbPrint.print("  matures on " + ymd((GbDateTime) Deposits.matures(cd)));
 
         GbDateTime early = GbDateTime.parseCivil("2026-02-01");
         Map<String, Object> r = Deposits.redeem(cd, early);

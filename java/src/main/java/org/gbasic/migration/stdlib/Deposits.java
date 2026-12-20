@@ -170,7 +170,7 @@ public final class Deposits {
             for (Run r : runList) {
                 Object rate = dot(acctObj, "rate", 126, 59, 64);
                 Object dayCount = dot(acctObj, "day_count", 127, 58, 63);
-                Object earned = accrueLocated(r.balance(), rate, r.start(), r.finish(), dayCount);
+                Object earned = accrueLocated(r.balance(), rate, r.start(), r.finish(), dayCount, 126, 33);
                 total = GbOps.arithmetic(ADD, total, earned, site(126, 31));
             }
             return total;
@@ -185,9 +185,9 @@ public final class Deposits {
             }
             Object rate = dot(acctObj, "rate", 138, 43, 48);
             Object dayCount = dot(acctObj, "day_count", 138, 69, 74);
-            return accrueLocated(lowest, rate, start, finish, dayCount);
+            return accrueLocated(lowest, rate, start, finish, dayCount, 138, 13);
         }
-        int days = daysBetweenLocated(start, finish);
+        int days = daysBetweenLocated(start, finish, 141);
         if (days <= 0) {
             Object bal = dot(acctObj, "balance", 143, 20, 25);
             return GbOps.arithmetic(MULTIPLY, bal, GbNumber.integer(0), site(143, 33));
@@ -195,24 +195,28 @@ public final class Deposits {
         Object bal = dot(acctObj, "balance", 145, 20, 25);
         Object weighted = GbOps.arithmetic(MULTIPLY, bal, GbNumber.integer(0), site(145, 33));
         for (Run r : runList) {
-            int span = daysBetweenLocated(r.start(), r.finish());
+            int span = daysBetweenLocated(r.start(), r.finish(), 147);
             Object term = GbOps.arithmetic(MULTIPLY, r.balance(), GbNumber.integer(span), site(148, 44));
             weighted = GbOps.arithmetic(ADD, weighted, term, site(148, 33));
         }
         Object avg = GbOps.arithmetic(DIVIDE, weighted, GbNumber.integer(days), site(150, 40));
         Object rate = dot(acctObj, "rate", 150, 48, 53);
         Object dayCount = dot(acctObj, "day_count", 151, 31, 36);
-        return accrueLocated(avg, rate, start, finish, dayCount);
+        return accrueLocated(avg, rate, start, finish, dayCount, 150, 9);
     }
 
-    private static int daysBetweenLocated(Object start, Object finish) {
-        if (!(start instanceof GbDateTime s) || !(finish instanceof GbDateTime f)) {
-            throw new GbRuntimeException(1003, "date/time comparison requires date/time values", "stdlib/dates.bas", 0, 0);
-        }
-        return Dates.daysBetween(s, f);
+    private static int daysBetweenLocated(Object start, Object finish, int line) {
+        return GbOps.libraryCall("deposits", "_period_interest", site(line, 9),
+                () -> Dates.daysBetween(start, finish));
     }
 
     private static Money accrueLocated(
+            Object balance, Object annualRate, Object start, Object finish, Object convention, int line, int column) {
+        return GbOps.libraryCall("deposits", "accrue", site(line, column),
+                () -> accrue(balance, annualRate, start, finish, convention));
+    }
+
+    private static Money accrue(
             Object balance, Object annualRate, Object start, Object finish, Object convention) {
         if (!(balance instanceof Money)) {
             throw new GbRuntimeException(2000, "finance.accrue expects a money balance", "stdlib/finance.bas", 407, 13);
@@ -245,11 +249,7 @@ public final class Deposits {
             throw new GbRuntimeException(
                     2000, "finance.accrue: the period ends before it starts", "stdlib/finance.bas", 411, 13);
         }
-        try {
-            return Finance.accrue(balance, annualRate, s, f, normalizeDayCount(convention));
-        } catch (org.gbasic.migration.runtime.GbError ge) {
-            throw new GbRuntimeException((int) ge.code(), ge.getMessage(), ge.source(), (int) ge.line(), (int) ge.column());
-        }
+        return Finance.accrue(balance, annualRate, s, f, normalizeDayCount(convention));
     }
 
     public static Map<String, Object> apply(Object acctObj, Object eventsObj, Object throughObj) {
@@ -333,11 +333,6 @@ public final class Deposits {
         return working;
     }
 
-    public static GbNumber tieredRate(Object tiersObj, Money balance, String mode) {
-        Object res = tieredRate((Object) tiersObj, (Object) balance, (Object) mode);
-        return GbOps.number(res);
-    }
-
     public static Object tieredRate(Object tiersObj, Object balanceObj, Object modeObj) {
         if (!(tiersObj instanceof List<?> tiers) || tiers.isEmpty()) {
             throw err(220, 13, "deposits.tiered_rate expects a non-empty array of tiers");
@@ -358,12 +353,6 @@ public final class Deposits {
         return rate;
     }
 
-    public static Money tieredInterest(
-            Object tiersObj, Money balance, GbDateTime start, GbDateTime finish, Object convention) {
-        Object res = tieredInterest(tiersObj, (Object) balance, (Object) start, (Object) finish, convention);
-        return (Money) res;
-    }
-
     public static Object tieredInterest(
             Object tiersObj, Object balanceObj, Object startObj, Object finishObj, Object convention) {
         Object total = GbOps.arithmetic(MULTIPLY, balanceObj, GbNumber.integer(0), site(238, 25));
@@ -382,7 +371,7 @@ public final class Deposits {
                 }
                 Object slice = GbOps.arithmetic(SUBTRACT, ceilingAmt, floorAmt, site(248, 36));
                 Object rate = dot(tier, "rate", 249, 55, 63);
-                Object accrued = accrueLocated(slice, rate, startObj, finishObj, convention);
+                Object accrued = accrueLocated(slice, rate, startObj, finishObj, convention, 249, 33);
                 total = GbOps.arithmetic(ADD, total, accrued, site(249, 31));
             }
         }
@@ -403,14 +392,6 @@ public final class Deposits {
         return out;
     }
 
-    public static GbDateTime matures(Map<String, Object> cert) {
-        Object res = matures((Object) cert);
-        if (res instanceof GbDateTime dt) {
-            return dt;
-        }
-        throw new GbRuntimeException(1003, "expected datetime", SOURCE, 272, 28);
-    }
-
     public static Object matures(Object certObj) {
         Object openedObj = dot(certObj, "opened", 272, 28, 20);
         Object termDaysObj = dot(certObj, "term_days", 272, 31, 35);
@@ -427,7 +408,7 @@ public final class Deposits {
         Object rateObj = dot(certObj, "rate", 286, 47, 51);
         Object openedForAccrue = dot(certObj, "opened", 286, 58, 62);
         Object dayCountObj = dot(certObj, "day_count", 287, 33, 37);
-        Object earned = accrueLocated(balanceObj, rateObj, openedForAccrue, asOfObj, dayCountObj);
+        Object earned = accrueLocated(balanceObj, rateObj, openedForAccrue, asOfObj, dayCountObj, 286, 9);
         Object due = matures(certObj);
         Object penalty = GbOps.arithmetic(
                 MULTIPLY,
@@ -440,7 +421,7 @@ public final class Deposits {
             Object pDays = dot(certObj, "penalty_days", 293, 52, 57);
             Object pDur = durationDays(pDays, 293, 71, 50);
             Object pEnd = GbOps.arithmetic(ADD, openedForAccrue, pDur, site(293, 49));
-            penalty = accrueLocated(balanceObj, rateObj, openedForAccrue, pEnd, dayCountObj);
+            penalty = accrueLocated(balanceObj, rateObj, openedForAccrue, pEnd, dayCountObj, 292, 13);
         }
         Object proceeds = GbOps.arithmetic(
                 SUBTRACT,
