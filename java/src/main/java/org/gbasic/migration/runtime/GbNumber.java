@@ -1,0 +1,179 @@
+package org.gbasic.migration.runtime;
+
+import java.math.BigDecimal;
+import java.util.Objects;
+import java.util.function.IntConsumer;
+import java.util.regex.Pattern;
+
+/** The three representations of a gBASIC number. Use compare() for language equality. */
+public final class GbNumber {
+    public enum Kind { INTEGER, DECIMAL, INEXACT }
+    public enum Order { LESS, EQUAL, GREATER, UNORDERED }
+    public enum Operator { ADD, SUBTRACT, MULTIPLY }
+
+    private static final Pattern INTEGER = Pattern.compile("[+-]?[0-9]+");
+    private static final Pattern NUMBER =
+            Pattern.compile("[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?");
+    private static final double FIRST_UNSAFE = 0x1.0p53;
+    private final Kind kind;
+    private final long mantissa;
+    private final int scale;
+    private final double inexact;
+
+    private GbNumber(Kind kind, long mantissa, int scale, double inexact) {
+        this.kind = kind;
+        this.mantissa = mantissa;
+        this.scale = scale;
+        this.inexact = inexact;
+    }
+
+    public static GbNumber integer(long value) {
+        return new GbNumber(Kind.INTEGER, value, 0, 0);
+    }
+
+    public static GbNumber inexact(double value) {
+        return new GbNumber(Kind.INEXACT, 0, 0, value);
+    }
+
+    public static GbNumber parse(String source) {
+        String text = source.strip();
+        if (!NUMBER.matcher(text).matches()) {
+            throw new NumberFormatException("Expected decimal number: " + text);
+        }
+        if (INTEGER.matcher(text).matches()) {
+            try {
+                return integer(Long.parseLong(text));
+            } catch (NumberFormatException overflow) {
+                return inexact(Double.parseDouble(text));
+            }
+        }
+        double fallback = Double.parseDouble(text);
+        if (text.indexOf('e') >= 0 || text.indexOf('E') >= 0 || fallback == 0.0) {
+            return inexact(fallback);
+        }
+        BigDecimal normalized = new BigDecimal(text).stripTrailingZeros();
+        if (normalized.scale() > 18) {
+            return inexact(fallback);
+        }
+        try {
+            BigDecimal value = normalized.setScale(Math.max(1, normalized.scale()));
+            long mantissa = value.unscaledValue().longValueExact();
+            return mantissa == Long.MIN_VALUE ? inexact(fallback) : decimal(mantissa, value.scale());
+        } catch (ArithmeticException overflow) {
+            return inexact(fallback);
+        }
+    }
+
+    private static GbNumber decimal(long mantissa, int scale) {
+        while (scale > 1 && mantissa % 10 == 0) {
+            mantissa /= 10;
+            scale--;
+        }
+        return new GbNumber(Kind.DECIMAL, mantissa, scale, 0);
+    }
+
+    public Kind kind() {
+        return kind;
+    }
+
+    public BigDecimal exactValue() {
+        if (kind == Kind.INEXACT) {
+            throw new ArithmeticException("Expected an exact number");
+        }
+        return BigDecimal.valueOf(mantissa, scale);
+    }
+
+    public double doubleValue() {
+        return kind == Kind.INEXACT ? inexact : exactValue().doubleValue();
+    }
+
+    public GbNumber calculate(Operator op, GbNumber right, IntConsumer warning) {
+        Objects.requireNonNull(warning);
+        if (kind != Kind.INEXACT && right.kind != Kind.INEXACT) {
+            try {
+                if (scale == 0 && right.scale == 0) {
+                    return integer(checked(op, mantissa, right.mantissa));
+                }
+                if (op == Operator.MULTIPLY) {
+                    long product = Math.multiplyExact(mantissa, right.mantissa);
+                    int digits = scale + right.scale;
+                    while (digits > 18 && product % 10 == 0) {
+                        product /= 10;
+                        digits--;
+                    }
+                    if (digits <= 18) {
+                        return decimal(product, digits);
+                    }
+                } else {
+                    int digits = Math.max(scale, right.scale);
+                    return decimal(checked(op, rescale(digits), right.rescale(digits)), digits);
+                }
+            } catch (ArithmeticException overflow) {
+                // The source runtime falls through to binary arithmetic on checked overflow.
+            }
+            double result = binary(op, doubleValue(), right.doubleValue());
+            if (scale == 0 && right.scale == 0 || Math.abs(result) >= FIRST_UNSAFE) {
+                warning.accept(2112);
+            }
+            return inexact(result);
+        }
+        return inexact(binary(op, doubleValue(), right.doubleValue()));
+    }
+
+    private long rescale(int target) {
+        return exactValue().setScale(target).unscaledValue().longValueExact();
+    }
+
+    private static long checked(Operator op, long left, long right) {
+        return switch (op) {
+            case ADD -> Math.addExact(left, right);
+            case SUBTRACT -> Math.subtractExact(left, right);
+            case MULTIPLY -> Math.multiplyExact(left, right);
+        };
+    }
+
+    private static double binary(Operator op, double left, double right) {
+        return switch (op) {
+            case ADD -> left + right;
+            case SUBTRACT -> left - right;
+            case MULTIPLY -> left * right;
+        };
+    }
+
+    public GbNumber divide(GbNumber right) {
+        double divisor = right.doubleValue();
+        if (divisor == 0.0) {
+            throw new ArithmeticException("division by zero");
+        }
+        return inexact(doubleValue() / divisor);
+    }
+
+    public Order compare(GbNumber right) {
+        if (kind != Kind.INEXACT && right.kind != Kind.INEXACT) {
+            return order(exactValue().compareTo(right.exactValue()));
+        }
+        double a = doubleValue();
+        double b = right.doubleValue();
+        if (Double.isNaN(a) || Double.isNaN(b)) {
+            return Order.UNORDERED;
+        }
+        if (kind == Kind.INTEGER && Double.isFinite(b)) {
+            return order(exactValue().compareTo(new BigDecimal(b)));
+        }
+        if (right.kind == Kind.INTEGER && Double.isFinite(a)) {
+            return order(new BigDecimal(a).compareTo(right.exactValue()));
+        }
+        return order(a < b ? -1 : a > b ? 1 : 0);
+    }
+
+    private static Order order(int cmp) {
+        return cmp < 0 ? Order.LESS : cmp > 0 ? Order.GREATER : Order.EQUAL;
+    }
+
+    @Override
+    public String toString() {
+        return kind == Kind.INEXACT
+                ? GbPrint.formatDouble(inexact)
+                : exactValue().stripTrailingZeros().toPlainString();
+    }
+}

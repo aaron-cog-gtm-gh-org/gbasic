@@ -1,10 +1,9 @@
 # gBASIC to Java conventions
 
-**Target:** Java 17 under `java/`, with standard Maven layout and a
-dependency-free POC. Maven is proposed for the project; neither Maven nor
-Gradle is installed or cached on this box. Use `javac --release 17` and
-`jar` for the initial offline compile/package path. Confirm `mvn -o verify`
-only once its pinned plugins/dependencies are provisioned. The deliverable
+**Target:** Java 17 under `java/`, with Maven 3.6.3+ and standard Maven
+layout. Run `cd java && mvn -B test` (or `mvn -B verify` to package and
+generate coverage). The pinned build/test dependencies come from Maven
+Central; production runtime support has no Maven dependencies. The deliverable
 must run without the gBASIC interpreter, original source files or JNI calls
 back to gBASIC. Clearly label any later external service or driver requirement.
 
@@ -12,8 +11,9 @@ back to gBASIC. Clearly label any later external service or driver requirement.
   `org.gbasic.migration.examples[.<domain>]` for examples, and
   `org.gbasic.migration.runtime` for compatibility types. Use PascalCase
   class names, stable directory packages and original source paths in deep
-  docs; resolve collisions before coding. Entry points use `main(String[] args)`;
-  libraries expose only the corresponding exports.
+  docs. The target names in `.migration/batches.json` are assigned once;
+  entry points use `main(String[] args)` and libraries expose the
+  corresponding exports.
 - **Numbers:** Preserve tagged exact `long`, exact `BigDecimal` with
   signed 64-bit mantissa and up to 18 decimal places, and IEEE 754 `double`.
   Keep decimal versus integer identity even when values compare equal.
@@ -52,3 +52,28 @@ back to gBASIC. Clearly label any later external service or driver requirement.
   seeds, clocks and temporary directories. Where there is no golden, capture
   a fixture-backed source baseline and document any nondeterminism. Mark
   unavailable evidence explicitly; a stub or an untested adapter is not a port.
+
+## Shared runtime and golden tests
+
+- `GbNumber`: use `parse`, `integer` and `inexact` for authored numbers;
+  use `calculate(op, right, warningSink)` for checked arithmetic and forward
+  warning 2112 through the port's diagnostic channel. `compare` returns
+  `UNORDERED` for NaN; Java object equality is not numeric equality.
+- `Money`: use `Unit.iso` for ordinary ISO currencies, or an explicit
+  `Unit(code, minorDigits)` when the source chooses a currency's exponent.
+  `text()` preserves guard digits; `GbPrint` uses minor-unit rendering.
+  The bootstrap does not supply the source currency register, rate table,
+  allocation API, or the historical currency catalog.
+- `GbDateTime` tracks display precision and clock-only values; `GbDuration`
+  keeps calendar and exact components distinct. Use Java time types for
+  civil/UTC calculations and add verified source-specific adapters only
+  when needed.
+- Use `GbPrint.print` (UTF-8, LF) or `GbPrint.format` for display; supply
+  ordered records (e.g. `LinkedHashMap`) and `List` arrays. The renderer
+  provides distinct `GbPrint.Missing.NOTHING` and `UNKNOWN`.
+- Save one JUnit test per port or batch, not a central test registry.
+  `GoldenTestSupport.assertStdout("examples/name.bas", Name::main, "arg")`
+  compares bytes against the same-stem tracked `.out`, resolved from the
+  repository root. Use `assertStdoutAgainst(Path, ...)` for alternate
+  fixtures. The in-process helper captures only stdout; use separate
+  tests for stdin, stderr, exit status, and filesystem side effects.

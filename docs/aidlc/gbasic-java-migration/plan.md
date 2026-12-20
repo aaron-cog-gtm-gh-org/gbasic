@@ -58,8 +58,8 @@ the exact-number, money, date, program layout, error and IO model. Build
 under `java/` with Maven and Java 17; pin build/test artifacts from Maven
 Central and keep the runtime dependency-free for the first wave.
 
-After explicit approval and its recorded commit, begin with the
-entire migration in strict wave order. Use accounting/money for early
+After explicit approval and its recorded commit, run the
+migration in strict wave order. Use accounting/money for early
 parity evidence without pausing the other independent batches. For each
 increment, first fan out deep docs; integrate the docs before assigning
 conversion children. Integrate on a wave branch, then assign a fresh
@@ -126,7 +126,7 @@ arbitrarily skipped dependencies.
 ## Tasks
 
 - [x] 1. Obtain explicit approval for Maven and all-wave migration; record approval in a signed commit before production/test changes.
-- [ ] 2. Scaffold `java/`, shared value types, and parity harness; publish independent conversion batches for each wave.
+- [x] 2. Scaffold `java/`, shared value types, and parity harness; publish independent conversion batches for each wave.
 - [ ] 3. Fan out Wave 0 deep docs and child conversions, including accounting/money leaves; settle per-program contracts and fixture commands.
 - [ ] 4. Run standalone checks and independent parity audit for Wave 0 before scaling.
 - [ ] 5. Sequence later waves through deep docs, conversion, integration and fresh parity audits. Schedule approved adapter tracks without bypassing dependencies.
