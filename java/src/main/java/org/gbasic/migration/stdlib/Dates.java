@@ -1,5 +1,8 @@
 package org.gbasic.migration.stdlib;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,6 +30,10 @@ public final class Dates {
     private static final String HOURS_LIMIT = "dates: business-hours arithmetic exceeded 10000 working days";
     private static final int BUSINESS_DAY_GUARD = 3700;
     private static final int SERIES_LIMIT = 10000;
+    private static final BigDecimal MINUTES_PER_HOUR = BigDecimal.valueOf(60);
+    private static final BigDecimal SECONDS_PER_HOUR = BigDecimal.valueOf(3600);
+    private static final BigDecimal DURATION_TOLERANCE = new BigDecimal("1e-9");
+    private static final MathContext DURATION_DIAGNOSTIC_PRECISION = new MathContext(10, RoundingMode.HALF_EVEN);
 
     private Dates() {}
 
@@ -217,10 +224,10 @@ public final class Dates {
                     open = candidateOpen;
                     close = candidateClose;
                 } else {
-                    if (timeMinutes(candidateOpen) > timeMinutes(open)) {
+                    if (timeMinutes(candidateOpen).compareTo(timeMinutes(open)) > 0) {
                         open = candidateOpen;
                     }
-                    if (timeMinutes(candidateClose) < timeMinutes(close)) {
+                    if (timeMinutes(candidateClose).compareTo(timeMinutes(close)) < 0) {
                         close = candidateClose;
                     }
                 }
@@ -243,9 +250,9 @@ public final class Dates {
         return Collections.unmodifiableMap(result);
     }
 
-    private static double timeMinutes(Object time) {
+    private static BigDecimal timeMinutes(Object time) {
         String[] parts = splitTime(time);
-        return part(parts, 0) * 60 + part(parts, 1);
+        return part(parts, 0).multiply(MINUTES_PER_HOUR).add(part(parts, 1));
     }
 
     public static GbNumber between(Object a, Object b, String unit) {
@@ -310,27 +317,32 @@ public final class Dates {
         } catch (IllegalArgumentException e) {
             throw clockError(e.getMessage(), 465, 9, located);
         }
-        double seconds = clockPart(parts, 0, 466, 33, located) * 3600
-                + clockPart(parts, 1, 466, 59, located) * 60;
+        BigDecimal seconds = clockPart(parts, 0, 466, 33, located).multiply(SECONDS_PER_HOUR)
+                .add(clockPart(parts, 1, 466, 59, located).multiply(MINUTES_PER_HOUR));
         if (parts.length > 2) {
-            seconds += clockPart(parts, 2, 468, 25, located);
+            seconds = seconds.add(clockPart(parts, 2, 468, 25, located));
         }
-        if (located) {
-            try {
-                return GbDuration.exactSeconds(1).scale(GbNumber.inexact(seconds), false);
-            } catch (IllegalArgumentException e) {
-                throw clockError(e.getMessage(), 470, 9, true);
-            }
+        BigDecimal whole = seconds.setScale(0, RoundingMode.HALF_UP);
+        BigDecimal tolerance = seconds.abs().max(BigDecimal.ONE).multiply(DURATION_TOLERANCE);
+        if (seconds.subtract(whole).abs().compareTo(tolerance) > 0
+                || whole.compareTo(BigDecimal.valueOf(Long.MIN_VALUE)) < 0
+                || whole.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) > 0) {
+            throw clockError("that duration would be " + durationDiagnosticSeconds(seconds)
+                    + " seconds, and a duration holds whole seconds; round the seconds first, such as (1 second) * round(n)",
+                    470, 9, located);
         }
-        long whole = seconds < 0 ? -Math.round(-seconds) : Math.round(seconds);
-        if (!Double.isFinite(seconds) || Math.abs(seconds - whole) > 1e-9 * Math.max(1, Math.abs(seconds))) {
-            throw error("that duration would be " + GbPrint.format(seconds)
-                    + " seconds, and a duration holds whole seconds; round the seconds first, such as (1 second) * round(n)");
-        }
-        return GbDuration.exactSeconds(whole);
+        return GbDuration.exactSeconds(whole.longValueExact());
     }
 
-    private static double clockPart(String[] parts, int index, int line, int column, boolean located) {
+    private static String durationDiagnosticSeconds(BigDecimal seconds) {
+        BigDecimal rounded = seconds.round(DURATION_DIAGNOSTIC_PRECISION).stripTrailingZeros();
+        int exponent = rounded.precision() - rounded.scale() - 1;
+        return exponent < -4 || exponent >= DURATION_DIAGNOSTIC_PRECISION.getPrecision()
+                ? rounded.movePointLeft(exponent).toPlainString() + String.format(Locale.ROOT, "e%+03d", exponent)
+                : rounded.toPlainString();
+    }
+
+    private static BigDecimal clockPart(String[] parts, int index, int line, int column, boolean located) {
         try {
             return part(parts, index);
         } catch (IllegalArgumentException e) {
@@ -803,12 +815,12 @@ public final class Dates {
         throw error("split expects a string");
     }
 
-    private static double part(String[] parts, int index) {
+    private static BigDecimal part(String[] parts, int index) {
         if (index >= parts.length) {
             throw error("array index out of range");
         }
         try {
-            return GbNumber.parse(parts[index]).doubleValue();
+            return new BigDecimal(parts[index].strip());
         } catch (NumberFormatException error) {
             throw error("number conversion failed: invalid numeric string");
         }

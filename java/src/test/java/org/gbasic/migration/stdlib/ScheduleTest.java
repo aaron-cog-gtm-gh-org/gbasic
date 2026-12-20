@@ -54,6 +54,15 @@ class ScheduleTest {
 
     // stdlib/schedule.bas:75-86
     @Test
+    void slotClockOffsetsCancelBeforeRounding() {
+        var cal = calendar("2500000000000.001:-150000000000000:32400.4", "10:00");
+        assertEquals(List.of(record("starts", parseCivil(MONDAY + " 09:00:04"),
+                        "ends", parseCivil(MONDAY + " 09:30:04"))),
+                Schedule.slots(MONDAY, Map.of("length", literal("30 minutes")), cal));
+    }
+
+    // stdlib/schedule.bas:75-86
+    @Test
     void schV03OversizedSlotIsEmptyAndNonAdvancingSlotHitsCap() {
         assertTrue(Schedule.slots(MONDAY, Map.of("length", literal("61 minutes")), ONE_HOUR).isEmpty());
         var zeros = Schedule.slots(MONDAY, Map.of("length", literal("0 seconds")), ONE_HOUR);
