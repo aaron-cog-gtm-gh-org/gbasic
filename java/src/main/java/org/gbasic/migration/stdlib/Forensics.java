@@ -1,10 +1,13 @@
 package org.gbasic.migration.stdlib;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiFunction;
+import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbValues;
@@ -22,8 +25,28 @@ public final class Forensics {
     private static final String[] M_WEIGHTS = {"0.920", "0.528", "0.404", "0.892", "0.115", "-0.172", "4.679", "-0.327"};
     private static final String[] Z_WEIGHTS = {"6.56", "3.26", "6.72", "1.05"};
     private static final String[] Z_CLASSIC_WEIGHTS = {"1.2", "1.4", "3.3", "0.6", "1.0"};
+    private static final String DEFAULT_SOURCE = "stdlib/forensics.bas";
+    private static final ThreadLocal<Diagnostics> DIAGNOSTICS = new ThreadLocal<>();
+
+    private record Diagnostics(String source, Set<String> warned) {}
 
     private Forensics() {}
+
+    public static void withSourcePath(String source, Runnable program) {
+        Diagnostics previous = DIAGNOSTICS.get();
+        DIAGNOSTICS.set(new Diagnostics(source, new HashSet<>()));
+        try {
+            program.run();
+        } finally {
+            if (previous == null) DIAGNOSTICS.remove();
+            else DIAGNOSTICS.set(previous);
+        }
+    }
+
+    private static String sourceLocation(int line, int column) {
+        Diagnostics diagnostics = DIAGNOSTICS.get();
+        return (diagnostics == null ? DEFAULT_SOURCE : diagnostics.source) + ":" + line + ":" + column;
+    }
 
     private static Object field(Map<?, ?> map, Object key) {
         return map.containsKey(key) ? map.get(key) : UNKNOWN;
@@ -42,6 +65,9 @@ public final class Forensics {
         if (a == UNKNOWN || b == UNKNOWN) return UNKNOWN;
         GbNumber left = num(a), right = num(b);
         return left.calculate(op, right, code -> {
+            Diagnostics diagnostics = DIAGNOSTICS.get();
+            String location = sourceLocation(line, column);
+            if (diagnostics != null && !diagnostics.warned.add(location + " " + code)) return;
             String operation = switch (op) {
                 case ADD -> "sum";
                 case SUBTRACT -> "difference";
@@ -51,7 +77,7 @@ public final class Forensics {
                     ? "integers" : "numbers";
             GbPrint.print(System.err, "warning: this " + operation + " of two exact " + kind
                     + " does not fit a whole number the runtime can hold, so the answer is approximate from here on"
-                    + " at stdlib/forensics.bas:" + line + ":" + column + " [" + code + "]");
+                    + " at " + location + " [" + code + "]");
         });
     }
 
@@ -287,6 +313,13 @@ public final class Forensics {
 
     private static Object row(List<?> column, int i) { return i < column.size() ? column.get(i) : UNKNOWN; }
 
+    private static Object requiredRow(List<?> column, int i, int line, int sourceColumn) {
+        if (i >= column.size()) {
+            throw new GbError("runtime error at " + sourceLocation(line, sourceColumn) + ": array index out of range");
+        }
+        return column.get(i);
+    }
+
     private static boolean itemHit(Object cell, String code) {
         if (!(cell instanceof String items)) return false;
         for (String token : items.split(",")) if (token.strip().startsWith(code)) return true;
@@ -302,8 +335,9 @@ public final class Forensics {
             return forms.get(i) instanceof String form && form.startsWith("8-K") && itemHit(row(items, i), code);
         }
 
-        void append(Frame out, String kind, int i, String detail) {
-            out.append(kind, filed.get(i), accession.get(i), row(periods, i), detail);
+        void append(Frame out, String kind, int i, String detail, int line) {
+            out.append(kind, requiredRow(filed, i, line, 37),
+                    requiredRow(accession, i, line + 1, 35), row(periods, i), detail);
         }
     }
 
@@ -316,25 +350,28 @@ public final class Forensics {
         var s = new Submissions(frame);
         var out = new Frame("kind", "date", "accession", "period", "detail");
         for (int i = 0; i < s.forms.size(); i++) {
-            if (s.forms.get(i) instanceof String form && form.startsWith("NT ")) s.append(out, "nt_filing", i, "late filing: " + form);
+            if (s.forms.get(i) instanceof String form && form.startsWith("NT ")) s.append(out, "nt_filing", i, "late filing: " + form, 738);
         }
         for (int i = 0; i < s.forms.size(); i++) {
             Object form = s.forms.get(i);
-            if ("10-K/A".equals(form) || "10-Q/A".equals(form)) s.append(out, "amendment", i, "amended financials: " + form);
+            if ("10-K/A".equals(form) || "10-Q/A".equals(form)) s.append(out, "amendment", i, "amended financials: " + form, 752);
         }
-        for (int i = 0; i < s.forms.size(); i++) if (s.item(i, "4.01")) s.append(out, "auditor_change", i, "8-K 4.01 auditor change");
+        for (int i = 0; i < s.forms.size(); i++) if (s.item(i, "4.01")) s.append(out, "auditor_change", i, "8-K 4.01 auditor change", 765);
         for (int i = 0; i < s.forms.size(); i++) {
-            if (s.item(i, "4.02")) s.append(out, "non_reliance", i, "8-K 4.02 non-reliance on prior financials");
+            if (s.item(i, "4.02")) s.append(out, "non_reliance", i, "8-K 4.02 non-reliance on prior financials", 778);
         }
         record Candidate(int index, long day) {}
         List<Candidate> candidates = new ArrayList<>();
         for (int i = 0; i < s.forms.size(); i++) {
-            if (s.item(i, "5.02") && s.filed.get(i) instanceof String filed) candidates.add(new Candidate(i, civilDays(filed)));
+            if (s.item(i, "5.02") && requiredRow(s.filed, i, 791, 90) instanceof String filed) {
+                candidates.add(new Candidate(i, civilDays(filed)));
+            }
         }
         for (Candidate a : candidates) {
             int near = 1;
             for (Candidate b : candidates) if (a != b && Math.abs(a.day - b.day) <= windowDays) near++;
-            if (near >= 2) s.append(out, "officer_exodus", a.index, "5.02 officer change clustered (" + near + " within " + windowDays + "d)");
+            if (near >= 2) s.append(out, "officer_exodus", a.index,
+                    "5.02 officer change clustered (" + near + " within " + windowDays + "d)", 812);
         }
         return out;
     }
