@@ -40,7 +40,7 @@ public final class Example02WhereAValueCameFrom {
                 + " bytes at offset " + GbPrint.format(field(record, "byte_offset", 26, 75)));
         GbPrint.print("");
 
-        var layout = FinioNacha.layoutFor((String) kind);
+        var layout = FinioNacha.layoutFor(kind);
         for (String concept : List.of("individual_name", "amount", "trace_number")) {
             var value = GbOps.index(field(record, "fields", 33, 17), concept, site(33, 23));
             var source = Finio.sourceValue(doc.source(), layout, GbOps.number(index).exactValue().intValueExact(), concept);

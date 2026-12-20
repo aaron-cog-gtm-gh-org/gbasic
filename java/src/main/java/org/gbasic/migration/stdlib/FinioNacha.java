@@ -1,5 +1,7 @@
 package org.gbasic.migration.stdlib;
 
+import org.gbasic.migration.runtime.GbOps;
+import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbText;
 import org.gbasic.migration.runtime.Money;
 
@@ -158,6 +160,10 @@ public final class FinioNacha {
     }
 
     public static List<Finio.Field> layoutFor(String kind) {
+        return layoutFor((Object) kind);
+    }
+
+    private static List<Finio.Field> layoutForKnownKind(String kind) {
         return switch (kind) {
             case "file_header" -> layoutFileHeader();
             case "batch_header" -> layoutBatchHeader();
@@ -167,6 +173,20 @@ public final class FinioNacha {
             case "file_control" -> layoutFileControl();
             default -> throw new IllegalArgumentException("finio_nacha: no layout for record kind '" + kind + "'");
         };
+    }
+
+    public static List<Finio.Field> layoutFor(Object kind) {
+        for (int i = 0; i < RECORD_KINDS.size() - 1; i++) {
+            String candidate = RECORD_KINDS.get(i);
+            int line = 193 + 3 * i;
+            var site = new GbOps.Site("stdlib/finio_nacha.bas", line, 13);
+            if (GbOps.condition(GbOps.compare(GbOps.Comparison.EQ, kind, candidate, site),
+                    new GbOps.Site(site.source(), line, 5))) {
+                return layoutForKnownKind(candidate);
+            }
+        }
+        throw new GbOps.Site("stdlib/finio_nacha.bas", 211, 5)
+                .error(2000, "finio_nacha: no layout for record kind '" + GbPrint.format(kind) + "'");
     }
 
     public static int recordLength() {

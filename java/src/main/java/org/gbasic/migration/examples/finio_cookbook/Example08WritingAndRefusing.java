@@ -31,7 +31,7 @@ public final class Example08WritingAndRefusing {
         GbPrint.print("");
 
         for (String name : List.of("payments.xml", "long_name.xml", "mixed_currency.xml")) {
-            var doc = read(registry, name);
+            var doc = read(registry, name, site(34, 9));
             var classification = GbOps.libraryCall("finio", "classify_write", site(35, 9),
                     () -> Finio.classifyWrite(registry, doc));
             GbPrint.print(name + "  ->  " + field(classification, "classification", 36, 37));
@@ -50,13 +50,13 @@ public final class Example08WritingAndRefusing {
             GbPrint.print("");
         }
 
-        var longName = read(registry, "long_name.xml");
+        var longName = read(registry, "long_name.xml", site(54, 5));
         var lossy = Finio.writeText(registry, longName, true);
         GbPrint.print("long_name.xml written with allow_lossy: " + lossy.text().bytes().length + " bytes");
         GbPrint.print("  classification stays " + lossy.classification()
                 + ", loss notes " + GbOps.count(lossy.loss(), site(59, 42)));
 
-        var mixed = read(registry, "mixed_currency.xml");
+        var mixed = read(registry, "mixed_currency.xml", site(62, 5));
         try {
             Finio.writeText(registry, mixed, true);
         } catch (GbRuntimeException error) {
@@ -66,11 +66,14 @@ public final class Example08WritingAndRefusing {
         GbPrint.print("mixed_currency.xml with allow_lossy: WROTE IT (this would be a bug)");
     }
 
-    private static Finio.Document read(Finio.Registry registry, String name) {
+    private static Finio.Document read(Finio.Registry registry, String name, GbOps.Site caller) {
         try {
             return Finio.readFile(registry, Path.of("tests/finio/pain", name), Map.of());
         } catch (Finio.ReadException error) {
             throw new GbRuntimeException(error.code(), error.getMessage(), error.source(), error.line(), error.column());
+        } catch (GbRuntimeException error) {
+            throw error.addCallerFrame(new GbRuntimeException.Frame("main", null,
+                    caller.source(), caller.line(), caller.column()));
         }
     }
 

@@ -3,6 +3,8 @@ package org.gbasic.migration.stdlib;
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbOps;
+import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbValues;
 import org.gbasic.migration.runtime.Money;
@@ -118,7 +120,11 @@ public final class FinioRegistry {
     }
 
     public static List<Map<String, Object>> all(List<?> adapters) {
-        var out = new ArrayList<Map<String, Object>>();
+        return all((Object) adapters).stream().map(row -> copyRecord((Map<?, ?>) row)).toList();
+    }
+
+    public static List<Object> all(Object adapters) {
+        var out = new ArrayList<>();
         var ids = new ArrayList<>();
         for (var entry : queue()) {
             Finio.checkRegistryEntry(entry);
@@ -129,7 +135,7 @@ public final class FinioRegistry {
             ids.add(id);
             out.add(entry);
         }
-        for (Object adapter : adapters) {
+        for (Object adapter : GbOps.iterable(adapters, site(294, 5))) {
             Object entry = adapter instanceof Finio.Adapter a ? a.registryEntry()
                     : field(adapter, "registry_entry", 295, 14, 295, 9);
             Object id = field(entry, "id", 296, 27, 296, 9);
@@ -138,19 +144,23 @@ public final class FinioRegistry {
                         + "' is in the queue AND has an adapter -- an implemented format's entry belongs with its adapter, and two copies drift");
             }
             ids.add(id);
-            out.add(copyRecord((Map<?, ?>) entry));
+            out.add(copyValue(entry));
         }
         return List.copyOf(out);
     }
 
     public static Map<String, List<Object>> byAcquisitionClass(List<? extends Map<String, ?>> entries) {
+        return byAcquisitionClass((Object) entries);
+    }
+
+    public static Map<String, List<Object>> byAcquisitionClass(Object entries) {
         var out = new LinkedHashMap<String, List<Object>>();
         for (String acquisitionClass : Finio.acquisitionClasses()) {
             out.put(acquisitionClass, new ArrayList<>());
         }
-        for (var entry : entries) {
-            Object acquisitionClass = field(entry, "acquisition_class", 311, 21);
-            Object id = field(entry, "id", 311, 43);
+        for (Object entry : GbOps.iterable(entries, site(310, 5))) {
+            Object id = field(entry, "id", 311, 43, 311, 9);
+            Object acquisitionClass = field(entry, "acquisition_class", 311, 21, 311, 9);
             if (!(acquisitionClass instanceof String key)) {
                 throw error(1003, 311, 9, "assignment index expects array[number] or record[string]");
             }
@@ -164,9 +174,13 @@ public final class FinioRegistry {
     }
 
     public static List<Object> implementable(List<? extends Map<String, ?>> entries) {
+        return implementable((Object) entries);
+    }
+
+    public static List<Object> implementable(Object entries) {
         var out = new ArrayList<>();
-        for (var entry : entries) {
-            Object permission = field(entry, "implementation_allowed", 324, 13);
+        for (Object entry : GbOps.iterable(entries, site(323, 5))) {
+            Object permission = field(entry, "implementation_allowed", 324, 13, 324, 37);
             if (permission == UNKNOWN) {
                 throw error(1003, 324, 9, "unknown cannot be used as a condition");
             }
@@ -176,20 +190,26 @@ public final class FinioRegistry {
             if (permission instanceof GbDateTime) {
                 throw error(1003, 324, 37, "date/time comparison requires date/time values");
             }
-            if (sameValue(permission, true) && IMPLEMENTABLE.contains(field(entry, "acquisition_class", 325, 67))) {
-                out.add(field(entry, "id", 326, 30));
+            if (sameValue(permission, true) && IMPLEMENTABLE.contains(field(entry, "acquisition_class", 325, 67, 325, 13))) {
+                out.add(field(entry, "id", 326, 30, 326, 17));
             }
         }
         return List.copyOf(out);
     }
 
     public static List<Map<String, Object>> blocked(List<? extends Map<String, ?>> entries) {
+        return blocked((Object) entries);
+    }
+
+    public static List<Map<String, Object>> blocked(Object entries) {
         var out = new ArrayList<Map<String, Object>>();
-        for (var entry : entries) {
-            Object acquisitionClass = field(entry, "acquisition_class", 337, 74);
+        for (Object entry : GbOps.iterable(entries, site(336, 5))) {
+            Object acquisitionClass = field(entry, "acquisition_class", 337, 74, 337, 9);
             if (BLOCKED.contains(acquisitionClass)) {
-                Object why = entry.containsKey("blocked_by") ? entry.get("blocked_by") : "";
-                out.add(record("id", field(entry, "id", 342, 32), "acquisition_class", acquisitionClass, "blocked_by", why));
+                Object why = entry instanceof Map<?, ?> row && row.containsKey("blocked_by")
+                        ? GbOps.field(entry, "blocked_by", site(340, 24)) : "";
+                out.add(record("id", field(entry, "id", 342, 32, 342, 13),
+                        "acquisition_class", acquisitionClass, "blocked_by", why));
             }
         }
         return List.copyOf(out);
@@ -206,16 +226,21 @@ public final class FinioRegistry {
     }
 
     public static Map<String, Object> coverage(List<? extends Map<String, ?>> entries) {
+        return coverage((Object) entries);
+    }
+
+    public static Map<String, Object> coverage(Object entries) {
         var families = new ArrayList<>();
-        for (var entry : entries) {
-            Object family = field(entry, "family", 369, 32);
+        var rows = GbOps.iterable(entries, site(368, 5));
+        for (Object entry : rows) {
+            Object family = field(entry, "family", 369, 32, 369, 9);
             if (!contains(families, family)) {
                 families.add(family);
             }
         }
         int domains = designDomains().size();
-        return record("entries", entries.size(), "families_present", List.copyOf(families), "design_domains", domains,
-                "note", "§14 names " + domains + " candidate domains. This registry holds " + entries.size() + " formats across "
+        return record("entries", rows.size(), "families_present", List.copyOf(families), "design_domains", domains,
+                "note", "§14 names " + domains + " candidate domains. This registry holds " + rows.size() + " formats across "
                         + families.size() + " families. Formats named in §14 and absent here are absent because nobody has looked, not because they were ruled out.");
     }
 
@@ -266,18 +291,16 @@ public final class FinioRegistry {
         return value;
     }
 
-    private static Object field(Map<String, ?> record, String key, int line, int column) {
-        return field(record, key, line, column, line, column);
+    private static Object field(Object record, String key, int line, int column, int statementLine, int statementColumn) {
+        try {
+            return GbOps.field(record, key, site(line, column), site(statementLine, statementColumn));
+        } catch (GbRuntimeException error) {
+            throw error(error.code(), error.line(), error.column(), error.getMessage());
+        }
     }
 
-    private static Object field(Object record, String key, int line, int column, int statementLine, int statementColumn) {
-        if (!(record instanceof Map<?, ?> fields)) {
-            throw error(1003, statementLine, statementColumn, "field access expects a record");
-        }
-        if (!fields.containsKey(key)) {
-            throw error(1003, line, column, "unknown record field: " + key);
-        }
-        return fields.get(key);
+    private static GbOps.Site site(int line, int column) {
+        return new GbOps.Site(SOURCE, line, column);
     }
 
     private static boolean contains(List<?> values, Object value) {

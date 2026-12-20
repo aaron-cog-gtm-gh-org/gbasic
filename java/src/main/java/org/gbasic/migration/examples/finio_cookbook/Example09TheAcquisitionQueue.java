@@ -1,10 +1,13 @@
 package org.gbasic.migration.examples.finio_cookbook;
 
+import java.util.List;
 import java.util.stream.Collectors;
 
+import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.stdlib.Finio;
 import org.gbasic.migration.stdlib.FinioAll;
 import org.gbasic.migration.stdlib.FinioRegistry;
@@ -15,7 +18,22 @@ public final class Example09TheAcquisitionQueue {
     private Example09TheAcquisitionQueue() {}
 
     public static void main(String[] args) {
-        var entries = FinioRegistry.all(FinioAll.adapters());
+        try {
+            run(FinioAll.adapters());
+        } catch (GbRuntimeException error) {
+            GbPrint.print(System.err, error.diagnostic());
+            System.exit(1);
+        }
+    }
+
+    static void run(Object adapters) {
+        List<Object> entries;
+        try {
+            entries = FinioRegistry.all(adapters);
+        } catch (GbError error) {
+            throw new GbRuntimeException((int) error.code(), error.getMessage(), error.source(),
+                    (int) error.line(), (int) error.column());
+        }
 
         GbPrint.print("-- what the queue holds");
         var coverage = FinioRegistry.coverage(entries);

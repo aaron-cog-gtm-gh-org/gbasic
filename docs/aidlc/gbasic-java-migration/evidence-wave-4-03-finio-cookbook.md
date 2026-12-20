@@ -5,25 +5,36 @@
 - Batch: `wave-4-03-finio-cookbook`, under the approved [gBASIC-to-Java plan](plan.md).
 - Branch: `devin/java-migration-wave-4-03-finio-cookbook`; merge target: `devin/1797735878-java-migration`. The target was at Wave 3 closeout `4554ab36e2b69ed88a8d2261a26b5c929f7d6d53` at final verification; merging it was a no-op.
 - Only examples 02, 07, 08, 09 and 10 were ported. Each has a Java 17 entry point in `org.gbasic.migration.examples.finio_cookbook` and a corresponding source-cited spec in `docs/specs/`. Java does not load BASIC sources or invoke the interpreter. No original BASIC sources, fixtures or goldens changed.
-- The ports reuse the integrated FINIO classes. Two shared changes are limited to the native source positions for write refusals in `Finio.writeText` and byte-safe decoding of NACHA field slices in `FinioNacha`.
+- The ports reuse the integrated FINIO classes. The follow-up adds general-value entry points and native diagnostic sites for layout, provenance, registry and watch operations. It also preserves the XML reader's caller frame on malformed input.
 
 ## Native differences and rule-to-test mapping
 
-Each tracked run matched the original stdout golden byte for byte, with empty stderr and exit 0. The 18 CLI rows were also compared on altered fixtures: each matched native stdout bytes, stderr bytes and exit status. The remaining rows were checked by Java callers in the same JUnit matrix.
+Each tracked run matched the original stdout golden byte for byte, with empty stderr and exit 0. The matrix has 30 CLI rows, including 12 file mutations: BOM, invalid UTF-8, truncation and wrong format for ACH (examples 02 and 07) and Pain.001 XML (example 08). The CLI runner compares stdout and stderr bytes and exit status. The remaining rows use direct Java callers in the same JUnit matrix.
 
 | Program | Behavior and evidence |
 |---|---|
-| 02, Where a value came from | 8 CLI rows: tracked provenance values/raw slices; changed and invalid ACH amount; malformed name byte; unrecognised content and alternate adapter; missing file and directory. The malformed-name case caught replacement of the raw byte by Java's default decoder; the byte-safe decoder restored parity. |
-| 07, What was not claimed | 5 CLI rows: no coverage gaps with complete layouts, the removed 22-byte field at offset 54, retained uninterpreted bytes/loss note, and alternate missing, directory, unrecognised and already-uninterpreted input. |
-| 08, Writing and refusing | 3 CLI rows: tracked classifications, missing first payment and replacement of the mixed-currency fixture with a representable document. Another 5 direct write rows compare artifact bytes for representable and allowed lossy writes and no artifact on refusal. Native captures pin lossy refusal at `stdlib/finio.bas:1002:9` and impossible refusal at `stdlib/finio.bas:998:9`; the impossible case refuses both with and without override. |
-| 09, The acquisition queue | 1 CLI row: source provenance, acquisition class and blocked/implementable sets, redistribution permissions, and independent state/capability axes; the native registry suite also exercises registry rules. |
+| 02, Where a value came from | 12 CLI rows: tracked provenance values/raw slices; changed and invalid ACH amount; malformed name byte; unrecognised content and alternate adapter; missing file and directory; four ACH file mutations. |
+| 07, What was not claimed | 9 CLI rows: coverage gaps, retained uninterpreted bytes/loss note, missing, directory, unrecognised and already-uninterpreted input, and four ACH file mutations. |
+| 08, Writing and refusing | 7 CLI rows: tracked classifications, missing first payment, replacement of the mixed-currency fixture with a representable document, and four XML file mutations. Another 5 direct write rows compare artifact bytes for representable and allowed lossy writes and no artifact on refusal. Native captures pin lossy refusal at `stdlib/finio.bas:1002:9` and impossible refusal at `stdlib/finio.bas:998:9`; the impossible case refuses both with and without override. |
+| 09, The acquisition queue | 1 tracked CLI row and 6 injected registries: queue-only, NACHA-only, reordered BAI2/NACHA, an added vendor entry, a queue ID clash and an adapter ID clash. The native registry suite independently checks the wider registry contract. |
 | 10, Keeping them current | 1 CLI row: baseline/unchanged/changed/unavailable checks, repeated observations, printed refusal, queue order and dormant exclusions. Another 126 observation rows exercise six fields and a kind/detail precedence case with 18 inputs each, including unknown, nothing, array, record, string, USD/EUR Money, exact integer/decimal, binary64, wide counts, absent fields and the ASCII/multibyte byte limit. |
 
-`FinioCookbookTest` reads `java/src/test/resources/wave-4-03-native.tsv`; watch/write Java callers compare native-captured structured code, source, line, column and exact message on refusal. CLI rows compare formatted diagnostics; their native JSON is retained in the TSV. The matrix covers 149 cases (18 CLI + 126 observation + 5 write). The standalone harness reported:
+`FinioCookbookTest` reads `java/src/test/resources/wave-4-03-native.tsv`. Direct callers compare native-captured structured code, source, line, column and exact message on refusal. CLI rows compare formatted diagnostics; their native JSON is retained in the TSV. The standalone harness reported:
 
 ```text
-Captured 149 native cases; CLI mismatches=0 raw Java exceptions=0
+Captured 1634 native cases; CLI mismatches=0 raw Java exceptions=0
 ```
+
+| Direct call | Cases | Direct call | Cases |
+|---|---:|---|---:|
+| `Finio.describeLocation` | 287 | `Finio.sourceValue` | 265 |
+| `Finio.layout` | 106 | `Finio.sourceText` | 35 |
+| `FinioNacha.layoutFor` | 17 | `Finio.writeText` (artifact probes) | 5 |
+| `FinioRegistry.all` | 70 | `FinioRegistry.coverage` | 52 |
+| `FinioRegistry.byAcquisitionClass` | 88 | `FinioRegistry.implementable` | 88 |
+| `FinioRegistry.blocked` | 88 | `FinioWatch.source` | 124 |
+| `FinioWatch.check` | 177 | `FinioWatch.observationsFor` | 70 |
+| `FinioWatch.observation` | 126 | | |
 
 ## Reproduction
 
@@ -48,11 +59,11 @@ Use a new output directory outside the checkout. The generator sets `GBASIC_PATH
 `cd java && env -u JDK_JAVA_OPTIONS mvn -B verify`:
 
 ```text
-[INFO] Tests run: 8929, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 10414, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
 
-The 149 FINIO cookbook tests all passed. JaCoCo reported 244/249 lines and 47/48 branches covered across the five example classes.
+The 1,634 FINIO cookbook tests finished with zero failures and zero errors.
 
 ```text
 run_finio_cookbook: PASS=30 SKIP=0
@@ -77,6 +88,6 @@ Valgrind tiers in the registry, watch, and NACHA suites skipped because Valgrind
 
 ## Limits and rollback
 
-- No assigned program was deferred or blocked on an adapter dependency. The comparison is scoped to the fixture paths above, not an exhaustive differential audit of the reused adapters' public APIs. In particular, example 09 has no user-supplied registry input in the executable; its Java CLI comparison is the tracked registry only, and the native registry suite covers other registry inputs independently. The type matrix is for the public observation constructor, not a cross-product over every reused library function.
+- The follow-up does not yet cover the full requested cross-product. `Finio.coverage`, `readFile`, `readText`, `classifyWrite`, `writeText`, `FinioWatch.observe` and `reviewQueue` have fixture coverage but not a full top-level and nested type matrix. The six injected registries cover the reporting path and duplicate refusals, but do not reproduce all 28 native registry assertions against non-builtin entries; in particular, they do not validate custom-entry evidence and citation completeness.
 - Revert the batch commits to roll back the standalone ports, specs and narrowly scoped shared fixes. The original examples remain runnable throughout.
 - AI disclosure: authored by Devin under the approved migration plan; human review is required before merge.

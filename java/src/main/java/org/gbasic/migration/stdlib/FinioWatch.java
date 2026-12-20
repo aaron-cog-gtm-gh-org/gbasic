@@ -5,7 +5,9 @@ import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbDuration;
 import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbValues;
 import org.gbasic.migration.runtime.Money;
 
@@ -55,30 +57,35 @@ public final class FinioWatch {
     }
 
     public static Map<String, Object> check(Map<String, ?> src, Object observed, Object today) {
+        return check((Object) src, observed, today);
+    }
+
+    public static Map<String, Object> check(Object src, Object observed, Object today) {
         String label = "finio_watch.check observed";
         var opts = options(observed, label, "ok", "content", "message");
         Object ok = required(opts, "ok", label);
         condition(ok, 75, 5);
         if (!equal(ok, true, 75, 11)) {
-            Object reference = field(src, "reference", 77, 32);
-            return record("finding", "unreachable", "reference", reference, "watching", field(src, "watching", 78, 31),
+            Object reference = field(src, "reference", 77, 32, 76, 9);
+            return record("finding", "unreachable", "reference", reference, "watching", field(src, "watching", 78, 31, 76, 9),
                     "checked", today, "why", opts.containsKey("message") ? opts.get("message") : "the caller did not say why",
                     "means", "this watch is not working; it says nothing about whether " + text(reference) + " has moved");
         }
         String seen = fingerprint(required(opts, "content", label));
-        if (!src.containsKey("last_seen")) {
-            return record("finding", "first_sight", "reference", field(src, "reference", 86, 56),
-                    "watching", field(src, "watching", 86, 81), "checked", today, "fingerprint", seen,
+        if (!(src instanceof Map<?, ?> source)) throw runtimeError(85, 5, "has: first argument must be a record");
+        if (!source.containsKey("last_seen")) {
+            return record("finding", "first_sight", "reference", field(source, "reference", 86, 56),
+                    "watching", field(source, "watching", 86, 81), "checked", today, "fingerprint", seen,
                     "means", "nothing was known about this source before; this is the baseline");
         }
-        Object previous = src.get("last_seen");
+        Object previous = field(source, "last_seen", 90, 11);
         condition(previous, 90, 5);
         if (equal(previous, seen, 90, 22)) {
-            return record("finding", "unchanged", "reference", field(src, "reference", 91, 54),
-                    "watching", field(src, "watching", 91, 79), "checked", today, "fingerprint", seen, "means", "");
+            return record("finding", "unchanged", "reference", field(source, "reference", 91, 54),
+                    "watching", field(source, "watching", 91, 79), "checked", today, "fingerprint", seen, "means", "");
         }
-        Object reference = field(src, "reference", 94, 48);
-        Object watching = field(src, "watching", 94, 73);
+        Object reference = field(source, "reference", 94, 48);
+        Object watching = field(source, "watching", 94, 73);
         return record("finding", "changed", "reference", reference, "watching", watching,
                 "checked", today, "fingerprint", seen, "was", previous, "means", watching);
     }
@@ -151,12 +158,22 @@ public final class FinioWatch {
 
     public static List<Map<String, Object>> observationsFor(Map<String, ? extends Map<String, ?>> log, Object adapter,
                                                             Consumer<String> warning) {
-        var out = new ArrayList<Map<String, Object>>();
-        for (var entry : log.values()) {
-            Object observed = field(entry, "adapter", 211, 18);
+        return observationsFor((Object) log, adapter, warning).stream()
+                .map(row -> copyRecord((Map<?, ?>) row)).toList();
+    }
+
+    public static List<?> observationsFor(Object log, Object adapter) {
+        return observationsFor(log, adapter, System.err::println);
+    }
+
+    private static List<?> observationsFor(Object log, Object adapter, Consumer<String> warning) {
+        if (!(log instanceof Map<?, ?> entries)) throw runtimeError(210, 5, "keys: argument must be a record");
+        var out = new ArrayList<>();
+        for (var entry : entries.values()) {
+            Object observed = field(entry, "adapter", 211, 18, 211, 27);
             condition(observed, 211, 9);
             condition(adapter, 211, 9);
-            if (equal(observed, adapter, 211, 27, warning)) out.add(copyRecord(entry));
+            if (equal(observed, adapter, 211, 27, warning)) out.add(copyValue(entry));
         }
         return List.copyOf(out);
     }
@@ -262,8 +279,16 @@ public final class FinioWatch {
     }
 
     private static Object field(Map<?, ?> map, String key, int line, int column) {
-        if (!map.containsKey(key)) throw runtimeError(line, column, "unknown record field: " + key);
-        return map.get(key);
+        return field(map, key, line, column, line, column);
+    }
+
+    private static Object field(Object record, String key, int line, int column, int statementLine, int statementColumn) {
+        try {
+            return GbOps.field(record, key, new GbOps.Site(SOURCE, line, column),
+                    new GbOps.Site(SOURCE, statementLine, statementColumn));
+        } catch (GbRuntimeException error) {
+            throw runtimeError(error.line(), error.column(), error.getMessage());
+        }
     }
 
     private static Map<String, Object> record(Object... fields) {

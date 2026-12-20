@@ -31,4 +31,6 @@ Exact stdout including spacing, blank lines and final LF is in [the tracked orac
 
 ## Scope and risks
 
+The Java test entry point accepts an injected adapter collection without changing the CLI contract. Differential fixtures cover queue-only, adapter subsets, a custom vendor entry and both ID clashes. The native suite's full entry-validation and citation assertions are not duplicated against custom entries by these example tests.
+
 Comments are explanatory, not executable. No PRO/5 channels, IOLIST, ENTER or STBL apply. Adapter internals are existing ports, not new example implementations.

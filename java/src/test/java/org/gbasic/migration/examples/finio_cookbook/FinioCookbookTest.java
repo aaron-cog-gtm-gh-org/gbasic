@@ -6,11 +6,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.lang.management.ManagementFactory;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,9 +26,12 @@ import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbText;
+import org.gbasic.migration.runtime.GbWarnings;
 import org.gbasic.migration.runtime.Money;
 import org.gbasic.migration.stdlib.Finio;
 import org.gbasic.migration.stdlib.FinioAll;
+import org.gbasic.migration.stdlib.FinioNacha;
+import org.gbasic.migration.stdlib.FinioRegistry;
 import org.gbasic.migration.stdlib.FinioWatch;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
@@ -59,7 +66,196 @@ class FinioCookbookTest {
             case "cli" -> cli(cwd, row);
             case "watch" -> watch(row);
             case "write" -> write(cwd, row);
+            case "registry" -> registry(row);
+            case "call" -> call(row);
             default -> throw new AssertionError(row[0]);
+        }
+    }
+
+    private static void call(String[] row) {
+        var stderr = new ByteArrayOutputStream();
+        PrintStream previous = System.err;
+        try (var capture = new PrintStream(stderr, true, StandardCharsets.UTF_8)) {
+            System.setErr(capture);
+            GbWarnings.inNewRun(() -> call(row, stderr));
+        } finally {
+            System.setErr(previous);
+        }
+    }
+
+    private static void call(String[] row, ByteArrayOutputStream stderr) {
+        String[] target = row[2].split("/", 2);
+        String position = target[1];
+        Object value = "missing".equals(row[1]) ? null : value(row[1]);
+        try {
+            Object result = switch (target[0]) {
+                case "layout_for" -> FinioNacha.layoutFor(value).stream().map(field ->
+                        record("concept", field.concept(), "offset", field.offset(), "length", field.length())).toList();
+                case "source_text" -> Finio.sourceText(position.equals("source") ? value : record("text", value));
+                case "source_value" -> sourceValue(position, value);
+                case "layout" -> Finio.layout(switch (position) {
+                    case "fields" -> value;
+                    case "row" -> List.of(value);
+                    default -> {
+                        var field = record("concept", "sample", "offset", 0, "length", 2);
+                        mutate(field, position.split("\\+")[0], value);
+                        if (position.equals("offset+length")) field.put("length", List.of());
+                        yield List.of(field);
+                    }
+                });
+                case "describe_location" -> Finio.describeLocation(location(position, value));
+                case "watch_source" -> {
+                    var detail = record("reference", "source", "watching", "change");
+                    if (position.equals("reference+watching")) {
+                        mutate(detail, "reference", value);
+                        detail.remove("watching");
+                    } else if (!position.equals("kind") && !position.equals("detail")) {
+                        mutate(detail, position, value);
+                    }
+                    yield FinioWatch.source(position.equals("kind") ? value : "document",
+                            position.equals("detail") ? value : detail);
+                }
+                case "watch_check" -> {
+                    var source = record("reference", "source", "watching", "change");
+                    var observed = record("ok", !position.equals("message"), "content", "payload");
+                    switch (position) {
+                        case "reference", "watching", "last_seen" -> mutate(source, position, value);
+                        case "ok", "content", "message" -> mutate(observed, position, value);
+                        case "ok+content" -> {
+                            mutate(observed, "ok", value);
+                            observed.remove("content");
+                        }
+                        default -> { }
+                    }
+                    yield FinioWatch.check(position.equals("src") ? value : source,
+                            position.equals("observed") ? value : observed,
+                            position.equals("today") ? value : "2026-09-16");
+                }
+                case "watch_observations_for" -> {
+                    var item = record("adapter", "sample");
+                    if (position.equals("log.adapter")) mutate(item, "adapter", value);
+                    var log = record();
+                    mutate(log, "sample", position.equals("log.row") ? value : item);
+                    yield FinioWatch.observationsFor(position.equals("log") ? value : log,
+                            position.equals("adapter") ? value : "sample");
+                }
+                case "registry_all" -> FinioRegistry.all(registryInput(target[0], position, value));
+                case "registry_coverage" -> FinioRegistry.coverage(registryInput(target[0], position, value));
+                case "registry_group" -> FinioRegistry.byAcquisitionClass(registryInput(target[0], position, value));
+                case "registry_implementable" -> FinioRegistry.implementable(registryInput(target[0], position, value));
+                case "registry_blocked" -> FinioRegistry.blocked(registryInput(target[0], position, value));
+                default -> throw new AssertionError(target[0]);
+            };
+            assertStreams(row, GbText.encodeUtf8(GbPrint.format(result) + "\n"), stderr.toByteArray(), 0);
+        } catch (GbRuntimeException error) {
+            assertDiagnostic(row, error.code(), error.source(), error.line(), error.column(), error.getMessage());
+            stderr.writeBytes(GbText.encodeUtf8(error.diagnostic() + "\n"));
+            assertStreams(row, new byte[0], stderr.toByteArray(), 1);
+        } catch (GbError error) {
+            assertDiagnostic(row, error.code(), error.source(), error.line(), error.column(), error.getMessage());
+            var diagnostic = new GbRuntimeException((int) error.code(), error.getMessage(), error.source(),
+                    (int) error.line(), (int) error.column());
+            stderr.writeBytes(GbText.encodeUtf8(diagnostic.diagnostic() + "\n"));
+            assertStreams(row, new byte[0], stderr.toByteArray(), 1);
+        }
+    }
+
+    private static Object sourceValue(String position, Object value) {
+        var src = record("records", List.of("abcdef", "ghijkl"), "offsets", List.of(0, 7),
+                "format", "sample", "revision", "1");
+        var field = record("concept", "sample", "offset", 0, "length", 2);
+        if (position.startsWith("src.")) {
+            var path = position.split("\\.");
+            mutate(src, path[1], path.length == 2 ? value : value == null ? List.of() : List.of(value));
+        } else if (position.equals("lay.offset+lay.length")) {
+            mutate(field, "offset", value);
+            field.remove("length");
+        } else if (position.startsWith("lay.") && !position.equals("lay.row")) {
+            mutate(field, position.substring(4), value);
+        }
+        var result = Finio.sourceValue(position.equals("src") ? value : src,
+                position.equals("lay") ? value : List.of(position.equals("lay.row") ? value : field),
+                position.equals("record_index") ? value : 0, position.equals("concept") ? value : "sample");
+        return record("raw", GbText.decodeUtf8(result.raw().bytes()), "location", result.location(),
+                "format", result.format(), "revision", result.revision());
+    }
+
+    private static Object registryInput(String function, String position, Object value) {
+        if (position.equals("entries")) return value;
+        if (position.equals("row")) return List.of(value);
+        if (function.equals("registry_all")) {
+            return List.of(record("registry_entry", position.equals("registry_entry") ? value : record("id", value)));
+        }
+        var entry = record("id", "sample", "family", "sample family", "acquisition_class",
+                function.equals("registry_blocked") ? "CONTROLLED" : "OPEN",
+                "implementation_allowed", true, "blocked_by", "blocked");
+        mutate(entry, position.split("\\+")[0], value);
+        if (position.equals("acquisition_class+id")) entry.remove("id");
+        return List.of(entry);
+    }
+
+    private static Object location(String position, Object value) {
+        if (position.equals("location")) return value;
+        String[] parts = position.split("\\.", 2);
+        String kind = parts.length == 1 ? "fixed_width" : parts[0];
+        String field = parts[parts.length - 1];
+        var loc = switch (kind) {
+            case "fixed_width" -> record("kind", kind, "record", 2, "byte_offset", 10, "byte_length", 3);
+            case "delimited" -> record("kind", kind, "row", 2, "column", 3);
+            case "spreadsheet" -> record("kind", kind, "sheet", "sheet", "row", 2, "column", 3);
+            case "xml" -> record("kind", kind, "path", "/sample", "occurrence", 1, "line", 2);
+            case "json" -> record("kind", kind, "json_pointer", "/sample");
+            default -> throw new AssertionError(kind);
+        };
+        mutate(loc, field.split("\\+")[0], value);
+        if (field.equals("byte_offset+byte_length")) loc.put("byte_length", List.of());
+        return loc;
+    }
+
+    private static LinkedHashMap<String, Object> record(Object... pairs) {
+        var result = new LinkedHashMap<String, Object>();
+        for (int i = 0; i < pairs.length; i += 2) mutate(result, (String) pairs[i], pairs[i + 1]);
+        return result;
+    }
+
+    private static void mutate(Map<String, Object> record, String field, Object value) {
+        if (value == null) record.remove(field);
+        else record.put(field, value);
+    }
+
+    private static void registry(String[] row) {
+        var builtin = FinioAll.adapters();
+        var adapters = new ArrayList<Object>();
+        switch (row[1]) {
+            case "queue-only" -> { }
+            case "nacha-only" -> adapters.add(builtin.get(0));
+            case "evidence-only" -> adapters.addAll(List.of(builtin.get(2), builtin.get(0)));
+            case "custom" -> {
+                adapters.addAll(builtin);
+                adapters.add(Map.of("registry_entry", Map.of("id", "sample.format", "family", "sample",
+                        "acquisition_class", "PUBLIC_VENDOR", "implementation_allowed", true)));
+            }
+            case "queue-clash" -> {
+                adapters.addAll(builtin);
+                adapters.add(Map.of("registry_entry", Map.of("id", "fix")));
+            }
+            case "adapter-clash" -> {
+                adapters.addAll(builtin);
+                adapters.add(builtin.get(0));
+            }
+            default -> throw new AssertionError(row[1]);
+        }
+        var out = new ByteArrayOutputStream();
+        PrintStream previous = System.out;
+        try (var capture = new PrintStream(out, true, StandardCharsets.UTF_8)) {
+            System.setOut(capture);
+            Example09TheAcquisitionQueue.run(adapters);
+            assertStreams(row, out.toByteArray(), new byte[0], 0);
+        } catch (GbRuntimeException error) {
+            assertDiagnostic(row, error.code(), error.source(), error.line(), error.column(), error.getMessage());
+            assertStreams(row, out.toByteArray(), GbText.encodeUtf8(error.diagnostic() + "\n"), 1);
+        } finally {
+            System.setOut(previous);
         }
     }
 
@@ -73,10 +269,8 @@ class FinioCookbookTest {
                 Files.createDirectory(payroll);
             } else if ("other-adapter".equals(mode)) {
                 Files.copy(REPO.resolve(PAIN.resolve("payments.xml")), payroll);
-            } else if ("malformed-name".equals(mode)) {
-                byte[] data = Files.readAllBytes(REPO.resolve(PAYROLL));
-                data[244] = (byte) 0xff;
-                Files.write(payroll, data);
+            } else if ("malformed-name".equals(mode) || mode.startsWith("ach-")) {
+                damage(cwd, PAYROLL, "malformed-name".equals(mode) ? "invalid-utf8" : mode.substring(4), 244);
             } else {
                 String text = Files.readString(REPO.resolve(PAYROLL));
                 text = switch (mode) {
@@ -94,6 +288,11 @@ class FinioCookbookTest {
             String source = "representable-mixed".equals(mode) && "mixed_currency.xml".equals(fixture)
                     ? "payments.xml" : fixture;
             copy(cwd, PAIN.resolve(source), PAIN.resolve(fixture));
+        }
+        if (mode.startsWith("xml-")) {
+            var path = PAIN.resolve("payments.xml");
+            int offset = Files.readString(cwd.resolve(path)).indexOf("<Nm>") + 4;
+            damage(cwd, path, mode.substring(4), offset);
         }
         Path out = cwd.resolve("stdout");
         Path err = cwd.resolve("stderr");
@@ -118,6 +317,26 @@ class FinioCookbookTest {
         } finally {
             if (process.isAlive()) process.destroyForcibly();
         }
+    }
+
+    private static void damage(Path cwd, Path relative, String damage, int offset) throws IOException {
+        Path path = cwd.resolve(relative);
+        byte[] data = Files.readAllBytes(Files.exists(path) ? path : REPO.resolve(relative));
+        switch (damage) {
+            case "bom" -> {
+                byte[] withBom = new byte[data.length + 3];
+                withBom[0] = (byte) 0xef;
+                withBom[1] = (byte) 0xbb;
+                withBom[2] = (byte) 0xbf;
+                System.arraycopy(data, 0, withBom, 3, data.length);
+                data = withBom;
+            }
+            case "invalid-utf8" -> data[offset] = (byte) 0xff;
+            case "truncated" -> data = Arrays.copyOf(data, data.length / 2);
+            case "wrong-format" -> data = GbText.encodeUtf8("not a financial document\n");
+            default -> throw new AssertionError(damage);
+        }
+        Files.write(path, data);
     }
 
     private static void watch(String[] row) {
@@ -192,6 +411,10 @@ class FinioCookbookTest {
             case "binary64" -> GbNumber.inexact(1.5);
             case "wide_i32" -> GbNumber.integer(2147483648L);
             case "wide_i64" -> GbNumber.parse("9223372036854775808");
+            case "i32_below" -> GbNumber.integer(2147483647L);
+            case "i64_below" -> GbNumber.integer(Long.MAX_VALUE);
+            case "u64" -> GbNumber.parse("18446744073709551616");
+            case "u64_above" -> GbNumber.parse("18446744073709551617");
             case "false" -> false;
             case "limit_64" -> "x".repeat(64);
             case "limit_65" -> "x".repeat(65);

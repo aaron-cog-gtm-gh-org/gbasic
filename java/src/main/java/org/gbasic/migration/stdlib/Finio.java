@@ -3,6 +3,8 @@ package org.gbasic.migration.stdlib;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbRuntimeException;
+import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbText;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -14,6 +16,7 @@ import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -118,6 +121,42 @@ public final class Finio {
         return List.copyOf(fields);
     }
 
+    public static List<Map<String, Object>> layout(Object fields) {
+        if (!(fields instanceof List<?> rows)) {
+            throw errorAt("finio.layout expects an array of field records", 179, 9);
+        }
+        if (rows.isEmpty()) throw errorAt("finio.layout expects at least one field", 182, 9);
+        var seen = new ArrayList<>();
+        var out = new ArrayList<Map<String, Object>>();
+        for (Object row : rows) {
+            if (!(row instanceof Map<?, ?> field)) throw errorAt("finio.layout expects a record", 1183, 9);
+            for (Object key : field.keySet()) {
+                if (!List.of("concept", "offset", "length").contains(key)) {
+                    throw errorAt("finio.layout: unknown field '" + key + "' (known: concept, offset, length)", 1187, 13);
+                }
+            }
+            Object concept = requiredValue(field, "concept", "finio.layout field");
+            if (seen.contains(concept)) {
+                throw errorAt("finio.layout: the concept '" + GbPrint.format(concept) + "' appears twice", 190, 13);
+            }
+            seen.add(concept);
+            Object offset = requiredValue(field, "offset", "finio.layout field");
+            Object length = requiredValue(field, "length", "finio.layout field");
+            if (test(GbOps.Comparison.LT, offset, 0, 195, 14, 195, 9)) {
+                throw errorAt("finio.layout: the offset of '" + GbPrint.format(concept) + "' is negative", 196, 13);
+            }
+            if (test(GbOps.Comparison.LE, length, 0, 198, 14, 198, 9)) {
+                throw errorAt("finio.layout: the length of '" + GbPrint.format(concept) + "' must be greater than zero", 199, 13);
+            }
+            var entry = new LinkedHashMap<String, Object>();
+            entry.put("concept", concept);
+            entry.put("offset", offset);
+            entry.put("length", length);
+            out.add(Collections.unmodifiableMap(entry));
+        }
+        return List.copyOf(out);
+    }
+
     public static List<String> concepts(List<Field> layout) { return layout.stream().map(Field::concept).toList(); }
 
     public static List<?> concepts(Object layout) {
@@ -170,32 +209,124 @@ public final class Finio {
     }
 
     public static String describeLocation(Map<String, ?> loc) {
-        String k = (String) need(loc, "kind", "finio.describe_location");
-        return switch (k) {
-            case "fixed_width" -> "record " + loc.get("record") + ", bytes " + loc.get("byte_offset") + ".."
-                    + ((int) loc.get("byte_offset") + (int) loc.get("byte_length") - 1);
-            case "delimited" -> "row " + loc.get("row") + ", column " + loc.get("column");
-            case "spreadsheet" -> loc.containsKey("cell") ? loc.get("sheet") + "!" + loc.get("cell")
-                    : loc.get("sheet") + " row " + loc.get("row") + ", column " + loc.get("column");
-            case "xml" -> loc.get("path") + "[" + loc.get("occurrence") + "]"
-                    + (loc.containsKey("line") ? " (line " + loc.get("line") + ")" : "");
-            case "json" -> loc.get("json_pointer").toString();
-            default -> throw failAt("finio.describe_location", "unknown location kind '" + k + "'", 375, 5);
-        };
+        return describeLocation((Object) loc);
+    }
+
+    public static String describeLocation(Object loc) {
+        Object k = requiredValue(loc, "kind", "finio.describe_location");
+        if (test(GbOps.Comparison.EQ, k, "fixed_width", 352, 10, 352, 5)) {
+            Object record = GbOps.field(loc, "record", site(353, 39), site(353, 9));
+            Object offset = GbOps.field(loc, "byte_offset", site(353, 73), site(353, 9));
+            Object length = GbOps.field(loc, "byte_length", site(354, 54), site(353, 9));
+            Object sum = GbOps.arithmetic(GbOps.Arithmetic.ADD, offset, length, site(354, 49));
+            Object end = GbOps.arithmetic(GbOps.Arithmetic.SUBTRACT, sum, 1, site(354, 67));
+            return "record " + GbPrint.format(record) + ", bytes " + GbPrint.format(offset) + ".." + GbPrint.format(end);
+        }
+        if (test(GbOps.Comparison.EQ, k, "delimited", 356, 10, 356, 5)) {
+            return "row " + display(loc, "row", 357, 35) + ", column " + display(loc, "column", 357, 67);
+        }
+        if (test(GbOps.Comparison.EQ, k, "spreadsheet", 359, 10, 359, 5)) {
+            if (loc instanceof Map<?, ?> map && map.containsKey("cell")) {
+                return display(loc, "sheet", 361, 27) + "!" + display(loc, "cell", 361, 53);
+            }
+            return display(loc, "sheet", 363, 26) + " row " + display(loc, "row", 363, 56)
+                    + ", column " + display(loc, "column", 363, 88);
+        }
+        if (test(GbOps.Comparison.EQ, k, "xml", 365, 10, 365, 5)) {
+            String out = display(loc, "path", 366, 25) + "[" + display(loc, "occurrence", 366, 50) + "]";
+            if (loc instanceof Map<?, ?> map && map.containsKey("line")) out += " (line " + display(loc, "line", 368, 46) + ")";
+            return out;
+        }
+        if (test(GbOps.Comparison.EQ, k, "json", 372, 10, 372, 5)) return display(loc, "json_pointer", 373, 26);
+        throw failAt("finio.describe_location", "unknown location kind '" + GbPrint.format(k) + "'", 375, 5);
+    }
+
+    private static String display(Object loc, String key, int line, int col) {
+        return GbPrint.format(GbOps.field(loc, key, site(line, col)));
+    }
+
+    private static boolean test(GbOps.Comparison comparison, Object left, Object right,
+                                int line, int column, int conditionLine, int conditionColumn) {
+        return GbOps.condition(GbOps.compare(comparison, left, right, site(line, column)),
+                site(conditionLine, conditionColumn));
+    }
+
+    private static Object requiredValue(Object record, String field, String label) {
+        if (!(record instanceof Map<?, ?> map)) throw site(1194, 5).error(1003, "has: first argument must be a record");
+        if (!map.containsKey(field)) throw errorAt(label + " requires '" + field + "'", 1195, 9);
+        return GbOps.index(map, field, site(1197, 15));
     }
 
     public record SourceValue(Raw raw, Map<String, Object> location, Object format, Object revision) {}
 
+    public static SourceValue sourceValue(Object src, Object layout, Object record, Object concept) {
+        Object spec = sourceSpec(layout, concept);
+        Object negative = GbOps.compare(GbOps.Comparison.LT, record, 0, site(386, 21));
+        if (negative == UNKNOWN) GbOps.condition(negative, site(386, 5));
+        if (Boolean.TRUE.equals(negative) || test(GbOps.Comparison.GE, record, GbOps.count(
+                sourceField(src, "records", 386, 53, 41), site(386, 41)), 386, 38, 386, 5)) {
+            throw failAt("finio.source_value", "no record " + GbPrint.format(record) + " in this source", 387, 9);
+        }
+        Object line = GbOps.index(sourceField(src, "records", 389, 13, 5), record, site(389, 21));
+        Object offset = GbOps.field(spec, "offset", site(390, 30), site(390, 5));
+        Object length = GbOps.field(spec, "length", site(390, 43), site(390, 5));
+        Raw raw = sliceSource(line, offset, length);
+        Object base = GbOps.index(sourceField(src, "offsets", 394, 51, 74), record, site(394, 59));
+        var where = location("fixed_width", Map.of("record", record, "byte_offset",
+                GbOps.arithmetic(GbOps.Arithmetic.ADD, base, offset, site(394, 74)), "byte_length", length));
+        return new SourceValue(raw, where, sourceField(src, "format", 396, 25, 391),
+                sourceField(src, "revision", 397, 27, 391));
+    }
+
+    private static Object sourceSpec(Object layout, Object concept) {
+        for (Object row : GbOps.iterable(layout, site(1169, 5))) {
+            Object name = GbOps.field(row, "concept", site(1170, 13), site(1170, 22));
+            if (test(GbOps.Comparison.EQ, name, concept, 1170, 22, 1170, 9)) return row;
+        }
+        String names;
+        try {
+            names = GbText.join(concepts(layout), ", ");
+        } catch (IllegalArgumentException error) {
+            throw site(1174, 89).error(1003, error.getMessage());
+        }
+        throw failAt("finio", "this layout defines no concept '" + GbPrint.format(concept)
+                + "' -- it has " + names, 1174, 5);
+    }
+
+    private static Object sourceField(Object src, String field, int line, int column, int statementColumn) {
+        if (src instanceof Source source) {
+            return switch (field) {
+                case "records" -> source.records;
+                case "offsets" -> source.offsets;
+                case "format" -> source.format;
+                case "revision" -> source.revision;
+                default -> throw new AssertionError(field);
+            };
+        }
+        return GbOps.field(src, field, site(line, column), site(line, statementColumn));
+    }
+
+    private static Raw sliceSource(Object line, Object offset, Object length) {
+        var start = GbOps.number(offset);
+        var count = GbOps.number(length);
+        var site = site(390, 5);
+        if (!(line instanceof String || line instanceof Raw) || start == null || count == null)
+            throw site.error(1003, "byte_slice: expects a string, a number and an optional number");
+        double from = start.doubleValue(), take = count.doubleValue();
+        if (from != Math.floor(from) || take >= 0 && take != Math.floor(take))
+            throw site.error(1003, "byte_slice: the start and count must be whole numbers");
+        if (from < 0) throw site.error(1003, "byte_slice: the start may not be negative");
+        byte[] bytes = line instanceof Raw raw ? raw.bytes : GbText.encodeUtf8((String) line);
+        int first = from >= 0x1p64 ? 0 : (int) Math.min(bytes.length, from);
+        int available = bytes.length - first;
+        int size = take < 0 ? available : take >= 0x1p64 ? 0 : (int) Math.min(available, take);
+        return new Raw(Arrays.copyOfRange(bytes, first, first + size));
+    }
+
     public static SourceValue sourceValue(Source src, List<Field> layout, int record, String concept) {
-        Field field = layout.stream().filter(f -> f.concept.equals(concept)).findFirst()
-                .orElseThrow(() -> fail("finio", "this layout defines no concept '" + concept + "' -- it has "
-                        + String.join(", ", concepts(layout))));
-        if (record < 0 || record >= src.records.size()) throw failAt("finio.source_value", "no record " + record + " in this source", 387, 9);
-        byte[] input = src.records.get(record).bytes;
-        int start = Math.min(input.length, field.offset);
-        int end = start + Math.min(input.length - start, field.length);
-        return new SourceValue(new Raw(Arrays.copyOfRange(input, start, end)), location("fixed_width", Map.of("record", record,
-                "byte_offset", src.offsets.get(record) + field.offset, "byte_length", field.length)), src.format, src.revision);
+        return sourceValue(src, layout.stream().map(field -> Map.of(
+                "concept", field.concept, "offset", field.offset, "length", field.length)).toList(),
+                (Object) record, concept);
     }
 
     public record SemanticValue(String concept, Object value, List<SourceValue> sources, List<?> transformations) {}
