@@ -5,6 +5,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
@@ -84,8 +85,23 @@ public final class GbFs {
         return Files.readString(resolve(file.path()), StandardCharsets.UTF_8);
     }
 
+    public byte[] readBytes(FileRef file) throws IOException {
+        return Files.readAllBytes(resolve(file.path()));
+    }
+
+    public String readLenient(FileRef file) throws IOException {
+        var bytes = ByteBuffer.wrap(readBytes(file));
+        var text = CharBuffer.allocate(bytes.remaining());
+        var decoder = StandardCharsets.UTF_8.newDecoder();
+        while (decoder.decode(bytes, text, true).isError()) {
+            // One unpaired surrogate per malformed byte keeps native byte and character counts.
+            text.put((char) (0xdc00 + Byte.toUnsignedInt(bytes.get())));
+        }
+        return text.flip().toString();
+    }
+
     public List<String> readLines(FileRef file) throws IOException {
-        byte[] bytes = Files.readAllBytes(resolve(file.path()));
+        byte[] bytes = readBytes(file);
         int skip = bomLength(bytes);
         var decoder = StandardCharsets.UTF_8.newDecoder();
         List<String> lines = new ArrayList<>();
@@ -106,7 +122,7 @@ public final class GbFs {
      * The result preserves malformed bytes for downstream parsers.
      */
     public byte[] readJoinedLines(FileRef file, ReadSite site, ReadWarnings warnings) throws IOException {
-        byte[] bytes = Files.readAllBytes(resolve(file.path()));
+        byte[] bytes = readBytes(file);
         int skip = bomLength(bytes);
         if (skip != 0) warnings.skippedBom(site);
         var joined = new ByteArrayOutputStream(bytes.length - skip);

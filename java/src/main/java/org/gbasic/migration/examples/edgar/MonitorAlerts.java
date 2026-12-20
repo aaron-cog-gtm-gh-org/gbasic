@@ -4,10 +4,14 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.gbasic.migration.runtime.GbError;
+import org.gbasic.migration.runtime.GbKinds;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.stdlib.Forensics;
 
 public final class MonitorAlerts {
+    private static final String SOURCE = "examples/edgar/monitor_alerts.bas";
+
     private MonitorAlerts() {}
 
     public static void load() {
@@ -16,12 +20,16 @@ public final class MonitorAlerts {
                 + "and 'monitor_alerts.key' is explicit either way at examples/edgar/monitor_alerts.bas:51:5 [2102]");
     }
 
-    public static Map<String, List<Object>> frame(List<? extends Map<String, ?>> rows) {
+    public static Map<String, List<Object>> frame(List<?> rows) {
         Map<String, List<Object>> result = new LinkedHashMap<>();
         for (String name : List.of("form", "filed", "accession", "period", "items")) {
             List<Object> column = new ArrayList<>();
-            for (Map<String, ?> row : rows) {
-                column.add(row.containsKey(name) ? row.get(name) : GbPrint.Missing.UNKNOWN);
+            for (Object row : rows) {
+                if (!(row instanceof Map<?, ?> record)) {
+                    throw indexError(18, 32, row instanceof List<?>
+                            ? "indexing an array expected number but got string" : wrongIndexType(row));
+                }
+                column.add(record.containsKey(name) ? record.get(name) : GbPrint.Missing.UNKNOWN);
             }
             result.put(name, column);
         }
@@ -36,16 +44,32 @@ public final class MonitorAlerts {
         return "non_reliance".equals(kind) || "nt_filing".equals(kind) ? "critical" : "warning";
     }
 
-    public static String line(Map<String, ? extends List<?>> events, int i) {
-        return value(events, "kind", i) + " " + value(events, "date", i)
-                + " acc=" + value(events, "accession", i) + " :: " + value(events, "detail", i);
+    public static String line(Map<String, ?> events, int i) {
+        return value(events, "kind", i, 47, 26) + " " + value(events, "date", i, 47, 48)
+                + " acc=" + value(events, "accession", i, 47, 79) + " :: " + value(events, "detail", i, 47, 106);
     }
 
-    public static String key(Map<String, ? extends List<?>> events, int i) {
-        return value(events, "accession", i) + "|" + value(events, "kind", i);
+    public static String key(Map<String, ?> events, int i) {
+        return value(events, "accession", i, 52, 31) + "|" + value(events, "kind", i, 52, 53);
     }
 
-    private static String value(Map<String, ? extends List<?>> events, String field, int i) {
-        return GbPrint.format(events.get(field).get(i));
+    private static String value(Map<String, ?> events, String field, int i, int line, int column) {
+        Object values = events.containsKey(field) ? events.get(field) : GbPrint.Missing.UNKNOWN;
+        if (!(values instanceof List<?> list)) {
+            throw indexError(line, column, values instanceof Map<?, ?>
+                    ? "indexing a record expected string but got number" : wrongIndexType(values));
+        }
+        if (i < 0 || i >= list.size()) throw indexError(line, column, "array index out of range");
+        return GbPrint.format(list.get(i));
+    }
+
+    private static String wrongIndexType(Object value) {
+        String type = value instanceof Number ? "number" : value == null ? "nothing" : GbKinds.type(value);
+        return "indexing expected array or record but got " + type
+                + (value instanceof String ? "; use mid for part of a string" : "");
+    }
+
+    private static GbError indexError(int line, int column, String message) {
+        return new GbError(message, 1003, SOURCE, line, column);
     }
 }

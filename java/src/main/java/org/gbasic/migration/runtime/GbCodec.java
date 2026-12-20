@@ -147,7 +147,11 @@ public final class GbCodec {
 
     /** decode(text): the lenient dialect reader; errors name the byte offset. */
     public static Object decode(String text) {
-        return new Decoder(text.getBytes(StandardCharsets.UTF_8), false).document();
+        return decode(text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public static Object decode(byte[] text) {
+        return new Decoder(text, false).document();
     }
 
     /** The strict wire reader (json_strict_decode): a value, or why the text is not JSON. */
