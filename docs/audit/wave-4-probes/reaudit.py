@@ -12,11 +12,14 @@ from audit import JAVA, R, W, classes, cp, env, run
 from package_evidence import capture, encode, read_rows, write_rows
 
 ARCHIVE = Path(__file__).resolve().parent
-SETS = ('bulk', 'strict', 'focused', 'fresh')
+SETS = ('bulk', 'strict', 'focused', 'fresh', 'boundary')
 WORKERS = int(os.environ.get('WAVE4_JOBS', '8'))
 
 
 def inputs(kind):
+    if kind == 'boundary':
+        from boundary import boundary_inputs
+        return boundary_inputs()
     if kind == 'fresh':
         from fresh import fresh_inputs
         return fresh_inputs()
@@ -79,7 +82,12 @@ def java_group(task):
     name = f"Replay_{kind}_{rows[0]['id']}"
     path = W / 'drivers' / f'{name}.java'
     dest = W / 'java' / kind
-    body = '\n'.join(f'probe({json.dumps(str(dest / str(row["id"])))},() -> {row["java_expression"]});' for row in rows)
+    lines = []
+    for row in rows:
+        caller = json.dumps(str(dest / str(row['id'])))
+        expression = row['java_expression'].replace('PROBE_CALLER', json.dumps(str(dest / f"{row['id']}.bas")))
+        lines.append(f'probe({caller},() -> {expression});')
+    body = '\n'.join(lines)
     driver = JAVA.replace('  interface Call', '''  @SuppressWarnings("unchecked")
   static Object openRecords(Object text, Object opts) {
     return Finio.openText(new Finio.Raw((String) text), (Map<String,Object>) opts).records();
@@ -91,6 +99,56 @@ def java_group(task):
   @SuppressWarnings("unchecked")
   static Object lossNote(Object kind, Object detail) {
     return Finio.lossNote((String) kind, (Map<String,Object>) detail);
+  }
+  @SuppressWarnings("unchecked")
+  static Object openDetail(Object text, Object opts) {
+    var s = Finio.openText(new Finio.Raw((String) text), (Map<String,Object>) opts);
+    return List.of(s.records(), s.offsets(), s.terminators());
+  }
+  static Object fieldResult(Finio.ReadField field) {
+    return List.of(field.status(), field.value(), field.raw());
+  }
+  static Object rawPair(Object doc) {
+    var records = (List<?>)((Map<?,?>)doc).get("records");
+    return List.of(((Map<?,?>)records.get(0)).get("raw"), ((Map<?,?>)records.get(1)).get("raw"));
+  }
+  static Object writeIndex(Object index, GbOps.Site site) {
+    var values = new ArrayList<>(List.of("first","second","third"));
+    if (GbOps.number(index) == null)
+      throw site.error(1003, "assignment index expects array[number] or record[string]");
+    values.set(GbOps.arrayIndex(values, index, site), "new");
+    return values;
+  }
+  static Object mutable(Object value) {
+    if (value instanceof Map<?,?> map) {
+      var out = new LinkedHashMap<Object,Object>();
+      map.forEach((key, item) -> out.put(key, mutable(item)));
+      return out;
+    }
+    if (value instanceof List<?> list) {
+      var out = new ArrayList<>();
+      list.forEach(item -> out.add(mutable(item)));
+      return out;
+    }
+    return value;
+  }
+  @SuppressWarnings("unchecked")
+  static Object validateNumeric(String path, Object value) {
+    var doc = (Map<String,Object>)mutable(fixture());
+    var records = (List<Map<String,Object>>)doc.get("records");
+    var entities = (Map<String,Object>)doc.get("entities");
+    var batch = ((List<Map<String,Object>>)entities.get("batches")).get(0);
+    var entry = ((List<Map<String,Object>>)batch.get("entries")).get(0);
+    switch (path) {
+      case "byte_length" -> records.get(0).put(path, value);
+      case "file.header" -> entities.put("header", value);
+      case "file.control" -> entities.put("control", value);
+      case "batch.header" -> batch.put("header", value);
+      case "batch.control" -> batch.put("control", value);
+      case "entry" -> entry.put(path, value);
+      default -> throw new AssertionError(path);
+    }
+    return FinioNacha.validateDoc(doc);
   }
   interface Call''')
     path.write_text(driver.replace('NAME', name).replace('BODY', body), encoding='utf-8')
@@ -105,7 +163,7 @@ def java(kinds):
     for kind in kinds:
         (W / 'java' / kind).mkdir(parents=True, exist_ok=True)
         rows = inputs(kind)
-        width = 100 if kind == 'bulk' else len(rows)
+        width = 100 if kind in ('bulk', 'boundary') else len(rows)
         list(parallel(java_group, ((kind, rows[i:i+width]) for i in range(0, len(rows), width))))
         print(f'{kind}: {len(rows)} Java calls captured', flush=True)
 
@@ -157,6 +215,12 @@ def collect(kinds, output):
                             'fresh.read-file.width.0.999999999999999945',
                             'fresh.read-file.width.1.000000000000000111'):
                         row['finding'] = 'F8'
+                    elif row['status'] == 'differ' and row['name'] in (
+                            'boundary.render.offset.numeric-text', 'boundary.render.offset.nonnumeric-text',
+                            'boundary.render.length.numeric-text', 'boundary.render.length.nonnumeric-text'):
+                        row['finding'] = 'F9'
+                    elif row['status'] == 'differ' and row['name'] == 'boundary.nacha.validate.byte_length.numeric-text':
+                        row['finding'] = 'F10'
                 counts[row['status']] += 1
                 if row.get('accepted'):
                     counts['accepted'] += 1

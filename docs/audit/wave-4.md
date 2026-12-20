@@ -1,6 +1,6 @@
 # Wave 4 independent parity audit
 
-**Final verdict: FAIL** at `5130e8108e531742ef98f2fdd8a9bed556d75ffe`. All 21 example programs still match, but fresh probes found unaccepted differences in exact-decimal FINIO indexing and framing. See the [re-audit](#re-audit-at-5130e810) below. The audit made no implementation or test changes.
+**Final verdict: FAIL** at `899bfd7c82f660895b096aa13b2abcf7e1824910`. The F7/F8 reproductions now match, and all 21 Wave 4 programs and 17 sampled earlier programs match. Fresh probes found unaccepted FINIO diagnostic differences. See the [third-round re-audit](#re-audit-at-899bfd7c). The audit made no implementation or test changes.
 
 **Original verdict: FAIL** at `75cd7ff1b381e3fb5aba55a73e5fb3fd8f74683f` on `devin/1797735878-java-migration` (PRs #66–#69). All 21 example programs matched their goldens, but independent probes found differences in FINIO framing, field extraction, and registry validation. The original results are retained below.
 
@@ -86,6 +86,8 @@ At rate `9007199254740993`, four periods, USD `-25.000001` payment and USD zero 
 
 ## Re-audit at `5130e810`
 
+**Round-two verdict: FAIL.** Fresh probes found unaccepted differences in exact-decimal FINIO indexing and framing (F7/F8).
+
 Merged the migration tip into PR #70's branch in signed merge `0ed4679d`. Rebuilt with `make` and reran all 21 programs: **21/21** matched native stdout, full stderr and exit status and both stdout streams matched their checked-in goldens. `git diff --name-status 4554ab36..5130e810 -- '*.bas' '*.gb' '*.gbas' '*.out'` returned no paths. The fix range `75cd7ff1..5130e810` added `Wave4AuditMatrixTest.java` and its native TSV and did not modify any existing Java test or test resource. The added matrix checks status, stdout, raw stderr, and diagnostic code, source, line, column and message on errors; the F4 row explicitly pins both outputs rather than ignoring the difference.
 
 ```text
@@ -135,3 +137,47 @@ Sites: `stdlib/finio.bas:63–75` and `java/src/main/java/org/gbasic/migration/s
 - No exhaustive nested fields, type combinations, adapter × malformed file × option/write cross-product, or behavior on other locales and architectures. Some success probes project only selected result fields; this is not a complete round-trip audit.
 - No huge materialized arrays or files at or above 2^53, no positive infinite or resource-prohibitive `coverage` widths, and no huge `Credit.observe` terms. Wide source/index probes are on bounded fixtures; positive wide coverage lengths may require an impractically long native loop. This is not exhaustive coverage of every numeric combination in every FINIO path.
 - No full Finance API sweep, full native gate rerun, or separate earlier-wave CLI sweep; the known native gate failures remain documented in `.migration/progress.md`. Warning replay covers scoped logical runs, not every embedding or concurrent use of the runtime.
+
+## Re-audit at `899bfd7c`
+
+Confirmed the remote migration tip and merged it into PR #70's branch (signed merge `f8a6e331`). Rebuilt the native interpreter and Java. The independent standalone sweep matched all **21/21 Wave 4** and **17/17 earlier-wave** programs on stdout, full stderr and exit status, and both engines' stdout matched their checked-in goldens. Four earlier-wave cases from each of Waves 0–3 cover arrays, accounting, finance and automation; the additional Wave 0 XML positions case exercises an older Java byte-slice caller. See the [capture bundle](wave-4-probes/README.md#re-audit-at-899bfd7c) for case names.
+
+`git diff --name-status 4554ab36..899bfd7c -- '*.bas' '*.gb' '*.gbas' '*.out'` and the corresponding history check returned no paths or commits. In `5130e810..899bfd7c`, the only test changes add cases to `Wave4AuditMatrixTest.java` and add native matrix rows; no existing test or expectation is removed, and the status, output, stderr and diagnostic assertions are retained.
+
+```text
+$ cd java && mvn -B verify
+[INFO] Tests run: 26903, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+```
+
+### Round-three probe method
+
+Reran every retained row and generated new numeric-site probes independently of the migration matrix. Each native row ran in its own untrapped process, with a separate one-call JSON diagnostic capture on failure. Java uses isolated logical run scopes. The comparison preserves stdout, library frames, warnings, status and diagnostic code, normalizing only the generated caller filename. The sets overlap.
+
+The boundary generator covers layout and render offsets and lengths; source and field extraction selectors, slice offset/length and base provenance; `coverage` widths, offsets and lengths; fixed-width opening and text/file reads (including offsets); location and loss metadata; and NACHA edits, batch entry indices, and validator record lengths and entity indices. Short NACHA records straddle the static field extent. Controls outside FINIO exercise direct array reading and mutation via the shared numeric index helper and byte slicing with a multibyte string. Values include fractional neighbors of integer rounding thresholds, signed zero, NaN and infinities, values at and around 2^31, 2^53 and 2^63, text, Money, unknown and nothing.
+
+| Probe set | Rows | Match | Differ | Of which accepted (F4) | Unresolved |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Bulk | 9,744 | 9,743 | 1 | 1 | 0 |
+| Strict | 1,275 | 1,275 | 0 | 0 | 0 |
+| Focused | 130 | 129 | 1 | 1 | 0 |
+| Previous fresh | 1,140 | 1,139 | 1 | 1 | 0 |
+| New boundary | 1,773 | 1,768 | 5 | 0 | 0 |
+
+The original F1–F3 and F5 cases still match. F4 is unchanged and remains the only accepted difference. All seven previously differing F7/F8 rows now match, and the new boundary cases did not reproduce either problem. F6's original prohibition on binary64 narrowing does not describe native array access and byte slicing: the current Java path deliberately uses the native binary64 conversion at those boundaries, not for exact Money arithmetic.
+
+**F7/F8 code review.** `GbOps.arrayIndex` now bounds and narrows the stored-binary64 equivalent (`GbOps.java:155–161`, native `src/eval.c:50187–50189`), including indices between −1 and 0 that truncate to 0 in unguarded array access. `GbOps.byteSlice` applies whole-number and sign checks to the binary64 values before narrowing them (`GbOps.java:164–182`, native `src/eval.c:44000–44025`). `Finio.openText` calls it without converting the framing cursor to an integer and advances by the original numeric slice length (`Finio.java:87–99`). `Finio.sourceValue`, `coverage`, `render`, NACHA `batchTotals`, and `setField` reach the shared helpers. The 128 direct non-FINIO controls matched on the audited Linux build.
+
+### W4-F9 — LOW — FINIO render rejects text offsets and lengths at the wrong column
+
+Run `print finio.render([{concept:"column",offset:"1",length:3}],{column:"ABC"})` after `load finio`, and call the general-value Java `Finio.render` with the equivalent layout. Both exit 1 with code 1003 and the message `a string and a number have no order; = and != answer, the ordering operators do not`. Native reports `stdlib/finio.bas:229:32`; Java reports `229:33`. Four rows reproduce this: numeric and nonnumeric strings in either offset or length. The Java general-value path supplies column 33 when comparing the computed extent against the prior width (`Finio.java:193–198`).
+
+### W4-F10 — LOW — NACHA validation loses the numeric-text warning
+
+Load `finio_all`, `finio` and `finio_nacha`, read `tests/finio/nacha/payroll.ach` with `finio.read_file(finio_all.registry(),path,{})`, set `doc.records[0].byte_length = "1"`, and call `finio_nacha.validate_doc(doc)`. Both engines exit 1 with code 1003 at `stdlib/finio_nacha.bas:749:55`, but native first emits warning `[2122]` at `749:26`, reporting that the number 94 and text `"1"` are not equal. The Java comparison at `FinioNacha.java:548–552` calls `GbOps.compare` directly instead of the class's warning-emitting `validationComparison` helper (lines 737–741). The same direct comparison is present at `5130e810`; this was newly measured, not attributed to the F7/F8 changes. Nonnumeric text still matches as a control.
+
+### Round-three remaining gaps
+
+- Not an exhaustive cross-product of nested values, offsets and lengths, custom adapter callbacks and recognition results, file formats, encodings, or write paths. Success probes sometimes compare selected fields. Static internal indices were not treated as caller-controlled inputs.
+- No physically large files or arrays at/above 2^53, no resource-prohibitive positive `coverage` widths or render allocations, no unbounded Finance/Credit terms, and no portability claim about native C casts on other architectures or builds.
+- Earlier-wave programs are a sample, not a full CLI sweep. Direct runtime controls exercise the shared Java helpers, not every generated caller or every mutation dispatch. Other locales, the full native gate and the exhaustive Finance library sweep were not run.
