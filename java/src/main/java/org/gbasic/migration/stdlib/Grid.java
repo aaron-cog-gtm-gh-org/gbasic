@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbXlsx;
 import org.gbasic.migration.runtime.GbXlsx.GridCell;
@@ -42,6 +43,21 @@ public final class Grid {
 
     public static Grid of(GbXlsx workbook, String sheet) {
         return new Grid(workbook.gridSheet(sheet));
+    }
+
+    public static Grid ofWithNativeNumbers(GbXlsx workbook, String sheet) {
+        var snapshot = workbook.gridSheet(sheet);
+        var rows = new LinkedHashMap<Integer, List<GridCell>>();
+        snapshot.rows().forEach((row, cells) -> rows.put(row, cells.stream().map(Grid::nativeNumericCell).toList()));
+        return new Grid(new GbXlsx.GridSheet(rows, snapshot.merges()));
+    }
+
+    private static GridCell nativeNumericCell(GridCell cell) {
+        if (!(cell.value() instanceof Number number)) return cell;
+        double binary = number.doubleValue();
+        GbNumber value = Math.abs(binary) <= 0x1.0p53 && binary == Math.floor(binary)
+                ? GbNumber.integer((long) binary) : GbNumber.inexact(binary);
+        return new GridCell(cell.column(), value, cell.kind());
     }
 
     public int firstRow() { return firstRow; }
