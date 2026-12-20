@@ -1,0 +1,51 @@
+-- answers read by the WSDL's types
+ok   a dateTime's offset applied: a UTC instant
+ok   a date's zone dropped
+ok   a time's zone dropped
+ok   absent optional children are unknown
+ok   and no warning
+ok   a negative duration of years and months
+ok   -INF and NaN
+ok   an xs:double is a double (an exact decimal would add to 0.3)
+ok   a fraction of a second is cut
+ok   and said
+ok   a dateTime with no offset is read as UTC
+ok   and said
+ok   a value outside the enumeration is kept
+ok   and said
+ok   an element the WSDL lacks is left out
+ok   and said
+ok   xsi:type reads the derived type's fields
+ok   a value not of its type raises
+ok   two where the WSDL allows one
+ok   an answer that is another element
+-- a bare call of two parts: its bytes
+ok   an empty answer is unknown
+ok   the parts in the message's order, each element in its namespace, the choice's one, the attribute
+ok   the action as the binding names it
+-- refused before anything is sent
+ok   an operation that is not there
+ok   both of a choice
+ok   a required attribute
+ok   a required child
+ok   more than maxOccurs
+ok   a field the WSDL lacks, with its near miss
+ok   a fraction for an xs:int
+ok   outside an xs:int
+ok   text that is not a number
+ok   a part that is not there
+ok   text where a record is
+ok   a value outside the enumeration
+ok   a required child in an array's item
+ok   text that is not a dateTime
+ok   a duration of mixed signs
+ok   not a boolean
+ok   none of the refused calls was sent
+-- the forms of a value
+ok   numeric text, a boolean's 1, a date from a datetime
+ok   an xs:decimal never written with an exponent
+ok   nor a small one
+ok   soap.invoke with a header; an absent nillable child sent as nil
+
+checks: 44
+mismatches: 0

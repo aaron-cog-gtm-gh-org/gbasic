@@ -1,0 +1,28 @@
+C14N <?pi data ?>
+<r a="1" b="2"><e></e><f>t&amp;&lt;&gt;"</f></r>
+<?after?>
+C14N <r xmlns="urn:d"><a:e xmlns:a="urn:a" z="&quot;&lt;&amp;" a:k="v&#x9;&#xA;&#xD;">x&#xD;y</a:e></r>
+C14N <p:r xmlns:p="urn:p"><q:s xmlns:q="urn:q"><p:t q:at="1"></p:t></q:s></p:r>
+C14N <r>a&lt;b&amp;c  <s>  </s></r>
+ID <e:B xmlns:e="urn:e" xmlns:u="urn:u" u:Id="b1"><m:x xmlns:m="urn:m">1</m:x></e:B>
+IDATTR <e:H xmlns:e="urn:e" ID="h1"><m:y xmlns:m="urn:m"></m:y></e:H>
+INSIDE <m:y xmlns:m="urn:m"></m:y>
+ELEMENT <m:x xmlns:m="urn:m">1</m:x>
+ELEMENTBARE <m:y xmlns:m="urn:m"></m:y>
+REFUSED xml.canonicalize has no option `nope`; its options are id, id_attribute, element, namespace, exclusive, comments, inclusive_prefixes, exclude_signature and signed_info
+REFUSED xml.canonicalize: `id` is text, not empty and with no NUL
+REFUSED xml.canonicalize: `namespace` is the namespace of `element`, and no `element` was given
+REFUSED xml.canonicalize: `id_attribute` names where to find `id`, and no `id` was given
+REFUSED xml.canonicalize: the document has a DTD (<!DOCTYPE>), which it refuses: SAML forbids one, and an entity the DTD declares would be read differently by xml.parse
+REFUSED xml.canonicalize: no element has ID="x"
+REFUSED xml.canonicalize: more than one element is named a, and the one to canonicalize must be the only one
+REFUSED xml.canonicalize: no element is named a, and the one to canonicalize must be the only one
+REFUSED xml: Premature end of data in tag r line 1 (line 1, column 4)
+REFUSED xml: Attribute a redefined (line 1, column 15)
+PARSE {"name":"r","qname":"r","ns":null,"attrs":{"a":"1"},"children":["  ",{"name":"s","qname":"s","ns":null,"attrs":{},"children":[" x "]},"\n  ",{"name":"t","qname":"t","ns":null,"attrs":{},"children":[]}," tail ",{"name":"u","qname":"u","ns":null,"attrs":{},"children":[]}]}
+KEEP {"name":"r","qname":"r","ns":null,"attrs":{"a":"1"},"children":["  ",{"name":"s","qname":"s","ns":null,"attrs":{},"children":[" x "]},"\n  ",{"name":"t","qname":"t","ns":null,"attrs":{},"children":[]}]}
+NS {"name":"r","qname":"p:r","ns":"urn:p","attrs":{"xmlns:p":"urn:p","xmlns":"urn:d"},"children":[{"name":"s","qname":"s","ns":"urn:d","attrs":{"p:k":"v"},"children":[]}]}
+ENCODE <r a="&lt;&quot;&amp;">a &amp; b &lt; c &gt; "q"<e/><f>x</f></r>
+REFUSED xml: Premature end of data in tag r line 1 (line 1, column 11)
+REFUSED 
+REFUSED xml: Document is empty (line 1, column 1)
