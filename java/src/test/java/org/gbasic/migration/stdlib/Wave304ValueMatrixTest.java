@@ -2,26 +2,35 @@ package org.gbasic.migration.stdlib;
 
 import static org.gbasic.migration.runtime.GbPrint.Missing.NOTHING;
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
+import org.gbasic.migration.runtime.GbCodec;
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
+import org.gbasic.migration.runtime.GbWarnings;
 import org.gbasic.migration.runtime.Money;
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
 
 /**
  * Generated native-vs-Java value-type matrix test across every input position (including
@@ -86,6 +95,7 @@ class Wave304ValueMatrixTest {
         int rawExceptions = 0;
 
         for (String[] r : rows) {
+            if (r.length == 13) continue;
             String caseId = r[0];
             String target = r[1];
             String fieldPath = r[2];
@@ -155,6 +165,73 @@ class Wave304ValueMatrixTest {
             }
             fail(sb.toString());
         }
+    }
+
+    @TestFactory
+    Stream<DynamicTest> independentNativeSweep() throws IOException {
+        var rows = loadMatrix().stream().filter(r -> r.length == 13).toList();
+        assertEquals(1603, rows.size());
+        return rows.stream().map(row -> DynamicTest.dynamicTest(row[0],
+                () -> GbWarnings.inNewRun(() -> compareIndependent(row))));
+    }
+
+    private static void compareIndependent(String[] row) {
+        List<?> args = (List<?>) decodeFixture(GbCodec.decode(row[12]));
+        var output = new ByteArrayOutputStream();
+        var warnings = new ByteArrayOutputStream();
+        PrintStream previousErr = System.err;
+        GbRuntimeException problem = null;
+        try (var stdout = new PrintStream(output, false, StandardCharsets.UTF_8);
+                var stderr = new PrintStream(warnings, false, StandardCharsets.UTF_8)) {
+            System.setErr(stderr);
+            GbPrint.print(stdout, invoke(row[1], args));
+        } catch (GbRuntimeException error) {
+            problem = error;
+        } finally {
+            System.setErr(previousErr);
+        }
+        assertEquals(row[10], problem == null ? "0" : "1", problem == null ? "" : problem.getMessage());
+        assertArrayEquals(Base64.getDecoder().decode(row[11]), output.toByteArray(), "stdout");
+        assertArrayEquals(new byte[0], warnings.toByteArray(), "unexpected stderr in addition to the diagnostic");
+        if (problem != null) {
+            assertEquals(Integer.parseInt(row[5]), problem.code(), "diagnostic code");
+            assertEquals(row[6], problem.source(), "diagnostic source");
+            assertEquals(Integer.parseInt(row[7]), problem.line(), "diagnostic line");
+            assertEquals(Integer.parseInt(row[8]), problem.column(), "diagnostic column");
+            assertEquals(row[9], problem.getMessage(), "diagnostic message");
+        }
+    }
+
+    private static Object decodeFixture(Object value) {
+        if (value instanceof List<?> list) return list.stream().map(Wave304ValueMatrixTest::decodeFixture).toList();
+        if (value instanceof Map<?, ?> map) {
+            if (map.get("$date") instanceof String date) return GbDateTime.parseCivil(date);
+            if (map.get("$money") instanceof List<?> money) return Money.of((String) money.get(0), (String) money.get(1));
+            var fields = new LinkedHashMap<String, Object>();
+            map.forEach((key, field) -> fields.put((String) key, decodeFixture(field)));
+            return fields;
+        }
+        return value;
+    }
+
+    private static Object invoke(String target, List<?> a) {
+        return switch (target) {
+            case "deposits.account" -> Deposits.account(a.get(0));
+            case "deposits.apply" -> Deposits.apply(a.get(0), a.get(1), a.get(2));
+            case "deposits.tiered_rate" -> Deposits.tieredRate(a.get(0), a.get(1), a.get(2));
+            case "deposits.tiered_interest" -> Deposits.tieredInterest(a.get(0), a.get(1), a.get(2), a.get(3), a.get(4));
+            case "deposits.certificate" -> Deposits.certificate(a.get(0));
+            case "deposits.matures" -> Deposits.matures(a.get(0));
+            case "deposits.redeem" -> Deposits.redeem(a.get(0), a.get(1));
+            case "credit.bucket" -> Credit.bucket(a.get(0), a.get(1), a.get(2));
+            case "credit.check" -> Credit.check(a.get(0));
+            case "credit.migration" -> Credit.migration(a.get(0), a.get(1), a.get(2));
+            case "credit.roll_rates" -> Credit.rollRates(a.get(0), a.get(1), a.get(2));
+            case "credit.vintage" -> Credit.vintage(a.get(0), a.get(1));
+            case "credit.losses" -> Credit.losses(a.get(0), a.get(1));
+            case "credit.observe" -> Credit.observe(a.get(0), a.get(1), a.get(2));
+            default -> throw new IllegalArgumentException("Unknown independent matrix target: " + target);
+        };
     }
 
     private static Object valueFor(String valName) {

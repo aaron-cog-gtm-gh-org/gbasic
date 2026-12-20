@@ -13,8 +13,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+import wave_3_04_independent_sweep as independent
+
 REPO = Path(__file__).resolve().parents[3]
-GBASIC = str(REPO / "gbasic")
+GBASIC = str(Path(os.environ.get("GBASIC", REPO / "gbasic")).resolve())
 OUT_TSV = REPO / "java/src/test/resources/wave-3-04-native-matrix.tsv"
 
 # 13 gBASIC value types (plus "missing" for record fields)
@@ -371,9 +373,10 @@ def main():
     print(f"Running {len(cases)} native gBASIC probes...", file=sys.stderr)
     with concurrent.futures.ThreadPoolExecutor(max_workers=min(16, (os.cpu_count() or 4) * 2)) as ex:
         results = list(ex.map(run_one, cases))
+        results.extend(ex.map(lambda case: independent.capture(case, GBASIC, REPO), independent.build_cases()))
     OUT_TSV.parent.mkdir(parents=True, exist_ok=True)
     with open(OUT_TSV, "w", encoding="utf-8") as f:
-        f.write("case_id\ttarget\tfield_path\tval_name\tkind\tcode\tsource\tline\tcol\tpayload\n")
+        f.write("case_id\ttarget\tfield_path\tval_name\tkind\tcode\tsource\tline\tcol\tpayload\texit\tstdout_base64\targuments\n")
         for row in results:
             f.write("\t".join(row) + "\n")
     ok_n = sum(1 for r in results if r[4] == "OK")

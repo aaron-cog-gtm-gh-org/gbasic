@@ -15,9 +15,8 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbDuration;
-import org.gbasic.migration.runtime.GbKinds;
+import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbOps.Comparison;
@@ -275,7 +274,7 @@ public final class Credit {
         for (Object item : table) {
             Map<?, ?> row = (Map<?, ?>) item;
             Object asOf = recGet(row, "as_of");
-            if (condCmp(EQ, asOf, onDateObj, 241, 13, 25)) {
+            if (condCmp(EQ, asOf, onDateObj, 256, 13, 29)) {
                 out.put(GbPrint.format(row.get("id")), (String) row.get("status"));
             }
         }
@@ -408,24 +407,28 @@ public final class Credit {
 
     private static String cohortLabel(Object dateObj, Object grainObj) {
         if (condCmp(EQ, grainObj, "year", 399, 9, 18)) {
-            GbDateTime d = requireDate(400, 27, dateObj);
-            return Integer.toString(d.value().getYear());
+            return GbPrint.format(dot(dateObj, "year", 400, 13, 29));
         }
         if (condCmp(EQ, grainObj, "quarter", 402, 9, 18)) {
-            GbDateTime d = requireDate(403, 27, dateObj);
-            int q = ((d.value().getMonthValue() - 1) / 3) + 1;
-            return d.value().getYear() + "-Q" + q;
+            Object year = dot(dateObj, "year", 403, 35, 29);
+            Object month = dot(dateObj, "month", 403, 75, 69);
+            Object offset = GbOps.arithmetic(SUBTRACT, month, GbNumber.integer(1), site(403, 77));
+            Object quotient = GbOps.arithmetic(DIVIDE, offset, GbNumber.integer(3), site(403, 82));
+            Object quarter = GbOps.arithmetic(ADD, GbOps.floor(quotient, site(403, 62)),
+                    GbNumber.integer(1), site(403, 87));
+            return GbPrint.format(year) + "-Q" + GbPrint.format(quarter);
         }
         if (condCmp(EQ, grainObj, "month", 405, 9, 18)) {
-            GbDateTime d = requireDate(406, 27, dateObj);
-            return d.value().getYear() + "-" + pad2(d.value().getMonthValue());
+            Object year = dot(dateObj, "year", 406, 35, 28);
+            Object month = dot(dateObj, "month", 406, 35, 47);
+            return GbPrint.format(year) + "-" + pad2(month);
         }
         // Native credit.bas:408 shares _cohort_label with losses() and keeps the credit.vintage message.
         throw err(408, 9, "credit.vintage: cohort_by must be month, quarter or year");
     }
 
-    private static String pad2(int n) {
-        return n < 10 ? "0" + n : Integer.toString(n);
+    private static String pad2(Object n) {
+        return (condCmp(LT, n, GbNumber.integer(10), 412, 9, 14) ? "0" : "") + GbPrint.format(n);
     }
 
     public static Map<String, Object> losses(Object tableObj, Object specObj) {
@@ -438,7 +441,7 @@ public final class Credit {
             }
         }
         List<?> table = (List<?>) tableObj;
-        Map<String, GbDateTime> wroteOff = new LinkedHashMap<>();
+        Map<String, Object> wroteOff = new LinkedHashMap<>();
         Map<String, String> cohortOf = new LinkedHashMap<>();
         Map<String, Money> gross = new LinkedHashMap<>();
         Map<String, Money> recovered = new LinkedHashMap<>();
@@ -454,7 +457,7 @@ public final class Credit {
                             "credit.losses: loan " + id + " is charged off with no"
                                     + " balance -- the amount written off is the number");
                 }
-                wroteOff.put(id, requireDate(447, 33, recGet(row, "as_of")));
+                wroteOff.put(id, recGet(row, "as_of"));
                 gross.put(id, b);
             }
         }
@@ -467,9 +470,9 @@ public final class Credit {
                 if (!(rObj instanceof Money r)) {
                     throw err(456, 21, "credit.losses: loan " + id + " has a recovery that is not money");
                 }
-                GbDateTime off = wroteOff.get(id);
-                GbDateTime asOf = requireDate(459, 40, recGet(row, "as_of"));
-                if (off == null || asOf.compareTo(off) <= 0) {
+                Object off = wroteOff.get(id);
+                Object asOf = recGet(row, "as_of");
+                if (isUnknown(off) || condCmp(LE, asOf, off, 459, 17, 52)) {
                     throw err(460, 21,
                             "credit.losses: loan " + id + " reports a recovery on "
                                     + GbPrint.format(asOf) + " that is not after a charge-off"
@@ -558,8 +561,9 @@ public final class Credit {
             List<Finance.Installment> sched;
             try {
                 sched = Lending.schedule(l);
-            } catch (org.gbasic.migration.runtime.GbError ge) {
-                throw translateFinanceError(ge);
+            } catch (GbError error) {
+                throw new GbRuntimeException((int) error.code(), error.getMessage(), error.source(),
+                        (int) error.line(), (int) error.column());
             }
             Object principalObj = dot(l, "principal", 530, 25, 27);
             Object zeroObj = GbOps.arithmetic(MULTIPLY, principalObj, GbNumber.integer(0), site(530, 39));
@@ -637,44 +641,6 @@ public final class Credit {
             return GbNumber.inexact(d);
         }
         throw runtimeErr(524, 31, "division requires numeric operands");
-    }
-
-    private static GbDateTime requireDate(int line, int col, Object v) {
-        if (v instanceof GbDateTime dt) {
-            return dt;
-        }
-        throw runtimeErr(line, col, "field access expects a record or datetime");
-    }
-
-    private static GbDateTime requireDateCompare(int line, int col, Object left, Object right) {
-        if (left instanceof GbDateTime l && right instanceof GbDateTime) {
-            return l;
-        }
-        throw runtimeErr(line, col, "date/time comparison requires date/time values");
-    }
-
-    private static String typeName(Object v) {
-        if (v == null) {
-            return "nothing";
-        }
-        if (v instanceof Number) {
-            return "number";
-        }
-        return GbKinds.type(v);
-    }
-
-    private static GbRuntimeException translateFinanceError(org.gbasic.migration.runtime.GbError ge) {
-        String msg = ge.getMessage() == null ? "" : ge.getMessage();
-        if (msg.contains("expects a whole number of periods, 1 or more")) {
-            return new GbRuntimeException(2000, msg, "stdlib/finance.bas", 45, 13);
-        }
-        if (msg.equals("money scale factor is not a number")) {
-            return new GbRuntimeException(1003, msg, "stdlib/finance.bas", 117, 26);
-        }
-        if (msg.equals("finance.schedule expects the present value as money")) {
-            return new GbRuntimeException(2000, msg, "stdlib/finance.bas", 656, 13);
-        }
-        return new GbRuntimeException(2000, msg, "stdlib/finance.bas", 45, 13);
     }
 
     private static GbRuntimeException err(int line, int col, String message) {

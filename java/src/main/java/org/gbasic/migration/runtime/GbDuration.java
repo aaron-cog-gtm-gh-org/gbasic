@@ -64,10 +64,10 @@ public record GbDuration(int years, int months, int weeks, int days, int hours, 
         }
         double monthResult = divide ? calendarMonths() / n : calendarMonths() * n;
         double secondResult = divide ? fixedSeconds() / n : fixedSeconds() * n;
-        if (!whole(monthResult)) {
+        if (!wholeLong(monthResult)) {
             throw new IllegalArgumentException("cannot scale a duration with months or years by a non-integer");
         }
-        if (!whole(secondResult)) {
+        if (!wholeLong(secondResult)) {
             throw new IllegalArgumentException("that duration would be " + decimal(secondResult)
                     + " seconds, and a duration holds whole seconds; round the seconds first, such as (1 second) * round(n)");
         }
@@ -75,7 +75,11 @@ public record GbDuration(int years, int months, int weeks, int days, int hours, 
     }
 
     static long round(double n) {
-        return n < 0 ? -Math.round(-n) : Math.round(n);
+        return n == -0x1p63 ? Long.MIN_VALUE : n < 0 ? -Math.round(-n) : Math.round(n);
+    }
+
+    private static boolean wholeLong(double n) {
+        return n >= -0x1p63 && n < 0x1p63 && whole(n);
     }
 
     static boolean whole(double n) {

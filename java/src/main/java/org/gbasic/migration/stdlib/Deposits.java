@@ -248,11 +248,7 @@ public final class Deposits {
         try {
             return Finance.accrue(balance, annualRate, s, f, normalizeDayCount(convention));
         } catch (org.gbasic.migration.runtime.GbError ge) {
-            String msg = ge.getMessage();
-            if (msg != null && msg.startsWith("finance.year_fraction: unknown convention")) {
-                throw new GbRuntimeException(2000, msg, "stdlib/finance.bas", 389, 9);
-            }
-            throw new GbRuntimeException(2000, msg, "stdlib/finance.bas", 407, 13);
+            throw new GbRuntimeException((int) ge.code(), ge.getMessage(), ge.source(), (int) ge.line(), (int) ge.column());
         }
     }
 
@@ -274,7 +270,7 @@ public final class Deposits {
         int guard = 0;
         while (condCmp(LT, at, throughObj, 172, 9, 18) && guard < 100000) {
             Object creditingObj = dot(acctObj, "crediting", 173, 28, 32);
-            Object step = scaleDaysForCrediting(creditingObj, 173, 43);
+            Object step = durationDays(creditingObj, 173, 43, 25);
             Object finish;
             try {
                 finish = GbOps.arithmetic(ADD, at, step, site(173, 25));
@@ -285,7 +281,7 @@ public final class Deposits {
             if (condCmp(GT, finish, throughObj, 174, 13, 23)) {
                 break;
             }
-            Map<String, Object> working = workingAccount(acctObj, at, balance, 177);
+            Map<String, Object> working = workingAccount(acctObj, at, balance, 177, 65, 40, 45, 41);
             Object earned = periodInterest(working, events, at, finish);
             balance = GbOps.arithmetic(ADD, balance, earned, site(182, 31));
             credited = GbOps.arithmetic(ADD, credited, earned, site(183, 33));
@@ -299,7 +295,7 @@ public final class Deposits {
             at = finish;
             guard++;
         }
-        Map<String, Object> working = workingAccount(acctObj, at, balance, 194);
+        Map<String, Object> working = workingAccount(acctObj, at, balance, 194, 61, 36, 41, 37);
         Object pending = periodInterest(working, events, at, throughObj);
         for (Object item : events) {
             Object onObj = idx(item, "on", 200, 21);
@@ -317,22 +313,16 @@ public final class Deposits {
         return out;
     }
 
-    private static Object scaleDaysForCrediting(Object creditingObj, int line, int col) {
-        GbNumber n = GbOps.number(creditingObj);
-        if (n != null && n.kind() == GbNumber.Kind.INTEGER) {
-            long v = n.exactValue().longValue();
-            if (v < Integer.MIN_VALUE || v > Integer.MAX_VALUE) {
-                return GbOps.arithmetic(MULTIPLY, GbNumber.integer((int) v), ONE_DAY, site(line, col));
-            }
-        }
-        return GbOps.arithmetic(MULTIPLY, creditingObj, ONE_DAY, site(line, col));
+    private static Object durationDays(Object count, int line, int operatorColumn, int enclosingColumn) {
+        return GbOps.arithmetic(MULTIPLY, count, ONE_DAY, site(line, operatorColumn), site(line, enclosingColumn));
     }
 
-    private static Map<String, Object> workingAccount(Object acctObj, Object at, Object balance, int baseLine) {
-        Object rate = dot(acctObj, "rate", baseLine, 58, 65);
-        Object dayCount = dot(acctObj, "day_count", baseLine + 1, 36, 40);
-        Object method = dot(acctObj, "balance_method", baseLine + 2, 41, 45);
-        Object crediting = dot(acctObj, "crediting", baseLine + 3, 36, 41);
+    private static Map<String, Object> workingAccount(Object acctObj, Object at, Object balance, int baseLine,
+            int rateCol, int dayCountCol, int methodCol, int creditingCol) {
+        Object rate = dot(acctObj, "rate", baseLine, rateCol, rateCol);
+        Object dayCount = dot(acctObj, "day_count", baseLine + 1, dayCountCol, dayCountCol);
+        Object method = dot(acctObj, "balance_method", baseLine + 2, methodCol, methodCol);
+        Object crediting = dot(acctObj, "crediting", baseLine + 3, creditingCol, creditingCol);
         Map<String, Object> working = new LinkedHashMap<>();
         working.put("opened", at);
         working.put("balance", balance);
@@ -385,8 +375,8 @@ public final class Deposits {
                 Object ceilingAmt = balanceObj;
                 if (i + 1 < n) {
                     Object nextTier = idx(tiersObj, GbNumber.integer(i + 1), 244, 30);
-                    Object nextFrom = dot(nextTier, "from", 244, 21, 38);
-                    if (condCmp(LT, nextFrom, balanceObj, 244, 21, 41)) {
+                    Object nextFrom = dot(nextTier, "from", 244, 21, 36);
+                    if (condCmp(LT, nextFrom, balanceObj, 244, 21, 42)) {
                         ceilingAmt = nextFrom;
                     }
                 }
@@ -424,7 +414,7 @@ public final class Deposits {
     public static Object matures(Object certObj) {
         Object openedObj = dot(certObj, "opened", 272, 28, 20);
         Object termDaysObj = dot(certObj, "term_days", 272, 31, 35);
-        Object dur = GbOps.arithmetic(MULTIPLY, termDaysObj, ONE_DAY, site(272, 46));
+        Object dur = durationDays(termDaysObj, 272, 46, 28);
         return GbOps.arithmetic(ADD, openedObj, dur, site(272, 28));
     }
 
@@ -448,7 +438,7 @@ public final class Deposits {
         boolean early = GbOps.condition(earlyVal, site(291, 9));
         if (early) {
             Object pDays = dot(certObj, "penalty_days", 293, 52, 57);
-            Object pDur = GbOps.arithmetic(MULTIPLY, pDays, ONE_DAY, site(293, 71));
+            Object pDur = durationDays(pDays, 293, 71, 50);
             Object pEnd = GbOps.arithmetic(ADD, openedForAccrue, pDur, site(293, 49));
             penalty = accrueLocated(balanceObj, rateObj, openedForAccrue, pEnd, dayCountObj);
         }
