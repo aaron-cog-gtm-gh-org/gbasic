@@ -1,7 +1,6 @@
 package org.gbasic.migration.examples.xlsx_cookbook;
 
 import org.gbasic.migration.runtime.GbPrint;
-import org.gbasic.migration.runtime.Money;
 import org.gbasic.migration.runtime.XlsxCookbookWorkbook;
 
 import java.io.IOException;
@@ -22,7 +21,7 @@ public final class Example04EditAndSave {
         XlsxCookbookWorkbook wb = XlsxCookbookWorkbook.open("examples/fixtures/xlsx/basic.xlsx");
         GbPrint.print("before: B2 = " + GbPrint.format(wb.cell("Ledger", "B2").value()));
 
-        wb.set("Ledger", "B2", Money.of("USD", "9999.99"));
+        wb.set("Ledger", "B2", 9999.99);
         wb.set("Ledger", "A1", "Renamed");
         wb.set("Ledger", "B6", false);
 

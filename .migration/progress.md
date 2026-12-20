@@ -725,3 +725,15 @@ Remaining gaps:
 3. Native `./tests/run_csv.sh` (770 records written, 800 read) and
    `./tests/run_doc_examples.sh` (two stale-exemption checks) fail on the
    pre-PR #46 base as documented above. The native final-rollup gate remains open.
+
+## 2026-12-20 — Wave 2 batch `wave-2-06-workbooks` intentional divergence
+
+- **W2-06-01 (`stdlib/grid.bas`, exact authored workbook cells):** Native
+  `grid.of` prints both an authored USD Money cell and an authored exact-decimal
+  cell with input `9007199254740.993` as `9007199254740.99`, with a delta of
+  `-0.001953125` from the exact input (exit 0, empty stderr). Java
+  `Grid.ofWithNativeNumbers` returns `9007199254740.993` exactly for both so
+  explicitly authored Money and decimal amounts do not pass through binary64.
+  Unmarked XLSX numbers retain native conversion. See the
+  [workbook batch evidence](../docs/aidlc/gbasic-java-migration/evidence-wave-2-06-workbooks.md#pr-51-review-exact-authored-cells)
+  for the native repro and cross-editor save/reopen tests.

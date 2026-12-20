@@ -1,6 +1,8 @@
 package org.gbasic.migration.stdlib;
 
 import java.math.BigDecimal;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -9,6 +11,8 @@ import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbXlsx;
 import org.gbasic.migration.runtime.Money;
+import org.gbasic.migration.runtime.XlsxCookbookWorkbook;
+import org.gbasic.migration.runtime.XlsxWorkbook;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -141,6 +145,136 @@ class GridTest {
             assertEquals("9007199254740992", value.toString());
             assertEquals(new BigDecimal("9007199254740993"), Grid.of(input, "Sheet").at(1, 0));
         }
+    }
+
+    @Test
+    void allEditorsReplaceExactCellProvenanceAcrossSaveAndReopen() throws Exception {
+        var exact = new BigDecimal("9007199254740.993");
+        for (String editor : List.of("gbasic", "workbook", "cookbook")) {
+            Path path = directory.resolve(editor + ".xlsx");
+            var workbook = GbXlsx.create("Sheet");
+            workbook.set("Sheet", "A1", exact);
+            workbook.set("Sheet", "B1", Money.of("USD", exact.toPlainString()));
+            workbook.set("Sheet", "C1", 9007199254740993L);
+            workbook.set("Sheet", "D1", 9007199254740993L,
+                    GbXlsx.CellStyleOptions.format("#,##0.00 \"USD\""));
+            workbook.set("Sheet", "E1", exact);
+            workbook.freeze("Sheet", 1, 0);
+            workbook.save(path);
+
+            switch (editor) {
+                case "gbasic" -> {
+                    var edit = GbXlsx.open(path);
+                    replaceValues(edit::set, exact);
+                    edit.save(path);
+                }
+                case "workbook" -> {
+                    var edit = XlsxWorkbook.open(path);
+                    replaceValues(edit::set, exact);
+                    edit.save(path);
+                }
+                case "cookbook" -> {
+                    var edit = XlsxCookbookWorkbook.open(path);
+                    replaceValues(edit::set, exact);
+                    edit.save(path);
+                }
+                default -> throw new AssertionError(editor);
+            }
+
+            var grid = Grid.ofWithNativeNumbers(GbXlsx.open(path), "Sheet");
+            for (int col = 0; col < 2; col++) {
+                var value = assertInstanceOf(GbNumber.class, grid.at(1, col), editor + " column " + col);
+                assertEquals(GbNumber.Kind.INTEGER, value.kind());
+                assertEquals("9007199254740992", value.toString());
+            }
+            assertEquals(0, exact.compareTo(assertInstanceOf(BigDecimal.class, grid.at(1, 2), editor)));
+            assertEquals(0, exact.compareTo(assertInstanceOf(BigDecimal.class, grid.at(1, 3), editor)));
+            assertEquals(exact, grid.at(1, 4));
+        }
+    }
+
+    @Test
+    void formulaSettersClearAuthoredProvenance() throws Exception {
+        for (boolean useGbXlsx : List.of(true, false)) {
+            Path path = directory.resolve("formula-" + useGbXlsx + ".xlsx");
+            var workbook = GbXlsx.create("Sheet");
+            workbook.set("Sheet", "A1", new BigDecimal("9007199254740.993"));
+            workbook.set("Sheet", "B1", Money.of("USD", "9007199254740.993"));
+            workbook.save(path);
+            if (useGbXlsx) {
+                var edit = GbXlsx.open(path);
+                edit.setFormula("Sheet", "A1", "1+1");
+                edit.setFormula("Sheet", "B1", "1+1");
+                edit.save(path);
+            } else {
+                var edit = XlsxWorkbook.open(path);
+                edit.setFormula("Sheet", "A1", "1+1");
+                edit.setFormula("Sheet", "B1", "1+1");
+                edit.save(path);
+            }
+            try (var zip = FileSystems.newFileSystem(path)) {
+                String xml = Files.readString(zip.getPath("/xl/worksheets/sheet1.xml"));
+                assertFalse(xml.contains("gbm:decimal="));
+                assertFalse(xml.contains("gbm:money="));
+            }
+        }
+    }
+
+    @Test
+    void allRecalculatorsReplaceCachedValueProvenance() throws Exception {
+        for (String editor : List.of("gbasic", "workbook", "cookbook")) {
+            Path path = directory.resolve(editor + "-recalc.xlsx");
+            var workbook = GbXlsx.create("Sheet");
+            workbook.set("Sheet", "A1", new BigDecimal("9007199254740993"));
+            workbook.set("Sheet", "B1", Money.of("USD", "9007199254740.993"), GbXlsx.CellStyleOptions.format("General"));
+            workbook.setFormula("Sheet", "C1", "D1");
+            workbook.set("Sheet", "D1", Money.of("USD", "9007199254740.993"));
+            workbook.save(path);
+            try (var zip = FileSystems.newFileSystem(path)) {
+                Path part = zip.getPath("/xl/worksheets/sheet1.xml");
+                String xml = Files.readString(part)
+                        .replace("<v>9007199254740993</v>", "<f>9007199254740993</f><v>9007199254740993</v>")
+                        .replaceFirst("<v>9007199254740\\.993</v>", "<f>9007199254740993</f><v>9007199254740.993</v>");
+                Files.writeString(part, xml);
+            }
+            switch (editor) {
+                case "gbasic" -> {
+                    var edit = GbXlsx.open(path);
+                    edit.recalc();
+                    edit.save(path);
+                }
+                case "workbook" -> {
+                    var edit = XlsxWorkbook.open(path);
+                    edit.recalc();
+                    edit.save(path);
+                }
+                case "cookbook" -> {
+                    var edit = XlsxCookbookWorkbook.open(path);
+                    edit.recalc();
+                    edit.save(path);
+                }
+                default -> throw new AssertionError(editor);
+            }
+            var grid = Grid.ofWithNativeNumbers(GbXlsx.open(path), "Sheet");
+            for (int col = 0; col < 2; col++) {
+                var value = assertInstanceOf(GbNumber.class, grid.at(1, col), editor + " column " + col);
+                assertEquals("9007199254740992", value.toString());
+            }
+            assertEquals(0, new BigDecimal("9007199254740.993")
+                    .compareTo(assertInstanceOf(BigDecimal.class, grid.at(1, 2), editor)));
+        }
+    }
+
+    private static void replaceValues(CellWriter editor, BigDecimal exact) {
+        editor.set("Sheet", "A1", 9007199254740993L);
+        editor.set("Sheet", "B1", 9007199254740993L);
+        editor.set("Sheet", "C1", exact);
+        editor.set("Sheet", "D1", Money.of("USD", exact.toPlainString()));
+    }
+
+    @FunctionalInterface
+    private interface CellWriter {
+        void set(String sheet, String ref, Object value);
     }
 
     @Test

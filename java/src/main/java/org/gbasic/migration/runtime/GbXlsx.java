@@ -623,7 +623,7 @@ public final class GbXlsx {
                     && !Objects.equals(v.str(), old.str())) {
                 differs = true;
             }
-            if (differs || v.money() != old.money()) {
+            if (differs || v.money() != c.money || c.exactDecimal) {
                 if (differs) changed++;
                 applyValToRawCell(c, v);
                 dirty = true;
@@ -697,6 +697,7 @@ public final class GbXlsx {
         RawCell cell = new RawCell(XlsxFormatUtil.formatCellRef(rc[0], rc[1]), rc[1], rc[0]);
 
         String effectiveFormat = opts.format();
+        cell.exactDecimal = !formulaMode && XlsxMoneyMetadata.isExactDecimal(value);
         if (formulaMode) {
             cell.formula = String.valueOf(value);
             cell.type = "";
@@ -729,14 +730,12 @@ public final class GbXlsx {
             }
         } else if (value instanceof BigDecimal bd) {
             cell.type = "";
-            cell.exactDecimal = true;
             cell.rawValue = XlsxFormatUtil.formatDecimal(bd);
         } else if (value instanceof Number num) {
             cell.type = "";
             cell.rawValue = XlsxFormatUtil.formatDecimal(new BigDecimal(num.toString()));
         } else if (value instanceof GbNumber gbn) {
             cell.type = "";
-            cell.exactDecimal = gbn.kind() == GbNumber.Kind.DECIMAL;
             cell.rawValue = gbn.toString();
         } else {
             throw new IllegalArgumentException("xlsx.set: unsupported value type: " + value);
@@ -925,6 +924,7 @@ public final class GbXlsx {
 
     private static void applyValToRawCell(RawCell c, XlsxFormulaEngine.Val v) {
         c.money = v.money();
+        c.exactDecimal = false;
         switch (v.kind()) {
             case NUMBER -> {
                 c.type = "";
