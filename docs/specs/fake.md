@@ -31,3 +31,7 @@ Customer: id, name, contact, email, country. Invoice: id, customer, on_date, lin
 | FAK-V04 | R12 | Generate one loan with rate_low=rate_high=.05 and terms=[12]; rate/term are fixed; omission of currency and inverted range refuse. |
 
 Errors propagate. The boundary between numeric rate/growth and Money is intentionally explicit. No written files or generated identity lookup.
+
+Raw `lognormal` uses binary64. Java's `Math.exp` and native glibc can differ
+by one last-place unit (W1-F7); `StrictMath.exp` had more differences in the
+same native comparison. `amount` keeps the separate decimal Money path.

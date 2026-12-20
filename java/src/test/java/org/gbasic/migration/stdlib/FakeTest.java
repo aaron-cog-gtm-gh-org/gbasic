@@ -31,6 +31,14 @@ class FakeTest {
     }
 
     @Test
+    void rawLognormalStaysWithinOneUlpOfNativeAtLibmRoundingBoundary() {
+        double nativeValue = 579.1674954986305;
+        var value = Fake.lognormal(14, 0, 250, new BigDecimal("1.25"));
+        assertEquals(GbNumber.Kind.INEXACT, value.kind());
+        assertEquals(nativeValue, value.doubleValue(), Math.ulp(nativeValue));
+    }
+
+    @Test
     void nativeInexactLognormalAndSeedOverflow() {
         var normal = Fake.lognormal(42, 7, 100, new BigDecimal("0.5"));
         assertEquals(GbNumber.Kind.INEXACT, normal.kind());

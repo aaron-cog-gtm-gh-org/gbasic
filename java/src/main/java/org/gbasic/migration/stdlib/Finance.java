@@ -1,11 +1,14 @@
 package org.gbasic.migration.stdlib;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.math.MathContext;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.DoubleUnaryOperator;
 import org.gbasic.migration.runtime.GbDateTime;
@@ -25,6 +28,7 @@ public final class Finance {
     private static final BigDecimal FIRST = new BigDecimal("-0.999999");
     private static final BigDecimal EPS = new BigDecimal("1e-36");
     private static final BigDecimal LN2 = new BigDecimal("0.6931471805599453094172321214581766");
+    private static final Set<Integer> SYD_WARNING_SITES = ConcurrentHashMap.newKeySet();
 
     private Finance() {}
 
@@ -32,12 +36,18 @@ public final class Finance {
         return new GbError(message, 2000, "stdlib/finance.bas", line, column);
     }
 
-    public record Installment(int period, Money payment, Money interest, Money principal, Money balance) {}
+    private static GbError arithmetic(int code, int line, int column, String message) {
+        return new GbError(message, code, "stdlib/finance.bas", line, column);
+    }
+
+    public record Installment(long period, Money payment, Money interest, Money principal, Money balance) {}
 
     private static BigDecimal decimal(Object value) {
         if (value instanceof BigDecimal number) return number;
         if (value instanceof GbNumber number) {
-            return number.kind() == GbNumber.Kind.INEXACT ? new BigDecimal(number.toString()) : number.exactValue();
+            return number.kind() == GbNumber.Kind.INEXACT
+                    ? Double.isFinite(number.doubleValue()) ? new BigDecimal(number.toString()) : null
+                    : number.exactValue();
         }
         if (value instanceof Integer number) return BigDecimal.valueOf(number);
         if (value instanceof Long number) return BigDecimal.valueOf(number);
@@ -45,16 +55,35 @@ public final class Finance {
     }
 
     private static BigDecimal checkedRate(Object value, String who) {
+        if (positiveInfinity(value)) return null;
         BigDecimal rate = decimal(value);
+        if (value instanceof GbNumber n && n.doubleValue() == Double.NEGATIVE_INFINITY) {
+            throw error(38, 13, who + " needs a period rate above -100%");
+        }
         if (rate == null) throw error(35, 13, who + " expects the period rate as a number (0.05 is 5%)");
         if (rate.compareTo(ONE.negate()) <= 0) throw error(38, 13, who + " needs a period rate above -100%");
         return rate;
     }
 
-    private static int periods(Object value, String who) {
+    private record Periods(BigDecimal exact) {
+        double binary() { return exact == null ? Double.POSITIVE_INFINITY : exact.doubleValue(); }
+        boolean past(long period) { return exact != null && exact.compareTo(BigDecimal.valueOf(period)) < 0; }
+        boolean endsAt(long period) { return exact != null && exact.compareTo(BigDecimal.valueOf(period)) == 0; }
+        boolean exceeds(Periods other) {
+            return other.exact != null && (exact == null || exact.compareTo(other.exact) > 0);
+        }
+    }
+
+    private static Periods periods(Object value, String who) {
         BigDecimal n = decimal(value);
-        if (n != null && n.signum() > 0 && n.stripTrailingZeros().scale() <= 0) return n.intValueExact();
+        if (n != null && n.signum() > 0 && n.stripTrailingZeros().scale() <= 0) return new Periods(n);
+        if (positiveInfinity(value)) return new Periods(null);
         throw error(45, 13, who + " expects a whole number of periods, 1 or more");
+    }
+
+    private static boolean positiveInfinity(Object value) {
+        return value instanceof GbNumber n && n.kind() == GbNumber.Kind.INEXACT
+                && n.doubleValue() == Double.POSITIVE_INFINITY;
     }
 
     private static BigDecimal flag(Object timing, String who) {
@@ -96,7 +125,7 @@ public final class Finance {
     }
 
     private static Money div(Money money, BigDecimal scalar, int line, int column) {
-        if (scalar.signum() == 0) throw new GbError("division by zero", 1003, "stdlib/finance.bas", line, column);
+        if (scalar.signum() == 0) throw arithmetic(1002, line, column, "division by zero");
         return quantize(money, money.amount().divide(scalar, money.amount().scale(), RoundingMode.HALF_EVEN), line, column);
     }
 
@@ -104,13 +133,50 @@ public final class Finance {
         return a.divide(b, MC);
     }
 
-    private static BigDecimal growth(BigDecimal r, int n) {
-        return r.signum() == 0 ? ONE : ONE.add(r).pow(n, MC);
+    private static double divide(double numerator, double denominator, int line, int column) {
+        if (denominator == 0) throw arithmetic(1002, line, column, "division by zero");
+        return numerator / denominator;
     }
 
-    private static BigDecimal annuity(BigDecimal r, int n, BigDecimal t) {
-        return r.signum() == 0 ? BigDecimal.valueOf(n)
-                : ratio(growth(r, n).subtract(ONE), r).multiply(ONE.add(r.multiply(t)), MC);
+    private static double logarithm(double argument, int line, int column) {
+        if (argument <= 0) throw arithmetic(1003, line, column, "log of a non-positive number");
+        return Math.log(argument);
+    }
+
+    private static void requireMoneyFactor(double factor, int line, int column) {
+        if (!Double.isFinite(factor)) throw arithmetic(1003, line, column, "money scale factor is not a number");
+    }
+
+    private static BigDecimal growth(BigDecimal rate, Object originalRate, Periods n, int line, int column) {
+        if (rate != null && rate.signum() == 0) return ONE;
+        double nativeGrowth = binaryPower(onePlus(originalRate, rate), n.binary());
+        requireMoneyFactor(nativeGrowth, line, column);
+        if (nativeGrowth == 0) return ZERO;
+        if (n.exact == null) return ONE;
+        return wholePower(ONE.add(rate), n.exact);
+    }
+
+    private static BigDecimal wholePower(BigDecimal base, BigDecimal exponent) {
+        if (base.compareTo(ONE) == 0) return ONE;
+        if (exponent.compareTo(BigDecimal.valueOf(999_999_999)) <= 0) return base.pow(exponent.intValueExact(), MC);
+        BigDecimal result = ONE;
+        for (BigInteger bits = exponent.toBigIntegerExact(); bits.signum() != 0; bits = bits.shiftRight(1)) {
+            if (bits.testBit(0)) result = boundedPowerProduct(result, base);
+            if (bits.bitLength() > 1) base = boundedPowerProduct(base, base);
+        }
+        return result;
+    }
+
+    private static BigDecimal boundedPowerProduct(BigDecimal a, BigDecimal b) {
+        BigDecimal product = a.multiply(b, MC);
+        int magnitude = product.precision() - product.scale();
+        if (magnitude > 1000) return ONE.scaleByPowerOfTen(1000);
+        if (magnitude < -1000) return ONE.scaleByPowerOfTen(-1000);
+        return product;
+    }
+
+    private static double binaryPower(double base, double exponent) {
+        return base == 1 ? 1 : Math.pow(base, exponent);
     }
 
     private enum Solver { PMT, PV, FV }
@@ -118,11 +184,21 @@ public final class Finance {
     private static Money solveMoney(Solver solver, Object rate, Object count, Object a, Object b, Object timing) {
         String who = "finance." + solver.name().toLowerCase(java.util.Locale.ROOT);
         BigDecimal r = checkedRate(rate, who);
-        int n = periods(count, who);
+        Periods n = periods(count, who);
         BigDecimal t = flag(timing, who);
         Pair amounts = pair(a, b, who);
-        BigDecimal af = annuity(r, n, t);
-        BigDecimal g = growth(r, n);
+        int line = switch (solver) { case PMT -> 117; case PV -> 127; case FV -> 141; };
+        BigDecimal g = growth(r, rate, n, line, 26);
+        if (r != null && r.signum() == 0) {
+            requireMoneyFactor(n.binary(), line, switch (solver) { case PMT -> 59; case PV -> 26; case FV -> 58; });
+        } else {
+            double binaryRate = binary(rate, r);
+            double nativeAnnuity = divide(binaryPower(onePlus(rate, r), n.binary()) - 1, binaryRate, 97, 37)
+                    * (1 + binaryRate * t.doubleValue());
+            requireMoneyFactor(nativeAnnuity, line, switch (solver) { case PMT -> 59; case PV -> 26; case FV -> 58; });
+        }
+        BigDecimal af = r.signum() == 0 ? n.exact
+                : ratio(g.subtract(ONE), r).multiply(ONE.add(r.multiply(t)), MC);
         Money result = switch (solver) {
             case PMT -> div(mul(amounts.first, g, 117, 26).add(amounts.second), af, 117, 59);
             case PV -> div(mul(amounts.first, af, 127, 26).add(amounts.second), g, 127, 42);
@@ -181,28 +257,33 @@ public final class Finance {
         var terms = displayedTerms(pmt, pv, fv, who);
         BigDecimal a = terms.get(0), p = terms.get(1), f = terms.get(2);
         if (a.signum() == 0) throw error(155, 13, who + " needs a non-zero payment");
-        if (r.signum() == 0) return GbNumber.inexact(p.add(f).negate().doubleValue() / a.doubleValue());
-        double k = (t.signum() == 0 ? 1 : onePlus(rate, r)) / binary(rate, r);
+        if (r != null && r.signum() == 0) return GbNumber.inexact(divide(p.add(f).negate().doubleValue(), a.doubleValue(), 158, 34));
+        double br = binary(rate, r);
+        double timed = Double.isFinite(br) ? t.signum() == 0 ? 1 : onePlus(rate, r) : 1 + br * t.doubleValue();
+        double k = divide(timed, br, 160, 47);
         double ak = a.doubleValue() * k;
         double denominator = p.doubleValue() + ak, numerator = ak - f.doubleValue();
         if (denominator == 0 || numerator / denominator <= 0) {
             throw error(164, 13, who + ": the payment never repays the present value at that rate");
         }
-        return GbNumber.inexact(Math.log(numerator / denominator) / Math.log(onePlus(rate, r)));
+        double logRatio = logarithm(numerator / denominator, 166, 16);
+        double logGrowth = logarithm(onePlus(rate, r), 166, 37);
+        return GbNumber.inexact(divide(logRatio, logGrowth, 166, 35));
     }
 
     public static GbNumber rate(Object n, Object pmt, Object pv) { return rate(n, pmt, pv, 0, "end"); }
     public static GbNumber rate(Object n, Object pmt, Object pv, Object fv) { return rate(n, pmt, pv, fv, "end"); }
     public static GbNumber rate(Object nper, Object pmt, Object pv, Object fv, Object timing) {
         String who = "finance.rate";
-        int n = periods(nper, who);
+        Periods n = periods(nper, who);
         double t = flag(timing, who).doubleValue();
         var terms = displayedTerms(pmt, pv, fv, who);
         double a = terms.get(0).doubleValue(), p = terms.get(1).doubleValue(), f = terms.get(2).doubleValue();
         DoubleUnaryOperator residual = r -> r == 0
-                ? terms.get(1).add(terms.get(0).multiply(BigDecimal.valueOf(n))).add(terms.get(2)).doubleValue()
-                : tvmResidual(r, Math.pow(1 + r, n), a, p, f, 1 + r * t);
-        double left = tvmResidual(FIRST.doubleValue(), Math.pow(ONE.add(FIRST).doubleValue(), n),
+                ? n.exact == null ? p + a * n.binary() + f
+                    : terms.get(1).add(terms.get(0).multiply(n.exact)).add(terms.get(2)).doubleValue()
+                : tvmResidual(r, binaryPower(1 + r, n.binary()), a, p, f, 1 + r * t);
+        double left = tvmResidual(FIRST.doubleValue(), binaryPower(ONE.add(FIRST).doubleValue(), n.binary()),
                 a, p, f, ONE.add(FIRST.multiply(BigDecimal.valueOf(t))).doubleValue());
         if (left * residual.applyAsDouble(LAST.doubleValue()) > 0) {
             throw error(192, 13, who + ": no rate between -100% and 1000% balances these terms");
@@ -216,30 +297,30 @@ public final class Finance {
 
     public static GbNumber periodic(Object nominal, Object count) {
         String who = "finance.periodic";
-        return GbNumber.inexact(binary(nominal, checkedRate(nominal, who)) / periods(count, who));
+        return GbNumber.inexact(divide(binary(nominal, checkedRate(nominal, who)), periods(count, who).binary(), 256, 31));
     }
 
     public static GbNumber effective(Object nominal, Object count) {
         String who = "finance.effective";
         BigDecimal r = checkedRate(nominal, who);
-        int n = periods(count, who);
-        return GbNumber.inexact(Math.pow(1 + binary(nominal, r) / n, n) - 1);
+        double n = periods(count, who).binary();
+        return GbNumber.inexact(binaryPower(1 + binary(nominal, r) / n, n) - 1);
     }
 
     public static GbNumber nominal(Object effective, Object count) {
         String who = "finance.nominal";
         BigDecimal r = checkedRate(effective, who);
-        int n = periods(count, who);
-        return GbNumber.inexact((Math.pow(onePlus(effective, r), 1.0 / n) - 1) * n);
+        double n = periods(count, who).binary();
+        return GbNumber.inexact((binaryPower(onePlus(effective, r), 1.0 / n) - 1) * n);
     }
 
     public static GbNumber continuous(Object effective) {
-        return GbNumber.inexact(Math.log(onePlus(effective, checkedRate(effective, "finance.continuous"))));
+        return GbNumber.inexact(logarithm(onePlus(effective, checkedRate(effective, "finance.continuous")), 279, 16));
     }
 
     public static GbNumber fromContinuous(Object rate) {
         BigDecimal r = decimal(rate);
-        if (r == null) throw error(284, 13, "finance.from_continuous expects a rate as a number");
+        if (r == null && !(rate instanceof GbNumber)) throw error(284, 13, "finance.from_continuous expects a rate as a number");
         return GbNumber.inexact(Math.exp(binary(rate, r)) - 1);
     }
 
@@ -290,6 +371,7 @@ public final class Finance {
         if (!(balance instanceof Money money)) throw error(407, 13, "finance.accrue expects a money balance");
         BigDecimal fraction = yearFraction(start, finish, convention, true);
         if (fraction.signum() < 0) throw error(411, 13, "finance.accrue: the period ends before it starts");
+        requireMoneyFactor(binary(annualRate, rate) * fraction.doubleValue(), 413, 24);
         return mul(money, rate.multiply(fraction, MC), 413, 24);
     }
 
@@ -322,7 +404,10 @@ public final class Finance {
         BigDecimal r = checkedRate(rate, who);
         var values = nonempty(flows, who);
         Money total = zero(flow(values.get(0), who));
-        for (int i = 0; i < values.size(); i++) total = total.add(div(flow(values.get(i), who), growth(r, i + 1), 431, 32));
+        for (int i = 0; i < values.size(); i++) {
+            Money amount = flow(values.get(i), who);
+            total = total.add(div(amount, growth(r, rate, new Periods(BigDecimal.valueOf(i + 1L)), 431, 32), 431, 32));
+        }
         return total;
     }
 
@@ -348,7 +433,11 @@ public final class Finance {
         var offsets = offsets(values, dates, who);
         Money total = zero((Money) values.get(0));
         for (int i = 0; i < values.size(); i++) {
-            total = total.add(div((Money) values.get(i), power(ONE.add(r), offsets.get(i)), 629, 40));
+            var offset = offsets.get(i);
+            double approximation = binaryPower(onePlus(rate, r), offset.doubleValue());
+            requireMoneyFactor(approximation, 629, 40);
+            BigDecimal factor = approximation == 0 ? ZERO : offset.signum() == 0 ? ONE : power(ONE.add(r), offset);
+            total = total.add(div((Money) values.get(i), factor, 629, 40));
         }
         return total;
     }
@@ -386,7 +475,9 @@ public final class Finance {
                 + " times, so more than one rate can satisfy them -- the one returned is a root, not necessarily the only one");
         DoubleUnaryOperator presentValue = growth -> {
             double total = 0;
-            for (int i = 0; i < nums.size(); i++) total += nums.get(i).doubleValue() / Math.pow(growth, offsets.get(i).doubleValue());
+            for (int i = 0; i < nums.size(); i++) {
+                total += divide(nums.get(i).doubleValue(), binaryPower(growth, offsets.get(i).doubleValue()), 487, 37);
+            }
             return total;
         };
         DoubleUnaryOperator residual = r -> presentValue.applyAsDouble(1 + r);
@@ -420,13 +511,13 @@ public final class Finance {
     public static List<Installment> schedule(Object rate, Object count, Object present) {
         String who = "finance.schedule";
         BigDecimal r = checkedRate(rate, who);
-        int n = periods(count, who);
+        Periods n = periods(count, who);
         if (!(present instanceof Money balance)) throw error(656, 13, who + " expects the present value as money");
-        Money payment = mul(pmt(r, n, balance), ONE.negate(), 661, 39);
+        Money payment = mul(pmt(rate, count, balance), ONE.negate(), 661, 39);
         List<Installment> rows = new ArrayList<>();
-        for (int i = 1; i <= n; i++) {
+        for (long i = 1; !n.past(i); i++) {
             Money interest = mul(balance, r, 666, 32);
-            Money due = i == n ? balance.add(interest) : payment;
+            Money due = n.endsAt(i) ? balance.add(interest) : payment;
             Money principal = due.subtract(interest);
             balance = balance.subtract(principal);
             rows.add(new Installment(i, due, interest, principal, balance));
@@ -448,38 +539,64 @@ public final class Finance {
 
     public static Money sln(Object cost, Object salvage, Object life) {
         String who = "finance.sln";
-        int n = periods(life, who);
+        Periods n = periods(life, who);
         var terms = asset(cost, salvage, who);
-        return div(terms.first.subtract(terms.second), BigDecimal.valueOf(n), 692, 33);
+        var depreciable = terms.first.subtract(terms.second);
+        requireMoneyFactor(n.binary(), 692, 33);
+        return div(depreciable, n.exact, 692, 33);
     }
 
     public static Money syd(Object cost, Object salvage, Object life, Object period) {
         String who = "finance.syd";
-        int n = periods(life, who), p = periods(period, who);
-        if (p > n) throw error(700, 13, who + ": the period is past the asset's life");
+        Periods n = periods(life, who), p = periods(period, who);
+        if (p.exceeds(n)) throw error(700, 13, who + ": the period is past the asset's life");
         var terms = asset(cost, salvage, who);
-        BigDecimal digits = BigDecimal.valueOf(n * (n + 1L) / 2);
-        return mul(terms.first.subtract(terms.second), ratio(BigDecimal.valueOf(n - p + 1L), digits), 706, 33);
+        var depreciable = terms.first.subtract(terms.second);
+        warnSydOverflow(life);
+        requireMoneyFactor((n.binary() - p.binary() + 1) / (n.binary() * (n.binary() + 1) / 2), 706, 33);
+        BigDecimal digits = n.exact.multiply(n.exact.add(ONE)).divide(TWO);
+        return mul(depreciable, ratio(n.exact.subtract(p.exact).add(ONE), digits), 706, 33);
+    }
+
+    private static void warnSydOverflow(Object life) {
+        long value;
+        if (life instanceof Integer n) value = n;
+        else if (life instanceof Long n) value = n;
+        else if (life instanceof GbNumber n && n.kind() == GbNumber.Kind.INTEGER) value = n.exactValue().longValueExact();
+        else return;
+        GbNumber years = GbNumber.integer(value);
+        GbNumber next = years.calculate(GbNumber.Operator.ADD, GbNumber.integer(1),
+                code -> warnSyd(31, "sum"));
+        years.calculate(GbNumber.Operator.MULTIPLY, next, code -> warnSyd(23, "product"));
+    }
+
+    private static void warnSyd(int column, String operation) {
+        if (SYD_WARNING_SITES.add(column)) {
+            GbPrint.print(System.err, "warning: this " + operation
+                    + " of two exact integers does not fit a whole number the runtime can hold,"
+                    + " so the answer is approximate from here on at stdlib/finance.bas:705:" + column + " [2112]");
+        }
     }
 
     public static Money ddb(Object cost, Object salvage, Object life, Object period) {
         String who = "finance.ddb";
-        int n = periods(life, who), p = periods(period, who);
+        Periods n = periods(life, who), p = periods(period, who);
         var terms = asset(cost, salvage, who);
-        BigDecimal rate = ratio(TWO, BigDecimal.valueOf(n));
+        BigDecimal rate = n.exact == null ? ZERO : ratio(TWO, n.exact);
         Money book = terms.first, zero = zero(book), charge = zero;
-        for (int i = 0; i < p; i++) {
+        for (long i = 1; !p.past(i); i++) {
             charge = mul(book, rate, 722, 27);
             Money floor = book.subtract(terms.second);
             if (charge.compareTo(floor) > 0) charge = floor;
             if (charge.compareTo(zero) < 0) charge = zero;
+            if (charge.units() == 0) return charge;
             book = book.subtract(charge);
         }
         return charge;
     }
 
     private static BigDecimal power(BigDecimal base, BigDecimal exponent) {
-        if (exponent.stripTrailingZeros().scale() <= 0) return base.pow(exponent.intValueExact(), MC);
+        if (exponent.stripTrailingZeros().scale() <= 0) return wholePower(base, exponent);
         return GbDecimalMath.exp(log(base).multiply(exponent, MC));
     }
 
