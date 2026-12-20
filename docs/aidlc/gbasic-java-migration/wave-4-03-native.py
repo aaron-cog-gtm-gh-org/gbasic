@@ -507,6 +507,32 @@ def call_source(function, position, value):
             'usd {USD}= "1"\neur {EUR}= "1"\nprint string(' + expr + ")\n")
 
 
+REVIEW_CASES = {
+    "duplicate-numeric-concept": 'finio.layout([{concept: 1, offset: 0, length: 1}, {concept: 1e0, offset: -1, length: 0}])',
+    "duplicate-typed-concept": 'finio.layout([{concept: "x", offset: 0, length: 1}, {concept: "x", offset: -1, length: 0}])',
+    "negative-offset-zero-length": 'finio.layout([{concept: "x", offset: -1, length: 0}])',
+    "missing-length-negative-offset": 'finio.layout([{concept: "x", offset: -1}])',
+    "record-layout": 'finio.layout([{concept: "x", offset: 0, length: 1}])',
+    "xml-record-location": 'finio.describe_location({kind: "xml", path: "/a", occurrence: 2, line: 9})',
+    "location-offset-before-length": 'finio.describe_location({kind: "fixed_width", record: 0, byte_offset: [], byte_length: "bad"})',
+    "unknown-index-empty-source": 'finio.source_value({records: []}, [{concept: "x", offset: 0, length: 1}], unknown, "x")',
+    "unknown-index-bad-source": 'finio.source_value({records: false}, [{concept: "x", offset: 0, length: 1}], unknown, "x")',
+    "watch-log-record": 'finio_watch.review_queue([], {x: {adapter: "x", occurrences: 2}}, "2026-12-20")',
+    "watch-log-adapter-before-occurrences": 'finio_watch.review_queue([], {x: {occurrences: false}}, "2026-12-20")',
+}
+
+
+def review_case(work, name, expression):
+    cwd = work / f"review-{name}"
+    cwd.mkdir()
+    (cwd / "stdlib").symlink_to(ROOT / "stdlib", target_is_directory=True)
+    (cwd / "probe.bas").write_text(
+        "load finio\nload finio_watch\nresult = " + expression
+        + "\nprint string(result)\n", encoding="utf-8")
+    captured, diagnostic = checked_run(cwd, "probe.bas")
+    return row("review", name, "two-field", captured, diagnostic)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="new isolated output directory outside the checkout")
@@ -520,6 +546,15 @@ def main():
     rows = []
     mismatches = []
     raw = 0
+    seen_probes = set()
+
+    def new_probe(kind, source, variant=None):
+        key = (kind, source, variant)
+        if key in seen_probes:
+            return False
+        seen_probes.add(key)
+        return True
+
     ach_damage = tuple("ach-" + x for x in ("bom", "invalid-utf8", "truncated", "wrong-format"))
     xml_damage = tuple("xml-" + x for x in ("bom", "invalid-utf8", "truncated", "wrong-format"))
     for name, modes in zip(NAMES, [
@@ -575,10 +610,13 @@ def main():
                     if not ((function == "describe_location" and position == "kind")
                             or (function == "layout" and position == "concept")):
                         continue
+                source = call_source(function, position, value)
+                if not new_probe("call", source):
+                    continue
                 cwd = work / f"call-{function}-{position}-{name}"
                 cwd.mkdir()
                 (cwd / "stdlib").symlink_to(ROOT / "stdlib", target_is_directory=True)
-                (cwd / "probe.bas").write_text(call_source(function, position, value), encoding="utf-8")
+                (cwd / "probe.bas").write_text(source, encoding="utf-8")
                 captured, diagnostic = checked_run(cwd, "probe.bas")
                 rows.append(row("call", name, f"{function}/{position}", captured, diagnostic))
 
@@ -599,10 +637,13 @@ def main():
             for name, value in CALL_VALUES.items():
                 if value is None and position in ("path", "text", "reg", "options", "doc"):
                     continue
+                source = io_source(function, position, value)
+                if not new_probe("io", source):
+                    continue
                 cwd = work / f"io-{function}-{position}-{name}"
                 cwd.mkdir()
                 fixtures(cwd)
-                (cwd / "probe.bas").write_text(io_source(function, position, value), encoding="utf-8")
+                (cwd / "probe.bas").write_text(source, encoding="utf-8")
                 captured, diagnostic = checked_run(cwd, "probe.bas")
                 artifact = cwd / "artifact.xml"
                 rows.append(row("io", name, f"{function}/{position}", captured, diagnostic)
@@ -617,13 +658,16 @@ def main():
                 cases += [("fixture", damage, None)
                           for damage in ("bom", "invalid-utf8", "truncated", "wrong-format")]
                 for position, name, value in cases:
+                    source = io_source(function, position, value, fixture, mode)
+                    if not new_probe("io", source, name if position == "fixture" else None):
+                        continue
                     target = f"{function}/{position}/{fmt}/{mode}"
                     cwd = work / f"io-{target.replace('/', '-')}-{name}"
                     cwd.mkdir()
                     fixtures(cwd)
                     if position == "fixture":
                         variant(cwd, f"{fmt}-{name}")
-                    (cwd / "probe.bas").write_text(io_source(function, position, value, fixture, mode), encoding="utf-8")
+                    (cwd / "probe.bas").write_text(source, encoding="utf-8")
                     captured, diagnostic = checked_run(cwd, "probe.bas")
                     rows.append(row("io", name, target, captured, diagnostic) + [""])
 
@@ -631,10 +675,13 @@ def main():
         for name, value in (WIDE_COVERAGE if position == "layout.offset" else
                             {k: v for k, v in WIDE_COVERAGE.items() if k.startswith("negative_") == (position != "wide_span_refusal")}
                             | ({k: CALL_VALUES[k] for k in ("wide_i32", "wide_i64", "u64")} if position == "wide_span_refusal" else {})).items():
+            source = call_source("coverage", position, value)
+            if not new_probe("call", source):
+                continue
             cwd = work / f"coverage-{position}-{name}"
             cwd.mkdir()
             (cwd / "stdlib").symlink_to(ROOT / "stdlib", target_is_directory=True)
-            (cwd / "probe.bas").write_text(call_source("coverage", position, value), encoding="utf-8")
+            (cwd / "probe.bas").write_text(source, encoding="utf-8")
             captured, diagnostic = checked_run(cwd, "probe.bas")
             rows.append(row("call", name, f"coverage/{position}", captured, diagnostic))
 
@@ -643,10 +690,13 @@ def main():
             for name, value in {**CALL_VALUES, "true": "true"}.items():
                 if position == "spec" and value is None:
                     continue
+                source = custom_source(function, position, value)
+                if not new_probe("custom", source):
+                    continue
                 cwd = work / f"custom-{function}-{position}-{name}"
                 cwd.mkdir()
                 (cwd / "stdlib").symlink_to(ROOT / "stdlib", target_is_directory=True)
-                (cwd / "probe.bas").write_text(custom_source(function, position, value), encoding="utf-8")
+                (cwd / "probe.bas").write_text(source, encoding="utf-8")
                 captured, diagnostic = checked_run(cwd, "probe.bas")
                 artifact = cwd / "artifact.xml"
                 rows.append(row("custom", name, f"{function}/{position}", captured, diagnostic)
@@ -684,6 +734,7 @@ def main():
         artifact = cwd / "artifact.xml"
         rows.append(row("write", str(allow).lower(), name, captured, diagnostic)
                     + [b64(artifact.read_bytes()) if artifact.exists() else ""])
+    rows.extend(review_case(work, name, expr) for name, expr in REVIEW_CASES.items())
     matrix = "".join("\t".join([*entry, "end"]) + "\n" for entry in rows).encode()
     if args.capture:
         RESOURCE.write_bytes(matrix)

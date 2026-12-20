@@ -22,29 +22,32 @@ Each tracked run matched the original stdout golden byte for byte, with empty st
 `FinioCookbookWave403Test` reads `java/src/test/resources/wave-4-03-native.tsv`. Direct callers compare native-captured structured code, source, line, column and exact message on refusal. All 15 nonzero-exit CLI rows compare those fields individually as well as the formatted diagnostic.
 
 ```text
-Captured 9107 native cases; CLI mismatches=0 raw Java exceptions=0
+Captured 7944 native cases; CLI mismatches=0 raw Java exceptions=0
 ```
 
 | Direct call | Cases | Direct call | Cases |
 |---|---:|---|---:|
-| `Finio.describeLocation` | 287 | `Finio.sourceValue` | 265 |
-| `Finio.layout` | 106 | `Finio.sourceText` | 35 |
-| `FinioNacha.layoutFor` | 17 | `Finio.writeText` | 928 |
-| `FinioRegistry.all` | 70 | `FinioRegistry.coverage` | 52 |
+| `Finio.describeLocation` | 287 | `Finio.sourceValue` | 263 |
+| `Finio.layout` | 106 | `Finio.sourceText` | 34 |
+| `FinioNacha.layoutFor` | 17 | `Finio.writeText` | 920 |
+| `FinioRegistry.all` | 68 | `FinioRegistry.coverage` | 52 |
 | `FinioRegistry.byAcquisitionClass` | 88 | `FinioRegistry.implementable` | 88 |
-| `FinioRegistry.blocked` | 88 | `FinioWatch.source` | 124 |
-| `FinioWatch.check` | 177 | `FinioWatch.observationsFor` | 70 |
-| `FinioWatch.observation` | 126 | `FinioWatch.observe` | 268 |
-| `Finio.coverage` | 116 | `Finio.readFile` | 1,893 |
-| `Finio.readText` | 2,026 | `Finio.classifyWrite` | 794 |
-| `FinioWatch.reviewQueue` | 195 | Custom registry audit | 1 |
-| `Finio.validate` | 40 | `Finio.writeFile` | 59 |
-| `Finio.adapter` | 1,158 | Example 09 injected registry | 6 |
-| Executable CLI | 30 | **Total** | **9,107** |
+| `FinioRegistry.blocked` | 88 | `FinioWatch.source` | 122 |
+| `FinioWatch.check` | 175 | `FinioWatch.observationsFor` | 68 |
+| `FinioWatch.observation` | 126 | `FinioWatch.observe` | 264 |
+| `Finio.coverage` | 114 | `Finio.readFile` | 1,340 |
+| `Finio.readText` | 1,472 | `Finio.classifyWrite` | 786 |
+| `FinioWatch.reviewQueue` | 193 | Custom registry audit | 1 |
+| `Finio.validate` | 39 | `Finio.writeFile` | 58 |
+| `Finio.adapter` | 1,124 | Example 09 injected registry | 6 |
+| Executable CLI | 30 | Independent review probes | 11 |
+| **Total** | **7,944** | | |
 
-The write type matrix compares 280 successful artifacts byte for byte and checks that none of its 546 refusals creates an artifact. The five additional artifact probes exercise the original representable, lossy and impossible fixtures. Eight general-record dispatch probes exercise `validate`, `classifyWrite`, `writeText` and `writeFile` for NACHA and Pain.001, including four byte-exact write artifacts. The separate tutorial matrix covers general-record dispatch for all five shared formats.
+The write type matrix compares 278 successful artifacts byte for byte and checks that none of its 541 refusals creates an artifact. The five additional artifact probes exercise the original representable, lossy and impossible fixtures. Eight general-record dispatch probes exercise `validate`, `classifyWrite`, `writeText` and `writeFile` for NACHA and Pain.001, including four byte-exact write artifacts. The separate tutorial matrix covers general-record dispatch for all five shared formats.
 
-The 3,786 built-in read rows cross both read functions with NACHA and Pain.001 in three modes: automatic identification, pinned adapter with recognition, and pinned adapter with explicit framing. Each function, format and mode has a BOM, invalid UTF-8, truncation and wrong-format probe (48 rows). The 1,519 custom-adapter rows mutate callables, revisions, fidelity metadata and registry-entry fields (including source citations and test vectors), with missing values and competing failures. Custom write-file successes compare artifact bytes; refusals assert that no artifact exists.
+The built-in read probes cover both read functions with NACHA and Pain.001 in three modes: automatic identification, pinned adapter with recognition, and pinned adapter with explicit framing. Each function, format and mode has a BOM, invalid UTF-8, truncation and wrong-format probe (48 rows). The 1,484 custom-adapter rows mutate callables, revisions, fidelity metadata and registry-entry fields (including source citations and test vectors), with missing values and competing failures. Custom write-file successes compare artifact bytes; refusals assert that no artifact exists.
+
+Review removed 1,174 redundant rows whose generated native program and fixture mutation were identical to a retained row, with identical captured results. For example, replacing the entire options record makes the mode's default options irrelevant. Review also added 11 native probes for competing malformed fields and typed or general record inputs.
 
 ## Reproduction
 
@@ -69,11 +72,11 @@ Use a new output directory outside the checkout. The generator sets `GBASIC_PATH
 `cd java && env -u JDK_JAVA_OPTIONS mvn -B verify`:
 
 ```text
-[INFO] Tests run: 27422, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 26259, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
 
-All 9,107 Wave 4-03 matrix rows finished with zero failures and zero errors.
+All 7,944 Wave 4-03 matrix rows finished with zero failures and zero errors.
 
 ```text
 run_finio_cookbook: PASS=30 SKIP=0

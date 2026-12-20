@@ -122,23 +122,16 @@ public final class Finio {
                 need(options, "revision", label), options.getOrDefault("origin", ""));
     }
 
-    public static Raw sourceText(Source source) { return source.text; }
+    public static Raw sourceText(Source source) { return (Raw) sourceText((Object) source); }
 
     public static Object sourceText(Object source) {
-        return source instanceof Source typed ? sourceText(typed) : GbOps.field(source, "text", site(168, 15), site(168, 5));
+        return source instanceof Source typed ? typed.text : GbOps.field(source, "text", site(168, 15), site(168, 5));
     }
 
     public record Field(String concept, int offset, int length) {}
 
     public static List<Field> layout(List<Field> fields) {
-        if (fields.isEmpty()) throw errorAt("finio.layout expects at least one field", 182, 9);
-        var seen = new ArrayList<String>();
-        for (Field f : fields) {
-            if (seen.contains(f.concept)) throw fail("finio.layout", "the concept '" + f.concept + "' appears twice");
-            seen.add(f.concept);
-            if (f.offset < 0) throw fail("finio.layout", "the offset of '" + f.concept + "' is negative");
-            if (f.length <= 0) throw fail("finio.layout", "the length of '" + f.concept + "' must be greater than zero");
-        }
+        layout((Object) fields);
         return List.copyOf(fields);
     }
 
@@ -150,14 +143,9 @@ public final class Finio {
         var seen = new ArrayList<>();
         var out = new ArrayList<Map<String, Object>>();
         for (Object row : rows) {
-            if (!(row instanceof Map<?, ?> field)) throw errorAt("finio.layout expects a record", 1183, 9);
-            for (Object key : field.keySet()) {
-                if (!List.of("concept", "offset", "length").contains(key)) {
-                    throw errorAt("finio.layout: unknown field '" + key + "' (known: concept, offset, length)", 1187, 13);
-                }
-            }
+            var field = checkedOptions(view(row), List.of("concept", "offset", "length"), "finio.layout");
             Object concept = requiredValue(field, "concept", "finio.layout field");
-            if (seen.contains(concept)) {
+            if (containsValue(seen, concept, site(189, 9))) {
                 throw errorAt("finio.layout: the concept '" + GbPrint.format(concept) + "' appears twice", 190, 13);
             }
             seen.add(concept);
@@ -178,7 +166,9 @@ public final class Finio {
         return List.copyOf(out);
     }
 
-    public static List<String> concepts(List<Field> layout) { return layout.stream().map(Field::concept).toList(); }
+    public static List<String> concepts(List<Field> layout) {
+        return concepts((Object) layout).stream().map(String.class::cast).toList();
+    }
 
     public static List<?> concepts(Object layout) {
         return GbOps.iterable(layout, site(262, 5)).stream()
@@ -252,7 +242,7 @@ public final class Finio {
             return "row " + display(loc, "row", 357, 35) + ", column " + display(loc, "column", 357, 67);
         }
         if (test(GbOps.Comparison.EQ, k, "spreadsheet", 359, 10, 359, 5)) {
-            if (loc instanceof Map<?, ?> map && map.containsKey("cell")) {
+            if (GbOps.has(loc, "cell", site(360, 9))) {
                 return display(loc, "sheet", 361, 27) + "!" + display(loc, "cell", 361, 53);
             }
             return display(loc, "sheet", 363, 26) + " row " + display(loc, "row", 363, 56)
@@ -260,7 +250,7 @@ public final class Finio {
         }
         if (test(GbOps.Comparison.EQ, k, "xml", 365, 10, 365, 5)) {
             String out = display(loc, "path", 366, 25) + "[" + display(loc, "occurrence", 366, 50) + "]";
-            if (loc instanceof Map<?, ?> map && map.containsKey("line")) out += " (line " + display(loc, "line", 368, 46) + ")";
+            if (GbOps.has(loc, "line", site(367, 9))) out += " (line " + display(loc, "line", 368, 46) + ")";
             return out;
         }
         if (test(GbOps.Comparison.EQ, k, "json", 372, 10, 372, 5)) return display(loc, "json_pointer", 373, 26);
@@ -278,9 +268,8 @@ public final class Finio {
     }
 
     private static Object requiredValue(Object record, String field, String label) {
-        if (!(record instanceof Map<?, ?> map)) throw site(1194, 5).error(1003, "has: first argument must be a record");
-        if (!map.containsKey(field)) throw errorAt(label + " requires '" + field + "'", 1195, 9);
-        return GbOps.index(map, field, site(1197, 15));
+        if (!GbOps.has(record, field, site(1194, 5))) throw errorAt(label + " requires '" + field + "'", 1195, 9);
+        return GbOps.index(record, field, site(1197, 15));
     }
 
     public record SourceValue(Raw raw, Map<String, Object> location, Object format, Object revision) {}
@@ -288,9 +277,9 @@ public final class Finio {
     public static SourceValue sourceValue(Object src, Object layout, Object record, Object concept) {
         Object spec = sourceSpec(layout, concept);
         Object negative = GbOps.compare(GbOps.Comparison.LT, record, 0, site(386, 21));
-        if (negative == UNKNOWN) GbOps.condition(negative, site(386, 5));
-        if (Boolean.TRUE.equals(negative) || test(GbOps.Comparison.GE, record, GbOps.count(
-                sourceField(src, "records", 386, 53, 41), site(386, 41)), 386, 38, 386, 5)) {
+        Object outside = Boolean.TRUE.equals(negative) ? true : GbOps.compare(GbOps.Comparison.GE, record,
+                GbOps.count(sourceField(src, "records", 386, 53, 41), site(386, 41)), site(386, 38));
+        if (GbOps.condition(outside, site(386, 5))) {
             throw failAt("finio.source_value", "no record " + GbPrint.format(record) + " in this source", 387, 9);
         }
         Object line = GbOps.index(sourceField(src, "records", 389, 13, 5), record, site(389, 21));
@@ -306,8 +295,9 @@ public final class Finio {
 
     private static Object sourceSpec(Object layout, Object concept) {
         for (Object row : GbOps.iterable(layout, site(1169, 5))) {
-            Object name = GbOps.field(row, "concept", site(1170, 13), site(1170, 22));
-            if (test(GbOps.Comparison.EQ, name, concept, 1170, 22, 1170, 9)) return row;
+            Object spec = view(row);
+            Object name = GbOps.field(spec, "concept", site(1170, 13), site(1170, 22));
+            if (test(GbOps.Comparison.EQ, name, concept, 1170, 22, 1170, 9)) return spec;
         }
         String names;
         try {
@@ -350,9 +340,7 @@ public final class Finio {
     }
 
     public static SourceValue sourceValue(Source src, List<Field> layout, int record, String concept) {
-        return sourceValue(src, layout.stream().map(field -> Map.of(
-                "concept", field.concept, "offset", field.offset, "length", field.length)).toList(),
-                (Object) record, concept);
+        return sourceValue(src, layout, (Object) record, concept);
     }
 
     public record SemanticValue(String concept, Object value, List<SourceValue> sources, List<?> transformations) {}
@@ -513,30 +501,31 @@ public final class Finio {
     }
 
     public static Adapter adapter(Adapter adapter) {
-        if (adapter.revisions.isEmpty()) throw failAt("finio.adapter", "'" + adapter.id + "' must name at least one revision", 700, 9);
-        checkRegistryEntry(adapter.registryEntry);
+        adapter((Object) adapter);
         return adapter;
     }
 
     public static Object adapter(Object spec) {
         String label = "finio.adapter";
-        if (!(spec instanceof Map<?, ?>)) throw errorAt(label + " expects a record", 1183, 9);
-        var fields = asMap(spec);
-        check(fields, label, "id revisions recognise read validate write classify_write registry_entry byte_fidelity semantic_fidelity");
-        required(fields, label, "id revisions recognise read registry_entry byte_fidelity");
+        var fields = checkedOptions(spec, List.of("id", "revisions", "recognise", "read", "validate", "write",
+                "classify_write", "registry_entry", "byte_fidelity", "semantic_fidelity"), label);
+        for (String field : List.of("id", "revisions", "recognise", "read", "registry_entry", "byte_fidelity"))
+            requiredValue(fields, field, label);
         String id = GbPrint.format(fields.get("id"));
         if (!(fields.get("revisions") instanceof List<?> revisions) || revisions.isEmpty())
             throw failAt(label, "'" + id + "' must name at least one revision", 700, 9);
         for (String field : List.of("recognise", "read")) {
-            String type = GbOps.type(fields.get(field));
+            Object callback = fields.get(field);
+            String type = spec instanceof Adapter && (callback instanceof Function<?, ?> || callback instanceof BiFunction<?, ?, ?>)
+                    ? "function" : GbOps.type(callback);
             if (!type.equals("function")) throw failAt(label,
                     "'" + id + "' gives a " + type + " for '" + field + "', which must be a function", 704, 13);
         }
         if (!(fields.get("byte_fidelity") instanceof Boolean))
             throw failAt(label, "'" + id + "' must state byte_fidelity as true or false (§17)", 710, 9);
         dispatch("adapter", 714, 5, () -> {
-            Object entry = fields.get("registry_entry");
-            if (!(entry instanceof Map<?, ?>)) throw errorAt("finio.check_registry_entry expects a record", 1183, 9);
+            Object entry = asRecord(fields.get("registry_entry"));
+            if (entry == null) throw errorAt("finio.check_registry_entry expects a record", 1183, 9);
             return checkRegistryEntry(asMap(entry));
         });
         return spec;
@@ -932,10 +921,12 @@ public final class Finio {
     }
 
     private static Object view(Object value) {
+        if (value instanceof Field f) return record("concept", f.concept(), "offset", f.offset(), "length", f.length());
         if (value instanceof Finio.Registry r) return record("adapters", r.adapters(), "ids", r.ids());
         if (value instanceof Finio.Adapter a) {
             var result = record("id", a.id(), "revisions", a.revisions(), "recognise", a.recognise(),
-                    "read", a.read(), "byte_fidelity", a.byteFidelity(), "semantic_fidelity", a.semanticFidelity());
+                    "read", a.read(), "registry_entry", a.registryEntry(),
+                    "byte_fidelity", a.byteFidelity(), "semantic_fidelity", a.semanticFidelity());
             if (a.documentOperations().validate() != null) result.put("validate", a.documentOperations().validate());
             if (a.documentOperations().classifyWrite() != null) result.put("classify_write", a.documentOperations().classifyWrite());
             if (a.documentOperations().write() != null) result.put("write", a.documentOperations().write());
@@ -994,7 +985,11 @@ public final class Finio {
             return false;
         }
         if (!(revisions instanceof List<?> list)) throw site.error(1003, "contains expects an array or a string");
-        for (Object implemented : list) {
+        return containsValue(list, revision, site);
+    }
+
+    private static boolean containsValue(List<?> values, Object revision, GbOps.Site site) {
+        for (Object implemented : values) {
             if (implemented == UNKNOWN || revision == UNKNOWN) {
                 if (implemented == revision) return true;
                 continue;

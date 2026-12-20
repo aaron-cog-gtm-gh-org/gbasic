@@ -90,6 +90,7 @@ public final class GbOps {
 
     public static java.util.Collection<?> recordValues(Object record, Site site) {
         if (record instanceof Map<?, ?> map) return map.values();
+        if (record instanceof GbRecord value) return value.keys().stream().map(value::get).toList();
         throw site.error(1003, "keys: argument must be a record");
     }
 

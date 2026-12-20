@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit;
 import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbFunction;
 import org.gbasic.migration.runtime.GbOps;
+import org.gbasic.migration.runtime.GbRecord;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
@@ -76,8 +77,51 @@ class FinioCookbookWave403Test {
             case "registry" -> registry(row);
             case "registry-audit" -> assertStreams(row, GbText.encodeUtf8(FinioRegistryAudit.run()), new byte[0], 0);
             case "call" -> call(row);
+            case "review" -> review(row);
             default -> throw new AssertionError(row[0]);
         }
+    }
+
+    private static void review(String[] row) {
+        var x = new Finio.Field("x", 0, 1);
+        var field = record("concept", "x", "offset", 0, "length", 1);
+        Object unknown = GbPrint.Missing.UNKNOWN;
+        try {
+            Object result = switch (row[1]) {
+                case "duplicate-numeric-concept" -> Finio.layout((Object) List.of(
+                        record("concept", 1, "offset", 0, "length", 1),
+                        record("concept", GbNumber.inexact(1), "offset", -1, "length", 0)));
+                case "duplicate-typed-concept" -> Finio.layout(List.of(x, new Finio.Field("x", -1, 0)));
+                case "negative-offset-zero-length" -> Finio.layout(List.of(new Finio.Field("x", -1, 0)));
+                case "missing-length-negative-offset" -> Finio.layout((Object) List.of(record("concept", "x", "offset", -1)));
+                case "record-layout" -> Finio.layout((Object) List.of(gbRecord(field)));
+                case "xml-record-location" -> Finio.describeLocation(gbRecord(
+                        record("kind", "xml", "path", "/a", "occurrence", 2, "line", 9)));
+                case "location-offset-before-length" -> Finio.describeLocation(
+                        record("kind", "fixed_width", "record", 0, "byte_offset", List.of(), "byte_length", "bad"));
+                case "unknown-index-empty-source" -> Finio.sourceValue(record("records", List.of()), List.of(field), unknown, "x");
+                case "unknown-index-bad-source" -> Finio.sourceValue(record("records", false), List.of(field), unknown, "x");
+                case "watch-log-record" -> FinioWatch.reviewQueue(List.of(), gbRecord(record("x",
+                        gbRecord(record("adapter", "x", "occurrences", 2)))), "2026-12-20");
+                case "watch-log-adapter-before-occurrences" -> FinioWatch.reviewQueue(List.of(),
+                        record("x", record("occurrences", false)), "2026-12-20");
+                default -> throw new AssertionError(row[1]);
+            };
+            assertStreams(row, GbText.encodeUtf8(GbPrint.format(result) + "\n"), new byte[0], 0);
+        } catch (GbRuntimeException error) {
+            assertDiagnostic(row, error.code(), error.source(), error.line(), error.column(), error.getMessage());
+            assertStreams(row, new byte[0], GbText.encodeUtf8(error.diagnostic() + "\n"), 1);
+        } catch (GbError error) {
+            assertDiagnostic(row, error.code(), error.source(), error.line(), error.column(), error.getMessage());
+            var diagnostic = new GbRuntimeException((int) error.code(), error.getMessage(), error.source(),
+                    (int) error.line(), (int) error.column());
+            assertStreams(row, new byte[0], GbText.encodeUtf8(diagnostic.diagnostic() + "\n"), 1);
+        }
+    }
+
+    private static GbRecord gbRecord(Map<String, Object> fields) {
+        return GbRecord.of(fields.entrySet().stream().map(e -> new GbRecord.Field(e.getKey(), e.getValue()))
+                .toArray(GbRecord.Field[]::new));
     }
 
     private static void call(String[] row) {
