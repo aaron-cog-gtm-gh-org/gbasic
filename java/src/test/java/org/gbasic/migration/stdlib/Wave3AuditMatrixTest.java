@@ -16,6 +16,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.time.LocalTime;
 import java.util.Base64;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.gbasic.migration.runtime.GbCodec;
@@ -75,7 +76,7 @@ class Wave3AuditMatrixTest {
             column = error.column();
             message = error.getMessage();
             stderr = new GbRuntimeException((int) code, message, source, (int) line, (int) column).diagnostic() + "\n";
-        } catch (Finio.ReadException error) {
+        } catch (Finio.FileException error) {
             exit = 1;
             code = error.code();
             source = error.source();
@@ -100,7 +101,7 @@ class Wave3AuditMatrixTest {
 
     private static String normalizeFileError(String text) {
         return text.replace("file: ../java", "file: java")
-                .replaceFirst("file: [^\\n]*?/wave3-finio-[^/\\n]*/fixture ", "file: <fixture> ");
+                .replaceFirst(" (?=/)[^\\s]*/wave3-finio-[^/\\s]*/fixture(?:/child)? ", " <fixture> ");
     }
 
     private static Money usd(String amount) {
@@ -124,6 +125,8 @@ class Wave3AuditMatrixTest {
             case "next_day" -> NEXT;
             case "civil" -> "2024-02-29";
             case "time" -> GbDateTime.time(LocalTime.NOON, GbDateTime.Precision.MINUTE);
+            case "time_stamp" -> GbDateTime.parseCivil("2024-02-29 12:00:00");
+            case "closed" -> Dates.calendar(Map.of("weekend", List.of("thursday")));
             case "cal" -> CAL;
             case "cal_list" -> List.of(CAL);
             case "hour" -> HOUR;
@@ -135,8 +138,18 @@ class Wave3AuditMatrixTest {
             case "neg_tiny" -> usd("-0.000001");
             case "zero" -> usd("0");
             case "small" -> usd("0.005001");
-            default -> throw new IllegalArgumentException(token);
+            default -> GbCodec.decode(token);
         };
+    }
+
+    private static Object nestedValue(Object token) {
+        if (token instanceof List<?> list) return list.stream().map(Wave3AuditMatrixTest::nestedValue).toList();
+        if (token instanceof Map<?, ?> map) {
+            var values = new LinkedHashMap<>();
+            map.forEach((key, item) -> values.put(key, nestedValue(item)));
+            return values;
+        }
+        return value((String) token);
     }
 
     private static Object invoke(String method, String operands) throws Exception {
@@ -148,6 +161,7 @@ class Wave3AuditMatrixTest {
             return List.of(GbOps.compare(EQ, lhs, rhs, site), GbOps.compare(NE, lhs, rhs, site));
         }
         if (method.startsWith("file_")) {
+            if (method.startsWith("file_write_") || method.startsWith("file_scan_")) return fileOperation(method);
             if (method.equals("file_permission") || method.equals("file_symlink_loop")) {
                 Path dir = Files.createTempDirectory("wave3-finio-");
                 Path fixture = dir.resolve("fixture");
@@ -174,7 +188,13 @@ class Wave3AuditMatrixTest {
             return Finio.readFile(FinioAll.registry(), Path.of("..", path), Map.of());
         }
         if ("-".equals(operands)) return witness(method);
-        List<Object> values = Stream.of(operands.split(",")).map(Wave3AuditMatrixTest::value).toList();
+        List<?> values;
+        if (method.startsWith("nested_")) {
+            values = (List<?>) nestedValue(GbCodec.decode(operands));
+            method = method.substring("nested_".length());
+        } else {
+            values = Stream.of(operands.split(",")).map(Wave3AuditMatrixTest::value).toList();
+        }
         Object a = values.get(0);
         Object b = values.size() > 1 ? values.get(1) : null;
         Object c = values.size() > 2 ? values.get(2) : null;
@@ -218,6 +238,59 @@ class Wave3AuditMatrixTest {
             case "dscr" -> Lending.dscr(a, b);
             default -> throw new IllegalArgumentException(method);
         };
+    }
+
+    private static Object fileOperation(String method) throws Exception {
+        boolean write = method.startsWith("file_write_");
+        String failure = method.substring(method.indexOf('_', 5) + 1);
+        Path dir = Files.createTempDirectory("wave3-finio-");
+        Path fixture = dir.resolve("fixture");
+        Path path = fixture;
+        var denied = PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("---------"));
+        try {
+            switch (failure) {
+                case "directory" -> Files.createDirectory(fixture);
+                case "permission" -> {
+                    Files.createDirectory(fixture, denied);
+                    org.junit.jupiter.api.Assumptions.assumeFalse(Files.isReadable(fixture));
+                    if (write) path = fixture.resolve("child");
+                }
+                case "not_directory" -> {
+                    Files.createFile(fixture);
+                    path = fixture.resolve("child");
+                }
+                case "missing" -> {
+                    if (write) path = fixture.resolve("child");
+                }
+                case "symlink_loop" -> Files.createSymbolicLink(fixture, fixture.getFileName());
+                case "unreadable" -> {
+                    Files.createDirectory(fixture);
+                    Files.createDirectory(fixture.resolve("nested"));
+                    Files.createSymbolicLink(fixture.resolve("dangling"), Path.of("missing"));
+                    Files.createFile(fixture.resolve("denied"), denied);
+                    org.junit.jupiter.api.Assumptions.assumeFalse(Files.isReadable(fixture.resolve("denied")));
+                }
+                default -> throw new AssertionError(method);
+            }
+            var registry = FinioAll.registry();
+            if (write) {
+                var doc = Finio.readFile(registry, Path.of("../tests/finio/pain/payments.xml"), Map.of());
+                return Finio.writeFile(registry, doc, path, true);
+            }
+            var scan = Finio.scan(registry, path);
+            String original = path.toString();
+            return org.gbasic.migration.runtime.GbValues.record(
+                    "examined", scan.examined(), "files", scan.files().stream().map(p -> p.toString().replace(original, "<fixture>")).toList(),
+                    "counts", scan.counts(), "unknown", scan.unknown(), "ambiguous", scan.ambiguous(),
+                    "unreadable", scan.unreadable().stream().map(e -> org.gbasic.migration.runtime.GbValues.record(
+                            "file", e.file().toString().replace(original, "<fixture>"),
+                            "why", e.why().replace(original, "<fixture>"))).toList());
+        } finally {
+            if ("permission".equals(failure)) Files.setPosixFilePermissions(fixture, PosixFilePermissions.fromString("rwx------"));
+            try (var paths = Files.walk(dir)) {
+                for (Path child : paths.sorted(java.util.Comparator.reverseOrder()).toList()) Files.delete(child);
+            }
+        }
     }
 
     private static Object witness(String method) {

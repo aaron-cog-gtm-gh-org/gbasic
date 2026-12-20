@@ -28,7 +28,9 @@ VALUES = {
     "string": '"bad"', "integer": "1", "decimal": "1.5", "inexact": "1.5e0",
     "wide": "9007199254740993", "money": '({USD}"5")', "eur": '({EUR}"5")',
     "date": "d", "next_day": "next_day", "civil": '"2024-02-29"', "time": '({time}"12:00")',
-    "cal": "cal", "cal_list": "[cal]", "hour": "1 hour", "clock": '"09:00"',
+    "time_stamp": '({datetime}"2024-02-29 12:00:00")',
+    "cal": "cal", "closed": 'dates.calendar({weekend:["thursday"]})',
+    "cal_list": "[cal]", "hour": "1 hour", "clock": '"09:00"',
     "days": '"days"', "bounds": "{from:d,count:1}", "series": "{every:1 day}",
     "tiny": '({USD}"0.000001")', "zero": '({USD}"0")', "neg_tiny": '({USD}"-0.000001")',
     "small": '({USD}"0.005001")',
@@ -69,6 +71,78 @@ def cases():
                 call = ("x {" + name.replace("_", " ") + "}= " + expr + "\nprint x"
                         if name in modifiers else f"print dates.{name}({expr})")
                 yield f"dates.{name}.{i}.{kind}", name, ",".join(changed), call
+    def basic(value):
+        if isinstance(value, dict):
+            return "{" + ",".join(f'{key}:{basic(item)}' for key, item in value.items()) + "}"
+        if isinstance(value, list):
+            return "[" + ",".join(map(basic, value)) + "]"
+        return VALUES.get(value, value)
+
+    def nested(name, label, args):
+        return (f"nested.{name}.{label}", "nested_" + name, json.dumps(args, separators=(",", ":")),
+                f"print dates.{name}({','.join(map(basic, args))})")
+
+    selectors = ("weekday", "day", "month", "kind", "except", "nth", "within", "after", "on_or_after",
+                 "before", "on_or_before", "roll", "at", "every", "when")
+    for field in selectors:
+        shapes = [(kind, kind) for kind in TYPES] + [("missing", None)]
+        if field in ("weekday", "month", "except"):
+            shapes += [(f"item.{kind}", [kind]) for kind in TYPES]
+        if field in ("after", "on_or_after", "before", "on_or_before"):
+            shapes += [(f"day.{kind}", {"day": kind}) for kind in (*TYPES, "32")]
+        for label, value in shapes:
+            spec = {} if value is None else {field: value}
+            if field == "within":
+                spec["nth"] = "integer"
+            yield nested("matches", f"{field}.{label}", ["date", spec, "cal"])
+            yield nested("select", f"{field}.{label}", [spec, "date", "cal"])
+            step = {"every": "hour", **spec}
+            yield nested("series", f"{field}.{label}", [step, {"from":"date","count":"2","through":"next_day"}, "cal"])
+            if field != "when":
+                yield nested("series", f"when.{field}.{label}",
+                             [{"every":'"month"', "when":spec}, {"from":"date","count":"2","through":"next_day"}, "cal"])
+    for kind in (*TYPES, "missing"):
+        selection = {"on_or_after": "date"}
+        if kind != "missing":
+            selection["roll"] = kind
+        yield nested("select", f"active_roll.{kind}", [selection, "date", "closed"])
+        cal_fields = {"weekend":[], "holidays":[]}
+        for field in ("weekend", "holidays", "observe", "hours"):
+            yield nested("calendar", f"{field}.{kind}", [{} if kind == "missing" else {field:kind}])
+        for field in ("weekend", "holidays", "hours"):
+            calendar = {**cal_fields, "hours":{"open":"clock","close":'"17:00"'}, field:kind}
+            if kind == "missing":
+                del calendar[field]
+            yield nested("is_business_time", f"calendar.{field}.{kind}", ["time_stamp", calendar])
+            if field == "hours":
+                yield nested("merge", f"hours.{kind}", [["cal", calendar]])
+        for field in ("weekend", "holidays"):
+            if kind != "missing":
+                yield nested("calendar", f"{field}.item.{kind}", [{field:[kind]}])
+            calendar = {"weekend":[], "holidays":[], field:kind}
+            if kind == "missing":
+                del calendar[field]
+            yield nested("merge", f"{field}.{kind}", [[calendar]])
+        for edge in ("open", "close"):
+            hours = {"open":"clock", "close":'"17:00"', edge:kind}
+            if kind == "missing":
+                del hours[edge]
+            yield nested("calendar", f"hours.{edge}.{kind}", [{"hours":hours}])
+            yield nested("is_business_time", f"hours.{edge}.{kind}",
+                         ["time_stamp", {"weekend":[], "holidays":[], "hours":hours}])
+            for prefix, calendars in (("first", []), ("next", ["cal"])):
+                yield nested("merge", f"{prefix}.hours.{edge}.{kind}", [[*calendars, {**cal_fields,"hours":hours}]])
+        for field in ("from", "count", "through"):
+            bounds = {"from":"date","count":"integer","through":"next_day",field:kind}
+            if kind == "missing":
+                del bounds[field]
+            yield nested("series", f"bounds.{field}.{kind}", [{"every":"hour"}, bounds, "cal"])
+        for field in ("years", "months", "total_seconds"):
+            duration = {"years":"0","months":"0","total_seconds":"3600",field:kind}
+            if kind == "missing":
+                del duration[field]
+            yield nested("add_business_hours", f"duration.{field}.{kind}", ["date", duration, "cal"])
+    yield nested("series", "when.without_every", [{"when":{"weekday":'"thursday"'}}, {"from":"date","count":"1"}, "cal"])
     for name in ("ltv", "dti", "payment_to_income", "dscr"):
         for kind in (*TYPES, "tiny", "neg_tiny", "zero", "small"):
             yield (f"lending.{name}.{kind}", name, f"small,{kind}",
@@ -110,6 +184,14 @@ def cases():
     }
     for name, expr in probes.items():
         yield name, name, "-", f"print {expr}"
+    for operation in ("write", "scan"):
+        for failure in ("missing", "permission", "not_directory", "symlink_loop", "directory"):
+            name = f"file_{operation}_{failure}"
+            call = ('finio.write_file(finio_all.registry(), finio.read_file(finio_all.registry(), '
+                    '"tests/finio/pain/payments.xml", {}), "@fixture@", true)' if operation == "write"
+                    else 'finio.scan(finio_all.registry(), "@fixture@")')
+            yield name, name, "-", "print " + call
+    yield "file_scan_unreadable", "file_scan_unreadable", "-", 'print finio.scan(finio_all.registry(), "@fixture@")'
 
 
 def capture(native, case):
@@ -123,6 +205,23 @@ def capture(native, case):
             fixture.touch(mode=0)
         elif ident == "file_symlink_loop":
             fixture.symlink_to(fixture.name)
+        elif ident.startswith(("file_write_", "file_scan_")):
+            failure = ident.split("_", 2)[2]
+            if failure == "unreadable":
+                fixture.mkdir()
+                (fixture / "nested").mkdir()
+                (fixture / "dangling").symlink_to("missing")
+                (fixture / "denied").touch(mode=0)
+            elif failure == "directory":
+                fixture.mkdir()
+            elif failure == "permission":
+                fixture.mkdir(mode=0)
+            elif failure == "not_directory":
+                fixture.touch()
+            elif failure == "symlink_loop":
+                fixture.symlink_to(fixture.name)
+            if failure == "not_directory" or (ident.startswith("file_write_") and failure in ("missing", "permission")):
+                fixture = fixture / "child"
         probe = probe.replace("@fixture@", str(fixture))
         source.write_text(SETUP + probe + "\nend program\n", encoding="utf-8")
 
@@ -140,7 +239,8 @@ def capture(native, case):
         else:
             assert result.returncode == 0, (ident, result)
             metadata = [0, "", 0, 0, ""]
-    return [ident, method, str(result.returncode), *metadata, base64.b64encode(result.stdout).decode(),
+    return [ident, method, str(result.returncode), *metadata,
+            base64.b64encode(result.stdout.replace(os.fsencode(fixture), b"<fixture>")).decode(),
             base64.b64encode(err).decode(), base64.b64encode(args.encode()).decode()]
 
 

@@ -27,7 +27,7 @@ public final class AutomationLabLibraryWitness {
         try {
             invoke(args);
             return 0;
-        } catch (Finio.ReadException e) {
+        } catch (Finio.FileException e) {
             System.err.println(e.diagnostic());
             return 1;
         } catch (GbRuntimeException e) {

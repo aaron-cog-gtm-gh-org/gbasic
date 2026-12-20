@@ -11,13 +11,14 @@ import java.util.Locale;
 import java.util.Map;
 
 import org.gbasic.migration.runtime.GbDateTime;
-import org.gbasic.migration.runtime.GbDuration;
+import org.gbasic.migration.runtime.GbDateTimeText;
 import org.gbasic.migration.runtime.GbError;
+import org.gbasic.migration.runtime.GbDuration;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbRecord;
-import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
+import org.gbasic.migration.runtime.GbPrint;
 
 import static org.gbasic.migration.runtime.GbDateTime.Precision.DAY;
 import static org.gbasic.migration.runtime.GbDateTime.Precision.MONTH;
@@ -105,7 +106,7 @@ public final class Dates {
         List<String> weekend = new ArrayList<>();
         if (spec.containsKey("weekend")) {
             for (Object value : GbOps.iterable(field(spec, "weekend"), site(201, 13))) {
-                weekend.add(lower(value));
+                weekend.add(lower(value, 202, 17));
             }
         } else {
             weekend.addAll(List.of("saturday", "sunday"));
@@ -113,20 +114,21 @@ public final class Dates {
         List<GbDateTime> holidays = new ArrayList<>();
         if (spec.containsKey("holidays")) {
             for (Object value : GbOps.iterable(field(spec, "holidays"), site(210, 13))) {
-                holidays.add(day(value, 211));
+                holidays.add(day(value, 211, 17));
             }
         }
         if (spec.containsKey("observe")) {
             Object observe = field(spec, "observe");
-            if (!"nearest".equals(observe) && !"forward".equals(observe)) {
-                throw error("dates: observe must be nearest or forward");
+            if (condition(NE, observe, "nearest", 228, 13, 29)
+                    && condition(NE, observe, "forward", 228, 13, 59)) {
+                throw site(229, 17).error(2000, "dates: observe must be nearest or forward");
             }
             holidays = observe(holidays, weekend, "nearest".equals(observe));
         }
-        return calendarRecord(weekend, holidays,
-                spec.containsKey("hours") ? field(record(field(spec, "hours")), "open") : UNKNOWN,
-                spec.containsKey("hours") ? field(record(field(spec, "hours")), "close") : UNKNOWN,
-                spec.containsKey("hours"));
+        if (!spec.containsKey("hours")) return calendarRecord(weekend, holidays, UNKNOWN, UNKNOWN, false);
+        Object hours = field(spec, "hours");
+        return calendarRecord(weekend, holidays, GbOps.field(hours, "open", site(263, 43), site(263, 13)),
+                GbOps.field(hours, "close", site(263, 67), site(263, 13)), true);
     }
 
     private static List<GbDateTime> observe(List<GbDateTime> holidays, List<String> weekend, boolean nearest) {
@@ -162,8 +164,12 @@ public final class Dates {
 
     private static boolean contains(Object values, Object item, int line, int column) {
         if (values instanceof List<?> list) return list.contains(item);
-        if (values instanceof String text && item instanceof String needle) return text.contains(needle);
-        throw site(line, column).error(1003, "contains: first argument must be a string or array");
+        if (values instanceof String text) {
+            if (item instanceof String needle) return text.contains(needle);
+            throw site(line, column).error(1003, "contains: searching a string expects a string or regex needle, not "
+                    + GbOps.type(item));
+        }
+        throw site(line, column).error(1003, "contains expects an array or a string");
     }
 
     private static GbDateTime stepBusiness(Object date, Object calendar, int direction) {
@@ -174,7 +180,7 @@ public final class Dates {
                 return d;
             }
         }
-        throw error(NO_WORKING_DAY);
+        throw site(289, 17).error(2000, NO_WORKING_DAY);
     }
 
     public static GbDateTime nextBusinessDay(Object date, Object calendar) {
@@ -224,14 +230,14 @@ public final class Dates {
         Object open = UNKNOWN;
         Object close = UNKNOWN;
         for (Object item : GbOps.iterable(calendars, site(349, 9))) {
-            Object workDays = GbOps.field(item, "weekend", site(350, 24), site(350, 13));
+            Object workDays = GbOps.field(item, "weekend", site(350, 28), site(350, 13));
             for (Object entry : GbOps.iterable(workDays, site(350, 13))) {
-                String weekday = lower(entry);
+                String weekday = lower(entry, 351, 17);
                 if (!weekend.contains(weekday)) {
                     weekend.add(weekday);
                 }
             }
-            Object daysOff = GbOps.field(item, "holidays", site(356, 24), site(356, 13));
+            Object daysOff = GbOps.field(item, "holidays", site(356, 28), site(356, 13));
             for (Object holiday : GbOps.iterable(daysOff, site(356, 13))) {
                 if (!holidays.contains(holiday)) {
                     holidays.add(holiday);
@@ -239,15 +245,15 @@ public final class Dates {
             }
             if (has(item, "hours", 361, 13)) {
                 Object hours = GbOps.field(item, "hours", site(363, 30));
-                Object candidateOpen = GbOps.field(hours, "open", site(363, 36), site(363, 21));
-                Object candidateClose = GbOps.field(hours, "close", site(364, 37), site(364, 21));
                 if (open == UNKNOWN) {
-                    open = candidateOpen;
-                    close = candidateClose;
+                    open = GbOps.field(hours, "open", site(363, 39), site(363, 21));
+                    close = GbOps.field(hours, "close", site(364, 40), site(364, 21));
                 } else {
+                    Object candidateOpen = GbOps.field(hours, "open", site(366, 45), site(366, 52));
                     if (timeMinutes(candidateOpen).compareTo(timeMinutes(open)) > 0) {
                         open = candidateOpen;
                     }
+                    Object candidateClose = GbOps.field(hours, "close", site(369, 45), site(369, 52));
                     if (timeMinutes(candidateClose).compareTo(timeMinutes(close)) < 0) {
                         close = candidateClose;
                     }
@@ -272,8 +278,10 @@ public final class Dates {
     }
 
     private static BigDecimal timeMinutes(Object time) {
-        String[] parts = splitTime(time);
-        return part(parts, 0).multiply(MINUTES_PER_HOUR).add(part(parts, 1));
+        if (!(time instanceof String text)) throw site(177, 9).error(1003, "split expects a string");
+        String[] parts = text.split(":", -1);
+        return clockPart(parts, 0, 178, 33, 28).multiply(MINUTES_PER_HOUR)
+                .add(clockPart(parts, 1, 178, 38, 52));
     }
 
     public static GbNumber between(Object a, Object b, Object unit) {
@@ -297,11 +305,16 @@ public final class Dates {
     }
 
     private static GbDateTime makeDay(int year, int month, Object date) {
-        return GbDateTime.parseCivil(year + "-" + pad2(month) + "-" + pad2(date));
+        String text = year + "-" + pad2(month) + "-" + pad2(date);
+        try {
+            return GbDateTimeText.read(GbDateTimeText.Kind.DATE, text);
+        } catch (IllegalArgumentException error) {
+            throw site(433, 9).error(1003, error.getMessage());
+        }
     }
 
     private static String pad2(Object value) {
-        return (numeric(value) < 10 ? "0" : "") + GbPrint.format(value);
+        return (condition(LT, value, 10, 425, 9, 14) ? "0" : "") + GbPrint.format(value);
     }
 
     private record Scope(GbDateTime first, GbDateTime last) {}
@@ -309,48 +322,43 @@ public final class Dates {
     private static Scope scope(GbDateTime date, Object within) {
         int year = date.value().getYear();
         int month = date.value().getMonthValue();
-        if ("month".equals(within)) {
+        if (condition(EQ, within, "month", 441, 9, 19)) {
             GbDateTime first = makeDay(year, month, 1);
             return new Scope(first, shiftDays(first.plus(months(1)), -1));
         }
-        if ("quarter".equals(within)) {
+        if (condition(EQ, within, "quarter", 445, 9, 19)) {
             GbDateTime first = makeDay(year, (month - 1) / 3 * 3 + 1, 1);
             return new Scope(first, shiftDays(first.plus(months(3)), -1));
         }
-        if ("year".equals(within)) {
+        if (condition(EQ, within, "year", 450, 9, 19)) {
             return new Scope(makeDay(year, 1, 1), makeDay(year, 12, 31));
         }
-        if ("week".equals(within)) {
+        if (condition(EQ, within, "week", 453, 9, 19)) {
             GbDateTime d = day(date);
             GbDateTime first = shiftDays(d, 1 - d.value().getDayOfWeek().getValue());
             return new Scope(first, shiftDays(first, 6));
         }
-        throw error("dates: within must be week, month, quarter, or year");
+        throw site(458, 9).error(2000, "dates: within must be week, month, quarter, or year");
     }
 
-    private static GbDuration timeOfDay(Object t, boolean located) {
+    private static GbDuration timeOfDay(Object t) {
         if (t instanceof GbDuration duration) {
             return duration;
         }
-        String[] parts;
-        try {
-            parts = splitTime(t);
-        } catch (IllegalArgumentException e) {
-            throw clockError(e.getMessage(), 465, 9, located);
-        }
-        BigDecimal seconds = clockPart(parts, 0, 466, 33, located).multiply(SECONDS_PER_HOUR)
-                .add(clockPart(parts, 1, 466, 59, located).multiply(MINUTES_PER_HOUR));
+        if (!(t instanceof String text)) throw site(465, 9).error(1003, "split expects a string");
+        String[] parts = text.split(":", -1);
+        BigDecimal seconds = clockPart(parts, 0, 466, 33, 28).multiply(SECONDS_PER_HOUR)
+                .add(clockPart(parts, 1, 466, 59, 54).multiply(MINUTES_PER_HOUR));
         if (parts.length > 2) {
-            seconds = seconds.add(clockPart(parts, 2, 468, 25, located));
+            seconds = seconds.add(clockPart(parts, 2, 468, 25, 20));
         }
         BigDecimal whole = seconds.setScale(0, RoundingMode.HALF_UP);
         BigDecimal tolerance = seconds.abs().max(BigDecimal.ONE).multiply(DURATION_TOLERANCE);
         if (seconds.subtract(whole).abs().compareTo(tolerance) > 0
                 || whole.compareTo(BigDecimal.valueOf(Long.MIN_VALUE)) < 0
                 || whole.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) > 0) {
-            throw clockError("that duration would be " + durationDiagnosticSeconds(seconds)
-                    + " seconds, and a duration holds whole seconds; round the seconds first, such as (1 second) * round(n)",
-                    470, 9, located);
+            throw site(470, 9).error(1003, "that duration would be " + durationDiagnosticSeconds(seconds)
+                    + " seconds, and a duration holds whole seconds; round the seconds first, such as (1 second) * round(n)");
         }
         return GbDuration.exactSeconds(whole.longValueExact());
     }
@@ -363,46 +371,42 @@ public final class Dates {
                 : rounded.toPlainString();
     }
 
-    private static BigDecimal clockPart(String[] parts, int index, int line, int column, boolean located) {
+    private static BigDecimal clockPart(String[] parts, int index, int line, int column, int indexColumn) {
+        if (index >= parts.length) throw site(line, indexColumn).error(1003, "array index out of range");
         try {
-            return part(parts, index);
-        } catch (IllegalArgumentException e) {
-            throw clockError(e.getMessage(), line, index >= parts.length ? 54 : column, located);
+            return new BigDecimal(parts[index].strip());
+        } catch (NumberFormatException error) {
+            throw site(line, column).error(1003, "number conversion failed: invalid numeric string");
         }
-    }
-
-    private static RuntimeException clockError(String message, int line, int column, boolean located) {
-        return located ? new GbError(message, 1003, "stdlib/dates.bas", line, column) : error(message);
     }
 
     public static GbDateTime at(Object date, Object time) {
-        GbDateTime d = day(date, 477);
-        try {
-            return d.plus(timeOfDay(time, true));
-        } catch (GbError error) {
-            throw site((int) error.line(), (int) error.column()).error((int) error.code(), error.getMessage());
-        }
+        return day(date, 477).plus(timeOfDay(time));
     }
 
     static GbDateTime atLocated(GbDateTime date, Object time) {
-        return day(date).plus(timeOfDay(time, true));
+        try {
+            return at(date, time);
+        } catch (GbRuntimeException error) {
+            throw new GbError(error.getMessage(), error.code(), error.source(), error.line(), error.column());
+        }
     }
 
-    private static double nth(Object value) {
-        return value instanceof String ? -1 : numeric(value);
+    private static Object nth(Object value) {
+        return value instanceof String ? -1 : value;
     }
 
     private static boolean weekdayMatches(GbDateTime date, Object weekdays) {
         String name = lower(dayname(date));
         if (weekdays instanceof List<?> list) {
             for (Object value : list) {
-                if (lower(value).equals(name)) {
+                if (lower(value, 492, 29).equals(name)) {
                     return true;
                 }
             }
             return false;
         }
-        return lower(weekdays).equals(name);
+        return lower(weekdays, 498, 25).equals(name);
     }
 
     private static Map<?, ?> checkSpec(Object input, String who) {
@@ -414,7 +418,14 @@ public final class Dates {
     }
 
     private static Map<?, ?> checkFields(Object input, String who, List<String> known) {
-        if (!(input instanceof Map<?, ?> map)) {
+        Map<?, ?> map;
+        if (input instanceof Map<?, ?> values) {
+            map = values;
+        } else if (input instanceof GbRecord record) {
+            var values = new LinkedHashMap<String, Object>();
+            for (String key : record.keys()) values.put(key, record.get(key));
+            map = values;
+        } else {
             throw site(known == CALENDAR_FIELDS ? 190 : 526, 13).error(2000, who + ": spec must be a record");
         }
         for (Object key : map.keySet()) {
@@ -429,8 +440,8 @@ public final class Dates {
 
     private static boolean excepted(GbDateTime date, Map<?, ?> spec) {
         if (spec.containsKey("except")) {
-            for (Object value : array(field(spec, "except"))) {
-                if (day(value, 545).compareTo(date) == 0) {
+            for (Object value : GbOps.iterable(field(spec, "except"), site(544, 9))) {
+                if (day(value, 545, 13).compareTo(date) == 0) {
                     return true;
                 }
             }
@@ -442,29 +453,32 @@ public final class Dates {
         if (spec.containsKey("weekday") && !weekdayMatches(date, field(spec, "weekday"))) {
             return false;
         }
-        if (spec.containsKey("day") && !isNumber(field(spec, "day"), date.value().getDayOfMonth())) {
+        if (spec.containsKey("day") && condition(NE, date.value().getDayOfMonth(), field(spec, "day"), 561, 13, 23)) {
             return false;
         }
         if (spec.containsKey("month")) {
             Object month = field(spec, "month");
             int current = date.value().getMonthValue();
             if (month instanceof List<?> list) {
-                if (list.stream().noneMatch(value -> isNumber(value, current))) {
+                if (list.stream().noneMatch(value -> GbOps.number(value) != null
+                        && GbOps.number(value).compare(GbNumber.integer(current)) == GbNumber.Order.EQUAL)) {
                     return false;
                 }
-            } else if (!isNumber(month, current)) {
+            } else if (condition(NE, current, month, 573, 17, 29)) {
                 return false;
             }
         }
-        if ("business".equals(field(spec, "kind")) && !isBusinessDay(date, calendar)) {
+        if (spec.containsKey("kind") && condition(EQ, field(spec, "kind"), "business", 579, 13, 26)
+                && !isBusinessDay(date, calendar)) {
             return false;
         }
         return !excepted(date, spec);
     }
 
     private static GbDateTime bound(Object value, GbDateTime ref) {
-        if (value instanceof Map<?, ?> record) {
-            return makeDay(ref.value().getYear(), ref.value().getMonthValue(), field(record, "day"));
+        if (value instanceof Map<?, ?> || value instanceof GbRecord) {
+            return makeDay(ref.value().getYear(), ref.value().getMonthValue(),
+                    GbOps.field(value, "day", site(595, 49)));
         }
         return day(value, 597);
     }
@@ -474,18 +488,18 @@ public final class Dates {
             return date;
         }
         Object direction = field(spec, "roll");
-        if ("forward".equals(direction)) {
+        if (condition(EQ, direction, "forward", 608, 9, 22)) {
             return nextBusinessDay(date, calendar);
         }
-        if ("backward".equals(direction)) {
+        if (condition(EQ, direction, "backward", 611, 9, 22)) {
             return previousBusinessDay(date, calendar);
         }
-        if ("modified".equals(direction)) {
+        if (condition(EQ, direction, "modified", 614, 9, 22)) {
             GbDateTime forward = nextBusinessDay(date, calendar);
             return forward.value().getMonthValue() == date.value().getMonthValue()
                     ? forward : previousBusinessDay(date, calendar);
         }
-        throw error("dates: roll must be forward, backward, or modified");
+        throw site(624, 9).error(2000, "dates: roll must be forward, backward, or modified");
     }
 
     private static GbDateTime finish(GbDateTime date, Map<?, ?> spec, Object calendar) {
@@ -517,14 +531,16 @@ public final class Dates {
                 }
             }
         }
-        double n = nth(field(spec, "nth"));
-        return position == (n > 0 ? n : total + 1 + n);
+        Object n = nth(field(spec, "nth"));
+        if (condition(GT, n, 0, 680, 13, 18)) return !condition(NE, position, n, 681, 17, 26);
+        Object index = GbOps.arithmetic(GbOps.Arithmetic.ADD, total + 1, n, site(685, 39));
+        return !condition(NE, position, index, 685, 17, 26);
     }
 
     public static Object select(Object selector, Object input, Object calendar) {
         Map<?, ?> spec = checkSpec(selector, "dates.select");
         GbDateTime anchor = day(input, 695);
-        double n = spec.containsKey("nth") ? nth(field(spec, "nth")) : 1;
+        Object n = spec.containsKey("nth") ? nth(field(spec, "nth")) : 1;
         int direction = 0;
         GbDateTime bound = anchor;
         boolean inclusive = false;
@@ -551,13 +567,13 @@ public final class Dates {
             direction = 1;
         }
         if (direction != 0) {
-            if (n < 1) {
-                throw error("dates.select: nth must be positive when searching from an anchor");
+            if (condition(LT, n, 1, 727, 13, 18)) {
+                throw site(728, 17).error(2000, "dates.select: nth must be positive when searching from an anchor");
             }
             GbDateTime date = inclusive ? bound : shiftDays(bound, direction);
             int seen = 0;
             for (int guard = 0; guard <= BUSINESS_DAY_GUARD; guard++) {
-                if (candidate(date, spec, calendar) && ++seen == n) {
+                if (candidate(date, spec, calendar) && condition(EQ, ++seen, n, 739, 21, 29)) {
                     return finish(date, spec, calendar);
                 }
                 date = shiftDays(date, direction);
@@ -565,11 +581,14 @@ public final class Dates {
             return UNKNOWN;
         }
         if (!spec.containsKey("nth")) {
-            throw error("dates.select: nth is required with within (or use after/before)");
+            throw site(749, 13).error(2000, "dates.select: nth is required with within (or use after/before)");
         }
         List<GbDateTime> found = candidatesIn(spec, scope(anchor, fieldOr(spec, "within", "month")), calendar);
-        double index = n < 0 ? found.size() + 1 + n : n;
-        return index < 1 || index > found.size() ? UNKNOWN : finish(found.get((int) (index - 1)), spec, calendar);
+        Object index = condition(LT, n, 0, 765, 9, 14)
+                ? GbOps.arithmetic(GbOps.Arithmetic.ADD, found.size() + 1, n, site(766, 36)) : n;
+        if (condition(LT, index, 1, 768, 9, 16) || condition(GT, index, found.size(), 768, 9, 27)) return UNKNOWN;
+        Object offset = GbOps.arithmetic(GbOps.Arithmetic.SUBTRACT, index, 1, site(771, 34));
+        return finish((GbDateTime) GbOps.index(found, offset, site(771, 29)), spec, calendar);
     }
 
     private static List<GbDateTime> candidatesIn(Map<?, ?> spec, Scope scope, Object calendar) {
@@ -586,16 +605,16 @@ public final class Dates {
         if (every instanceof GbDuration duration) {
             return start.plus(duration.scale(k));
         }
-        if ("business day".equals(every)) {
-            return nextBusinessDay(previous, calendar);
-        }
-        if ("day".equals(every)) {
+        if (condition(EQ, every, "day", 778, 9, 18)) {
             return shiftDays(start, k);
         }
-        if (PERIOD_UNITS.contains(every)) {
-            return start.plus(period(every, k));
+        for (int i = 0; i < PERIOD_UNITS.size(); i++) {
+            String unit = PERIOD_UNITS.get(i);
+            if (condition(EQ, every, unit, 781 + 3 * i, 9, 18)) return start.plus(period(unit, k));
         }
-        throw error("dates.series: every must be a duration or one of day, week, month, quarter, year, business day");
+        if (condition(EQ, every, "business day", 793, 9, 18)) return nextBusinessDay(previous, calendar);
+        throw site(796, 9).error(2000,
+                "dates.series: every must be a duration or one of day, week, month, quarter, year, business day");
     }
 
     private static GbDuration period(Object unit, int step) {
@@ -617,11 +636,11 @@ public final class Dates {
         Object count = has(boundsValue, "count", 834, 9)
                 ? GbOps.field(boundsValue, "count", site(835, 26)) : -1;
         GbDateTime through = has(boundsValue, "through", 837, 9)
-                ? day(GbOps.field(boundsValue, "through", site(840, 36), site(840, 13)), 840) : null;
+                ? day(GbOps.field(boundsValue, "through", site(840, 36), site(840, 13)), 840, 13) : null;
         if (through == null && condition(LT, count, 1, 842, 9, 37)) {
             throw site(843, 13).error(2000, "dates.series: bounds need through: or count:");
         }
-        Object every = field(spec, "every");
+        Object every = fieldOr(spec, "every", "");
         if (spec.containsKey("when")) {
             return seriesByPeriod(spec, start, through, count, every, calendar);
         }
@@ -629,7 +648,7 @@ public final class Dates {
             throw site(898, 13).error(2000, "dates.series: spec needs every: (or when: with every:)");
         }
         if (every instanceof GbDuration duration && duration.isZero()) {
-            throw error("dates.series: every cannot be zero");
+            throw site(902, 17).error(2000, "dates.series: every cannot be zero");
         }
         GbDateTime date = "business day".equals(every) && !isBusinessDay(start, calendar)
                 ? nextBusinessDay(start, calendar) : start;
@@ -656,10 +675,13 @@ public final class Dates {
 
     private static List<GbDateTime> seriesByPeriod(Map<?, ?> spec, GbDateTime start, GbDateTime through,
             Object count, Object every, Object calendar) {
-        if (!PERIOD_UNITS.contains(every)) {
-            throw error("dates.series: when: needs every: week, month, quarter, or year");
+        if (condition(NE, every, "week", 852, 13, 21)
+                && condition(NE, every, "month", 852, 13, 40)
+                && condition(NE, every, "quarter", 852, 13, 60)
+                && condition(NE, every, "year", 852, 13, 82)) {
+            throw site(853, 17).error(2000, "dates.series: when: needs every: week, month, quarter, or year");
         }
-        Map<Object, Object> sub = new LinkedHashMap<>(record(field(spec, "when")));
+        Map<Object, Object> sub = new LinkedHashMap<>(checkSpec(field(spec, "when"), "dates.series (when:)"));
         sub.put("within", every);
         GbDateTime first = scope(start, every).first();
         List<GbDateTime> out = new ArrayList<>();
@@ -747,11 +769,11 @@ public final class Dates {
         Object hours = needHours(calendar);
         Object years = GbOps.field(duration, "years", site(999, 15), site(999, 22));
         if (condition(NE, years, 0, 999, 9, 22)
-                || condition(NE, GbOps.field(duration, "months", site(999, 36), site(999, 43)), 0, 999, 9, 43)) {
+                || condition(NE, GbOps.field(duration, "months", site(999, 33), site(999, 43)), 0, 999, 9, 41)) {
             throw site(1000, 13).error(2000,
                     "dates: business-hours arithmetic needs an exact duration; a month has no fixed length");
         }
-        Object seconds = GbOps.field(duration, "total_seconds", site(1002, 25), site(1002, 9));
+        Object seconds = GbOps.field(duration, "total_seconds", site(1002, 24), site(1002, 9));
         boolean forward = condition(GbOps.Comparison.GE, seconds, 0, 1003, 9, 22);
         Object remaining = forward ? seconds : GbOps.arithmetic(GbOps.Arithmetic.SUBTRACT, 0, seconds, site(1017, 19));
         GbDateTime current = forward ? clockForward(date, calendar, hours) : clockBackward(date, calendar, hours);
@@ -828,10 +850,14 @@ public final class Dates {
     }
 
     private static GbDateTime day(Object value, int line) {
+        return day(value, line, 9);
+    }
+
+    private static GbDateTime day(Object value, int line, int column) {
         try {
             return day(value);
         } catch (IllegalArgumentException error) {
-            throw new GbRuntimeException(1003, error.getMessage(), "stdlib/dates.bas", line, 9);
+            throw site(line, column).error(1003, error.getMessage());
         }
     }
 
@@ -843,57 +869,13 @@ public final class Dates {
         return map.containsKey(key) ? map.get(key) : fallback;
     }
 
-    private static Map<?, ?> record(Object value) {
-        if (value instanceof Map<?, ?> map) {
-            return map;
-        }
-        throw error("expected a record");
-    }
-
-    private static List<?> array(Object value) {
-        if (value instanceof List<?> list) {
-            return list;
-        }
-        throw error("expected an array");
-    }
-
     private static String lower(Object value) {
-        if (value instanceof String text) {
-            return text.toLowerCase(Locale.ROOT);
-        }
-        throw error("lower expects a string");
+        return ((String) value).toLowerCase(Locale.ROOT);
     }
 
-    private static String[] splitTime(Object value) {
-        if (value instanceof String text) {
-            return text.split(":", -1);
-        }
-        throw error("split expects a string");
-    }
-
-    private static BigDecimal part(String[] parts, int index) {
-        if (index >= parts.length) {
-            throw error("array index out of range");
-        }
-        try {
-            return new BigDecimal(parts[index].strip());
-        } catch (NumberFormatException error) {
-            throw error("number conversion failed: invalid numeric string");
-        }
-    }
-
-    private static boolean isNumber(Object value, int expected) {
-        return (value instanceof Number || value instanceof GbNumber) && numeric(value) == expected;
-    }
-
-    private static double numeric(Object value) {
-        if (value instanceof GbNumber number) {
-            return number.doubleValue();
-        }
-        if (value instanceof Number number) {
-            return number.doubleValue();
-        }
-        throw error("expected a number");
+    private static String lower(Object value, int line, int column) {
+        if (!(value instanceof String)) throw site(line, column).error(1003, "lower expects a string");
+        return lower(value);
     }
 
     private static IllegalArgumentException error(String text) {
