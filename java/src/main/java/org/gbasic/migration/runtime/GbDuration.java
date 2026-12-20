@@ -10,6 +10,18 @@ import java.util.StringJoiner;
 public record GbDuration(int years, int months, int weeks, int days, int hours, int minutes, int seconds) {
     private static final String[] UNITS = {"year", "month", "week", "day", "hour", "minute", "second"};
 
+    public static GbDuration exactSeconds(long seconds) {
+        return fromTotals(0, seconds);
+    }
+
+    public boolean isZero() {
+        return calendarMonths() == 0 && fixedSeconds() == 0;
+    }
+
+    public GbDuration scale(long factor) {
+        return fromTotals(calendarMonths() * factor, fixedSeconds() * factor);
+    }
+
     public long totalSeconds() {
         if (years != 0 || months != 0) {
             throw new ArithmeticException("a month has no fixed length; total_seconds requires an exact duration");
@@ -72,7 +84,7 @@ public record GbDuration(int years, int months, int weeks, int days, int hours, 
                 : rounded.toPlainString();
     }
 
-    private long calendarMonths() {
+    public long calendarMonths() {
         return 12L * years + months;
     }
 
