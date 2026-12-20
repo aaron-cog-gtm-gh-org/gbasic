@@ -1,5 +1,6 @@
 package org.gbasic.migration.stdlib;
 
+import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbFunction;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbOps;
@@ -7,6 +8,7 @@ import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRecord;
 import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbText;
+import org.gbasic.migration.runtime.Money;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -800,6 +802,41 @@ public final class Finio {
         }
     }
 
+    private static boolean containsRevision(Object revisions, Object revision) {
+        var site = site(858, 5);
+        if (revisions instanceof String || revisions instanceof Raw) {
+            if (!(revision instanceof String || revision instanceof Raw)) {
+                throw site.error(1003, "contains: searching a string expects a string or regex needle, not "
+                        + GbOps.type(revision));
+            }
+            byte[] text = raw(revisions).bytes, needle = raw(revision).bytes;
+            for (int i = 0; i <= text.length - needle.length; i++) {
+                if (Arrays.equals(text, i, i + needle.length, needle, 0, needle.length)) return true;
+            }
+            return false;
+        }
+        if (!(revisions instanceof List<?> list)) throw site.error(1003, "contains expects an array or a string");
+        for (Object implemented : list) {
+            if (implemented == UNKNOWN || revision == UNKNOWN) {
+                if (implemented == revision) return true;
+                continue;
+            }
+            if ((implemented instanceof Money) != (revision instanceof Money)
+                    || (implemented instanceof GbDateTime) != (revision instanceof GbDateTime)) continue;
+            GbNumber a = GbOps.number(implemented), b = GbOps.number(revision);
+            if (a != null && b != null && Double.isNaN(a.doubleValue()) && Double.isNaN(b.doubleValue())) return true;
+            if (implemented instanceof Raw || revision instanceof Raw) {
+                if ((implemented instanceof Raw || implemented instanceof String)
+                        && (revision instanceof Raw || revision instanceof String)
+                        && Arrays.equals(raw(implemented).bytes, raw(revision).bytes)) return true;
+                continue;
+            }
+            if ((a != null && revision instanceof String) || (b != null && implemented instanceof String)) continue;
+            if (Boolean.TRUE.equals(GbOps.compare(EQ, implemented, revision, site))) return true;
+        }
+        return false;
+    }
+
     public static Object findAdapter(Object registry, Object id) {
         for (Object adapter : GbOps.iterable(field(registry, "adapters", 733, 22, 5), site(733, 5))) {
             if (test(EQ, field(adapter, "id", 734, 13, 17), id, 734, 17, 9)) return adapter;
@@ -825,7 +862,14 @@ public final class Finio {
 
     private static Object recognise(Object adapter, Object fn, Object text, int line, int column) {
         return call(fn, line, column, adapter instanceof Finio.Adapter a ? () -> {
-            var textSite = new GbOps.Site("stdlib/finio_nacha.bas", 278, 5);
+            var textSite = switch (a.id()) {
+                case "aba.nacha" -> new GbOps.Site("stdlib/finio_nacha.bas", 278, 5);
+                case "iso20022.camt053" -> new GbOps.Site("stdlib/finio_camt.bas", 87, 25);
+                case "bai2" -> new GbOps.Site("stdlib/finio_bai2.bas", 86, 25);
+                case "ofx" -> new GbOps.Site("stdlib/finio_ofx.bas", 69, 25);
+                case "iso20022.pain001" -> new GbOps.Site("stdlib/finio_pain001.bas", 54, 25);
+                default -> site(line, column);
+            };
             return a.recognise().apply(raw(text, textSite, "byte_count: argument must be a string"));
         } : null, text);
     }
@@ -905,9 +949,8 @@ public final class Finio {
             reasons.add("the source carries no revision evidence; read under '" + GbPrint.format(revision) + "', the adapter's default");
         }
         Object id = field(chosen, "id", 870, 45, 5);
-        if (!(revisions instanceof List<?> list)) throw site(858, 5).error(1003, "contains: first argument must be an array or string");
         Object desiredRevision = revision;
-        if (!list.contains(desiredRevision)) {
+        if (!containsRevision(revisions, desiredRevision)) {
             throw site(859, 9).error(2000, label + ": adapter '" + GbPrint.format(id)
                     + "' does not implement revision '" + GbPrint.format(revision) + "' -- it has " + join(revisions, 859, 9));
         }

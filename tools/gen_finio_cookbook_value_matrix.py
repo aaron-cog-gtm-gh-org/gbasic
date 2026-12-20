@@ -246,6 +246,63 @@ def matrix():
             yield from sweep(f"{adapter}.nested.{field}", "validate", [registry, doc],
                              (1, "entities", key, 0, field))
 
+    yield from review_pairs()
+
+
+def review_pairs():
+    def recognition(value, **changes):
+        reg = deepcopy(SYNTHETIC)
+        reg["adapters"][0].update(recognise={"$callback": "recognise", "return": value}, **changes)
+        return reg
+
+    for adapter in ("aba.nacha", "iso20022.camt053", "bai2", "ofx", "iso20022.pain001"):
+        for kind, text in (("money", ref("eur")), ("record", {"text": "data"})):
+            yield f"review.{adapter}.{kind}.recognise-before-revision", "read_text", [
+                ref("registry"), text, {"adapter": adapter, "revision": "bad"}]
+            yield f"review.{adapter}.{kind}.revision-before-open", "read_text", [
+                ref("registry"), text, {"adapter": adapter, "revision": "bad", "framing": "lines"}]
+    for name, revisions, requested in (
+        ("exact-inexact", [94], ref("binary64")),
+        ("exact-decimal", [ref("decimal")], 94),
+        ("array-revisions-number-and-string", [94, "94"], "94"),
+        ("string-revisions", "v1|v2", "v2"),
+        ("string-revisions-wrong-needle", "v1|v2", ref("eur")),
+        ("noncollection-revisions", False, ref("eur")),
+        ("array-revisions-mixed-currency", [ref("usd")], ref("eur")),
+        ("array-revisions-records", [{"value": 94}], {"value": ref("binary64")}),
+    ):
+        reg = recognition({"classification": "strong", "revision": requested}, revisions=revisions)
+        yield f"review.revisions.{name}", "read_text", [reg, "abc", {"adapter": "synthetic", "revision": requested}]
+    for name, answer in (
+        ("recognition-before-text", {"classification": False, "revision": ref("eur")}),
+        ("reasons-before-revision", {"classification": "strong", "revision": ref("eur"), "reasons": False}),
+        ("framing-before-length", {"classification": "strong", "revision": "v1",
+                                  "framing": ref("eur"), "record_length": False}),
+    ):
+        yield f"review.{name}", "read_text", [recognition(answer), "abc", {}]
+
+    missing = ref("unknown")
+    validation_pairs = (
+        ("aba.nacha", [{"kind": missing, "byte_length": ref("eur")}],
+         {"header": {}, "control": missing, "batches": []}),
+        ("aba.nacha", [{"kind": "file_header", "byte_length": 94, "raw": False}],
+         {"header": {}, "control": missing, "batches": []}),
+        ("bai2", [], {"header": missing, "trailer": 999, "groups": [{"trailer": missing, "accounts": False}]}),
+        ("bai2", [{"kind": "unknown"}], {"header": missing, "trailer": missing, "groups": False}),
+        ("iso20022.camt053", [], {"statements": [{"statement": ref("eur"), "balances": False}]}),
+        ("iso20022.camt053", [{"fields": {"statement_id": {"value": "S"}}}],
+         {"statements": [{"statement": 0, "currency": "EUR", "balances": False, "entries": False}]}),
+        ("ofx", [{"kind": "status", "fields": {"CODE": {"value": ref("eur")}}}], {"statements": False}),
+        ("ofx", [{"kind": "transaction", "index": 0, "fields": {}}],
+         {"statements": [{"transactions": [0, 999], "period": False}]}),
+        ("iso20022.pain001", [], {"header": ref("eur"), "blocks": [{"payment_info": 99, "transactions": False}]}),
+        ("iso20022.pain001", [{"fields": {}}],
+         {"header": missing, "blocks": [{"payment_info": 0, "transactions": False}, False]}),
+    )
+    for i, (adapter, records, entities) in enumerate(validation_pairs):
+        yield f"review.{adapter}.validate.{i}", "validate", [
+            ref("registry"), {"adapter": adapter, "records": records, "entities": entities}]
+
 
 PREFIX = """load finio
 load finio_all
