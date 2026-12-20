@@ -1,10 +1,10 @@
 ---
 ticket: gbasic-java-migration
 title: Convert gBASIC stdlib and examples to standalone Java
-status: draft
+status: approved
 author: Devin (AI-assisted)
-approved_by:
-approved_at:
+approved_by: Requesting user
+approved_at: 2026-12-20
 risk: high
 ---
 
@@ -40,9 +40,12 @@ was linked.
 | # | Question | Answer | Answered by |
 | --- | --- | --- | --- |
 | 1 | What should the Java conversion target? | Convert the gBASIC programs (stdlib and examples) to standalone Java, as the plugin intends | User |
-| 2 | Start with the six-file accounting/money POC and a Java 17 offline JDK build under `java/`, then provision Maven for the dependency-enabled waves? | Proposed; pending explicit approval. | — |
-| 3 | Keep all programs in scope but schedule Qt, G-SQL, web server, JDBC and native/runtime integrations as separate adapter tracks, with explicit parity agreements? | Proposed; pending explicit approval. Do not substitute storage engines, UI behavior or runtime semantics without agreement. | — |
-| 4 | Limit fan-out to four child sessions at once, and stop for sign-off after POC and exceptional adapter milestones (notify for other clean waves; stop on failures)? | Proposed; pending explicit approval. | — |
+| 2 | How should I proceed? | Let's set up Maven first in the org blueprint and then kick off the entire migration, going through all of the waves and using child sessions to migrate programs in parallel | User |
+
+The adapter tracks remain deferred from the initial wave batches, not
+removed from the ledger. Follow explicit parity contracts before starting
+those tracks. Size child fan-out to available capacity and block on parity
+failures.
 
 ## Approach
 
@@ -51,25 +54,25 @@ Freeze the source program paths and parity oracles, translate their
 behavior into Java 17 with focused compatibility helpers, and avoid
 wrapping the interpreter, substituting unrelated adapters or translating
 the entire language runtime. [Conventions](../../../CONVENTIONS.md) define
-the exact-number, money, date, program layout, error and IO model. Java
-starts offline with the already available JDK; Maven is the proposed
-long-term build once it and pinned artifacts are provisioned.
+the exact-number, money, date, program layout, error and IO model. Build
+under `java/` with Maven and Java 17; pin build/test artifacts from Maven
+Central and keep the runtime dependency-free for the first wave.
 
 After explicit approval and its recorded commit, begin with the
-dependency-closed accounting/money POC from Waves 0 and 1. For each
+entire migration in strict wave order. Use accounting/money for early
+parity evidence without pausing the other independent batches. For each
 increment, first fan out deep docs; integrate the docs before assigning
 conversion children. Integrate on a wave branch, then assign a fresh
 auditor who did not write the port. A failing audit returns to the
 owning child; do not advance past an unaudited required dependency.
-The POC checkpoint precedes the remainder of Wave 0. Keep deferred
-components and their dependants in named tracks, not arbitrarily skipped
-dependencies. Subsequent rollout proceeds leaf-first across the full scope.
+Keep deferred components and their dependants in named tracks, not
+arbitrarily skipped dependencies.
 
 ## Impacted components
 
 | Component / file | Change |
 | --- | --- |
-| `.migration/{inventory.md,call_graph.json,progress.md}`, `CONVENTIONS.md` | Source inventory, file load graph, progress and shared Java conventions. |
+| `.migration/{inventory.md,call_graph.json,progress.md,batches.json}`, `CONVENTIONS.md` | Source inventory, file load graph, progress, independent per-wave batch assignments and shared Java conventions. |
 | `docs/specs/`, `docs/audit/` | Per-source behavior specs and independent POC/wave parity reports. |
 | `java/src/main/java/`, `java/src/test/`, `java/` build scaffolding | Standalone Java libraries/entry points, parity harness and pinned build. |
 | `stdlib/`, `examples/`, `tests/` | Read-only source and oracle inputs; no source replacement. |
@@ -89,8 +92,8 @@ dependencies. Subsequent rollout proceeds leaf-first across the full scope.
   ordering, failures, SQL typed values and transactions only when backed
   by a contract. Treat G-SQL storage and Qt visual/event parity as decisions,
   not interchangeable implementation details. No interpreter API changes.
-- **Environment:** JDK 17 is present. Maven/Gradle tooling is not present
-  locally; obtain an offline toolchain or approve the JDK-only path.
+- **Environment:** The build requires JDK 17 and Maven 3.6.3 or later.
+  Fresh hosts need access to the pinned artifacts from Maven Central.
   Native baseline builds may require Bison and optional module libraries.
 
 ## Test strategy
@@ -122,11 +125,11 @@ dependencies. Subsequent rollout proceeds leaf-first across the full scope.
 
 ## Tasks
 
-- [ ] 1. Obtain explicit approval for conventions, POC, build and deferral decisions; record approval in a signed commit before production/test changes.
-- [ ] 2. Fan out accounting/money POC deep docs; settle Java money/number boundary contracts and fixture commands.
-- [ ] 3. Scaffold `java/` and parity harness; convert and integrate the two POC leaves, then the four cookbook callers.
-- [ ] 4. Run local standalone checks and independent parity audit; obtain POC sign-off before scaling.
-- [ ] 5. Resume Wave 0 and sequence later waves through deep docs, conversion, integration and fresh parity audits. Schedule approved adapter tracks without bypassing dependencies.
+- [x] 1. Obtain explicit approval for Maven and all-wave migration; record approval in a signed commit before production/test changes.
+- [ ] 2. Scaffold `java/`, shared value types, and parity harness; publish independent conversion batches for each wave.
+- [ ] 3. Fan out Wave 0 deep docs and child conversions, including accounting/money leaves; settle per-program contracts and fixture commands.
+- [ ] 4. Run standalone checks and independent parity audit for Wave 0 before scaling.
+- [ ] 5. Sequence later waves through deep docs, conversion, integration and fresh parity audits. Schedule approved adapter tracks without bypassing dependencies.
 - [ ] 6. Roll up outstanding parity/deferral items, run verification skills, assemble evidence and request final sign-off before merging.
 
 ## Rollback
@@ -139,3 +142,4 @@ disposable local fixtures; no production migrations or rollbacks are needed.
 
 | Date | Change | Reason | Re-approved by |
 | --- | --- | --- | --- |
+| 2026-12-20 | Maven is the initial build tool; fan out the full sequence rather than stopping after a POC. | User approved Maven-first, all-wave child-session execution. | Requesting user |
