@@ -297,5 +297,50 @@ class DepositsTest {
                 assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 241, 24,
                         () -> Deposits.tieredInterest(List.of(Map.of("from", "bad", "rate", GbNumber.parse("0.01"))),
                                 usd("100.00"), OPENED, EOM, "actual/365")).getMessage());
+
+        // Certificate & account arithmetic / duration / date math with bad or missing fields
+        Map<String, Object> badTermCert = new LinkedHashMap<>(mk("daily"));
+        badTermCert.put("term_days", "bad");
+        badTermCert.put("penalty_days", GbNumber.integer(30));
+        Map<String, Object> certWithBadTerm = Deposits.certificate(badTermCert);
+        assertEquals("arithmetic operator '*' expected number but got string",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 272, 46,
+                        () -> Deposits.matures(certWithBadTerm)).getMessage());
+        assertEquals("unknown record field: term_days",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 272, 35,
+                        () -> Deposits.matures(Map.of("opened", OPENED))).getMessage());
+
+        Map<String, Object> badPenaltyCert = new LinkedHashMap<>(mk("daily"));
+        badPenaltyCert.put("term_days", GbNumber.integer(365));
+        badPenaltyCert.put("penalty_days", "bad");
+        Map<String, Object> certWithBadPenalty = Deposits.certificate(badPenaltyCert);
+        assertEquals("arithmetic operator '*' expected number but got string",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 293, 71,
+                        () -> Deposits.redeem(certWithBadPenalty, EOM)).getMessage());
+        assertEquals("date/time comparison requires date/time values",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 283, 18,
+                        () -> Deposits.redeem(certWithBadPenalty, null)).getMessage());
+        assertEquals("date/time comparison requires date/time values",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 283, 18,
+                        () -> Deposits.redeem(Map.of("opened", "bad", "balance", usd("100.00")), EOM)).getMessage());
+        assertEquals("finance.accrue expects a money balance",
+                assertLocatedRuntimeError(2000, "stdlib/finance.bas", 407, 13,
+                        () -> Deposits.redeem(Map.of("opened", OPENED, "balance", "bad"), EOM)).getMessage());
+
+        Map<String, Object> badCrediting = new LinkedHashMap<>(acct);
+        badCrediting.put("crediting", "bad");
+        assertEquals("arithmetic operator '*' expected number but got string",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 173, 43,
+                        () -> Deposits.apply(badCrediting, List.of(), EOM)).getMessage());
+        Map<String, Object> badOpened = new LinkedHashMap<>(acct);
+        badOpened.put("opened", "bad");
+        assertEquals("date/time comparison requires date/time values",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 165, 20,
+                        () -> Deposits.apply(badOpened, List.of(), EOM)).getMessage());
+        Map<String, Object> badBalance = new LinkedHashMap<>(acct);
+        badBalance.put("balance", "bad");
+        assertEquals("arithmetic operator '*' expected number but got string",
+                assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 169, 33,
+                        () -> Deposits.apply(badBalance, List.of(), EOM)).getMessage());
     }
 }

@@ -157,17 +157,32 @@ public final class Deposits {
         if (!(eventsObj instanceof List<?> events)) {
             throw err(163, 13, "deposits.apply expects an array of events");
         }
-        GbDateTime opened = (GbDateTime) acct.get("opened");
-        if (through == null) {
+        if (acct == null) {
+            throw runtimeErr(165, 20, "field access expects a record");
+        }
+        if (!acct.containsKey("opened")) {
+            throw runtimeErr(165, 22, "unknown record field: opened");
+        }
+        Object openedObj = acct.get("opened");
+        if (through == null || !(openedObj instanceof GbDateTime opened)) {
             throw runtimeErr(165, 20, "date/time comparison requires date/time values");
         }
         if (through.compareTo(opened) < 0) {
             throw err(166, 13, "deposits.apply: the date is before the account opened");
         }
-        Money balance = (Money) acct.get("balance");
+        if (!acct.containsKey("balance")) {
+            throw runtimeErr(169, 21, "unknown record field: balance");
+        }
+        Object balanceObj = acct.get("balance");
+        if (!(balanceObj instanceof Money balance)) {
+            throw runtimeErr(169, 33, "arithmetic operator '*' expected number but got " + typeName(balanceObj));
+        }
         Money credited = balance.multiply(GbNumber.integer(0));
         GbDateTime at = opened;
-        GbNumber crediting = asNumberOrNull(acct.get("crediting"));
+        if (!acct.containsKey("crediting")) {
+            throw runtimeErr(173, 32, "unknown record field: crediting");
+        }
+        GbNumber crediting = requireNumberForMul(173, 43, acct.get("crediting"));
         GbDuration step = ONE_DAY.scale(crediting, false);
         int guard = 0;
         while (at.compareTo(through) < 0 && guard < 100000) {
@@ -279,17 +294,41 @@ public final class Deposits {
     }
 
     public static GbDateTime matures(Map<String, Object> cert) {
-        GbDateTime opened = (GbDateTime) cert.get("opened");
-        GbNumber termDays = asNumberOrNull(cert.get("term_days"));
+        if (cert == null) {
+            throw runtimeErr(272, 12, "field access expects a record");
+        }
+        if (!cert.containsKey("opened")) {
+            throw runtimeErr(272, 12, "unknown record field: opened");
+        }
+        Object openedObj = cert.get("opened");
+        if (!cert.containsKey("term_days")) {
+            throw runtimeErr(272, 35, "unknown record field: term_days");
+        }
+        GbNumber termDays = requireNumberForMul(272, 46, cert.get("term_days"));
+        if (!(openedObj instanceof GbDateTime opened)) {
+            throw runtimeErr(272, 24, "date/time arithmetic requires a date/time value");
+        }
         return opened.plus(ONE_DAY.scale(termDays, false));
     }
 
     public static Map<String, Object> redeem(Map<String, Object> cert, GbDateTime asOf) {
-        GbDateTime opened = (GbDateTime) cert.get("opened");
+        if (cert == null) {
+            throw runtimeErr(283, 18, "field access expects a record");
+        }
+        if (!cert.containsKey("opened")) {
+            throw runtimeErr(283, 20, "unknown record field: opened");
+        }
+        Object openedObj = cert.get("opened");
+        if (asOf == null || !(openedObj instanceof GbDateTime opened)) {
+            throw runtimeErr(283, 18, "date/time comparison requires date/time values");
+        }
         if (asOf.compareTo(opened) < 0) {
             throw err(284, 13, "deposits.redeem: the date is before the certificate opened");
         }
-        Money balance = (Money) cert.get("balance");
+        Object balanceObj = cert.get("balance");
+        if (!(balanceObj instanceof Money balance)) {
+            throw new GbRuntimeException(2000, "finance.accrue expects a money balance", "stdlib/finance.bas", 407, 13);
+        }
         Object rate = cert.get("rate");
         Object dayCount = cert.get("day_count");
         Money earned = Finance.accrue(balance, rate, opened, asOf, dayCount);
@@ -297,7 +336,10 @@ public final class Deposits {
         Money penalty = balance.multiply(GbNumber.integer(0));
         boolean early = asOf.compareTo(due) < 0;
         if (early) {
-            GbNumber penaltyDays = asNumberOrNull(cert.get("penalty_days"));
+            if (!cert.containsKey("penalty_days")) {
+                throw runtimeErr(293, 60, "unknown record field: penalty_days");
+            }
+            GbNumber penaltyDays = requireNumberForMul(293, 71, cert.get("penalty_days"));
             GbDateTime penaltyEnd = opened.plus(ONE_DAY.scale(penaltyDays, false));
             penalty = Finance.accrue(balance, rate, opened, penaltyEnd, dayCount);
         }
@@ -353,6 +395,14 @@ public final class Deposits {
             }
         }
         return GbNumber.inexact(Math.floor(value.doubleValue()));
+    }
+
+    private static GbNumber requireNumberForMul(int line, int column, Object value) {
+        GbNumber n = asNumberOrNull(value);
+        if (n != null) {
+            return n;
+        }
+        throw runtimeErr(line, column, "arithmetic operator '*' expected number but got " + typeName(value));
     }
 
     private static GbRuntimeException err(int line, int column, String message) {

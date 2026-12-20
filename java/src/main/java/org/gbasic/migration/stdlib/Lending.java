@@ -107,7 +107,17 @@ public final class Lending {
     }
 
     private static Money zero(Map<String, Object> l) {
-        return ((Money) l.get("principal")).multiply(GbNumber.integer(0));
+        if (l == null) {
+            throw runtimeErr(113, 16, "field access expects a record");
+        }
+        if (!l.containsKey("principal")) {
+            throw runtimeErr(113, 16, "unknown record field: principal");
+        }
+        Object principalObj = l.get("principal");
+        if (!(principalObj instanceof Money principal)) {
+            throw runtimeErr(113, 28, "arithmetic operator '*' expected number but got " + typeName(principalObj));
+        }
+        return principal.multiply(GbNumber.integer(0));
     }
 
     private static Money accrue(Map<String, Object> l, Money balance, GbDateTime fromD, GbDateTime toD) {
@@ -131,7 +141,17 @@ public final class Lending {
         if (days <= 0) {
             return GbNumber.integer(0);
         }
-        GbNumber ppy = asNumberOrNull(l.get("periods_per_year"));
+        if (!l.containsKey("periods_per_year")) {
+            throw runtimeErr(164, 34, "unknown record field: periods_per_year");
+        }
+        Object ppyObj = l.get("periods_per_year");
+        GbNumber ppy = asNumberOrNull(ppyObj);
+        if (ppy == null) {
+            throw runtimeErr(164, 34, "arithmetic operator '/' expected number but got " + typeName(ppyObj));
+        }
+        if (ppy.compare(GbNumber.integer(0)) == GbNumber.Order.EQUAL) {
+            throw new GbRuntimeException(1002, "division by zero", SOURCE, 164, 34);
+        }
         GbNumber periodDays = GbNumber.integer(365).divide(ppy);
         return floorOf(GbNumber.integer(days).divide(periodDays));
     }
@@ -200,7 +220,28 @@ public final class Lending {
         st.put("paid_interest", z);
         st.put("paid_fees", z);
 
-        GbDateTime opened = (GbDateTime) l.get("opened");
+        if (!l.containsKey("opened")) {
+            throw runtimeErr(246, 24, "unknown record field: opened");
+        }
+        Object openedObj = l.get("opened");
+        if (!(openedObj instanceof GbDateTime opened)) {
+            if (!events.isEmpty()) {
+                throw runtimeErr(246, 24, "date/time comparison requires date/time values");
+            }
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("balance", st.get("balance"));
+            out.put("accrued", st.get("accrued"));
+            out.put("fees_due", st.get("fees_due"));
+            out.put("paid_principal", st.get("paid_principal"));
+            out.put("paid_interest", st.get("paid_interest"));
+            out.put("paid_fees", st.get("paid_fees"));
+            out.put("last_accrued_to", openedObj);
+            out.put("rate", l.get("rate"));
+            if (wantHistory) {
+                out.put("history", new ArrayList<>());
+            }
+            return out;
+        }
         GbDateTime at = opened;
         List<Map<String, Object>> history = new ArrayList<>();
         Map<String, Object> working = new LinkedHashMap<>(l);

@@ -316,5 +316,30 @@ class LendingTest {
         assertEquals("indexing expected array or record but got string; use mid for part of a string",
                 assertLocatedRuntimeError(1003, 243, 28,
                         () -> Lending.entries(books, loan, List.of("bad event"), acc)).getMessage());
+
+        // Arithmetic / duration / date math with bad or missing loan fields
+        Map<String, Object> badPpyLoan = new LinkedHashMap<>(loan);
+        badPpyLoan.put("periods_per_year", "bad");
+        assertEquals("arithmetic operator '/' expected number but got string",
+                assertLocatedRuntimeError(1003, 164, 34,
+                        () -> Lending.apply(badPpyLoan, List.of(event(FEB, "payment", usd("100.00"))), false))
+                        .getMessage());
+        Map<String, Object> zeroPpyLoan = new LinkedHashMap<>(loan);
+        zeroPpyLoan.put("periods_per_year", GbNumber.integer(0));
+        assertEquals("division by zero",
+                assertLocatedRuntimeError(1002, 164, 34,
+                        () -> Lending.apply(zeroPpyLoan, List.of(event(FEB, "payment", usd("100.00"))), false))
+                        .getMessage());
+        Map<String, Object> badPrincipalLoan = new LinkedHashMap<>(loan);
+        badPrincipalLoan.put("principal", "bad");
+        assertEquals("arithmetic operator '*' expected number but got string",
+                assertLocatedRuntimeError(1003, 113, 28,
+                        () -> Lending.apply(badPrincipalLoan, List.of(), false)).getMessage());
+        Map<String, Object> badOpenedLoan = new LinkedHashMap<>(loan);
+        badOpenedLoan.put("opened", "bad");
+        assertEquals("date/time comparison requires date/time values",
+                assertLocatedRuntimeError(1003, 246, 24,
+                        () -> Lending.apply(badOpenedLoan, List.of(event(FEB, "payment", usd("100.00"))), false))
+                        .getMessage());
     }
 }
