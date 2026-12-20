@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GoldenTestSupport;
 import org.gbasic.migration.runtime.Money;
 import org.gbasic.migration.stdlib.Finance;
@@ -59,9 +60,9 @@ class FinanceCookbookTest {
         Money payment = Finance.pmt(monthly, GbNumber.integer(360), principal);
 
         GbNumber recovered = Finance.rate(GbNumber.integer(360), payment, principal);
-        assertEquals("0.06", recovered.calculate(GbNumber.Operator.MULTIPLY, GbNumber.integer(12), code -> {})
-                .round(6).toString());
-        assertEquals("360", Finance.nper(monthly, payment, principal).round(2).toString());
+        assertEquals("0.06000022939844394", GbPrint.format(
+                recovered.calculate(GbNumber.Operator.MULTIPLY, GbNumber.integer(12), code -> {})));
+        assertEquals("359.99752282078464", GbPrint.format(Finance.nper(monthly, payment, principal)));
         assertEquals("250000.00", Finance.pv(monthly, GbNumber.integer(360), payment).toString());
         assertEquals("81939.67",
                 Finance.fv(monthly, GbNumber.integer(120), Money.of("USD", "-500.00")).toString());
@@ -87,8 +88,8 @@ class FinanceCookbookTest {
 
         GbNumber apy = GbNumber.parse("0.05");
         GbNumber nom = Finance.nominal(apy, GbNumber.integer(12));
-        assertEquals("0.048889", nom.round(6).toString());
-        assertEquals("0.05", Finance.effective(nom, GbNumber.integer(12)).round(6).toString());
+        assertEquals("0.04888948540378024", GbPrint.format(nom));
+        assertEquals("0.05000000000000071", GbPrint.format(Finance.effective(nom, GbNumber.integer(12))));
     }
 
     @Test
@@ -166,11 +167,10 @@ class FinanceCookbookTest {
 
         GbNumber xirr = Finance.xirr(flows, when);
         assertEquals("0.00", Finance.xnpv(xirr, flows, when).toString());
-        assertEquals("37.3363", xirr.calculate(GbNumber.Operator.MULTIPLY, GbNumber.integer(100), code -> {})
-                .round(4).toString());
-        assertEquals("11.5413", Finance.irr(flows)
-                .calculate(GbNumber.Operator.MULTIPLY, GbNumber.integer(100), code -> {})
-                .round(4).toString());
+        assertEquals("37.336253351883144", GbPrint.format(
+                xirr.calculate(GbNumber.Operator.MULTIPLY, GbNumber.integer(100), code -> {})));
+        assertEquals("11.541278310055858", GbPrint.format(Finance.irr(flows)
+                .calculate(GbNumber.Operator.MULTIPLY, GbNumber.integer(100), code -> {})));
 
         List<GbDateTime> outOfOrder = List.of(
                 GbDateTime.parseCivil("2008-03-01"),
@@ -233,8 +233,8 @@ class FinanceCookbookTest {
         assertEquals(1, multiWarnings.size());
         assertEquals("finance.irr: these flows change sign 2 times, so more than one rate can satisfy them"
                 + " -- the one returned is a root, not necessarily the only one", multiWarnings.get(0));
-        assertEquals("100", r.calculate(GbNumber.Operator.MULTIPLY, GbNumber.integer(100), code -> {})
-                .round(2).toString());
+        assertEquals("99.99999999999997", GbPrint.format(
+                r.calculate(GbNumber.Operator.MULTIPLY, GbNumber.integer(100), code -> {})));
         assertEquals("0.00", Finance.npv(GbNumber.parse("1.0"), List.of(m1, m2)).add(m0).toString());
         assertEquals("0.00", Finance.npv(GbNumber.parse("2.0"), List.of(m1, m2)).add(m0).toString());
 
