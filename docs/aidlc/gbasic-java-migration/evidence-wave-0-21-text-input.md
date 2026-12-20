@@ -39,6 +39,7 @@ each Java class from the packaged JAR, with no source or interpreter dependency.
 | Security scan | 0 findings | Semgrep 1.131.0, `p/owasp-top-ten` and `p/secrets`: 99 rules / 11 changed production targets. Gitleaks 8.24.3: no leaks in the implementation commit |
 | Data handling | Clean | `data-handling/scan_diff.py` against the migration base |
 | Standalone parity | 6/6 | Exact stdout bytes, empty stderr and exit 0 in all six independent JVM runs |
+| Native source parity | 6/6 | Original `gbasic` executions: exact stdout bytes, empty stderr and exit 0 |
 | Design system / accessibility | Not applicable | CLI examples have no UI |
 
 The AIDLC coverage command reported that no `.aidlc/config.yml` exists;
@@ -51,11 +52,15 @@ make no network requests. The packaged classpath resource is read-only.
 For the standalone check, the Java working directory was outside the repository;
 the command was `java -cp <jar> org.gbasic.migration.examples.<Class>`. Each
 run used empty stdin and compared stdout with its original `.out` fixture. No
-browser recording applies. The separate native interpreter build was not
-completed (missing `pcre2.h`); the unchanged tracked goldens supplied the parity
-oracles. Maven Central returned HTTP 429 during dependency fetches, so Maven used
-a user-local Central mirror, with no project configuration change. Independent
-wave parity audit is not part of the implementation batch.
+browser recording applies. Maven Central returned HTTP 429 during dependency
+fetches, so Maven used a user-local Central mirror, with no project configuration
+change. Independent wave parity audit is not part of the implementation batch.
+
+The repository's full native push gate did not pass: lane 1 failed in
+`run_intake` because this VM's native build left out libcrypto. The native
+build has OpenSSL development files installed but lacks `pkg-config`, which
+the Makefile uses to enable them. Lane 2 was not run. The native interpreter,
+test, and library sources involved are unchanged from the migration base.
 
 ## Risk and rollback
 
