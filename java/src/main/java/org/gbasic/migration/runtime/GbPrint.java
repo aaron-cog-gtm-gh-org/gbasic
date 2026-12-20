@@ -35,6 +35,15 @@ public final class GbPrint {
         return render(value, false);
     }
 
+    public static String quoteScalar(Object value) {
+        if (value instanceof String || value instanceof GbNumber || value instanceof Double
+                || value instanceof Integer || value instanceof Long || value instanceof Boolean
+                || value instanceof Missing) {
+            return quote(format(value));
+        }
+        throw new IllegalArgumentException("quote expects a scalar value");
+    }
+
     private static String render(Object value, boolean nested) {
         if (value instanceof String s) {
             return nested ? quote(s) : s;
@@ -43,6 +52,13 @@ public final class GbPrint {
             StringJoiner result = new StringJoiner(",", "[", "]");
             for (Object element : list) {
                 result.add(render(element, true));
+            }
+            return result.toString();
+        }
+        if (value instanceof GbRecord record) {
+            StringJoiner result = new StringJoiner(",", "{", "}");
+            for (GbRecord.Field field : record.fields()) {
+                result.add(quote(field.name()) + ":" + render(field.value(), true));
             }
             return result.toString();
         }
@@ -56,13 +72,13 @@ public final class GbPrint {
         }
         if (value instanceof GbNumber || value instanceof Money || value instanceof GbDateTime
                 || value instanceof GbDuration || value instanceof Integer || value instanceof Long
-                || value instanceof Boolean || value instanceof Missing) {
+                || value instanceof Boolean || value instanceof Missing || value instanceof GbFunction) {
             return value.toString();
         }
         throw new IllegalArgumentException("Not a supported gBASIC display value");
     }
 
-    static String quote(String text) {
+    private static String quote(String text) {
         StringBuilder result = new StringBuilder().append('"');
         for (int i = 0; i < text.length(); i++) {
             char ch = text.charAt(i);

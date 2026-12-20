@@ -1,6 +1,5 @@
 package org.gbasic.migration.examples;
 
-import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbText;
 import org.gbasic.migration.runtime.GbUnicodeCase;
 import org.gbasic.migration.runtime.GoldenTestSupport;
@@ -10,11 +9,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.OptionalInt;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -27,10 +26,10 @@ class TextInputParityTest {
     @Test
     void pipelineBoundaries() {
         assertEquals(" | apple |  | ", StringModifierPipelineTest.pipeline("\t,apple,, \r", ",", " | "));
-        assertEquals(List.of(""), GbText.splitLiteral(GbText.trim(" \t\r "), ","));
-        assertEquals(List.of("a", "b", ""), GbText.splitLiteral("a.*b.*", ".*"));
+        assertEquals(List.of(""), GbText.split(GbText.trim(" \t\r "), ","));
+        assertEquals(List.of("a", "b", ""), GbText.split("a.*b.*", ".*"));
         assertEquals("\0 café\u00a0", GbText.trim(" \0 café\u00a0 "));
-        assertThrows(IllegalArgumentException.class, () -> GbText.splitLiteral("abc", ""));
+        assertThrows(IllegalArgumentException.class, () -> GbText.split("abc", ""));
     }
 
     @Test
@@ -112,10 +111,10 @@ class TextInputParityTest {
         assertEquals("", GbText.mid("a😀b", 1, -1));
         assertEquals("😀b", GbText.mid("a😀b", 1, Integer.MAX_VALUE));
         assertEquals("a😀Xb", GbText.mid("a😀b", 2, 0, "X"));
-        assertEquals(2, GbText.find("a😀b", "b"));
-        assertEquals(1, GbText.find("a😀b", "😀"));
-        assertEquals(0, GbText.find("", ""));
-        assertSame(GbPrint.Missing.NOTHING, GbText.find("a😀b", "."));
+        assertEquals(OptionalInt.of(2), GbText.find("a😀b", "b"));
+        assertEquals(OptionalInt.of(1), GbText.find("a😀b", "😀"));
+        assertEquals(OptionalInt.of(0), GbText.find("", ""));
+        assertEquals(OptionalInt.empty(), GbText.find("a😀b", "."));
     }
 
     @Test

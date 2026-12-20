@@ -15,8 +15,9 @@ public final class UnicodeCharsTest {
         GbPrint.print(GbText.mid("héllo", 1, 3));
         GbPrint.print(GbText.reverse("café"));
         GbPrint.print(GbText.reverse("a😀b"));
-        GbPrint.print(GbText.find("héllo", "llo"));
-        GbPrint.print(GbText.find("héllo", "z") == GbPrint.Missing.NOTHING);
+        var found = GbText.find("héllo", "llo");
+        GbPrint.print(found.isPresent() ? found.getAsInt() : GbPrint.Missing.NOTHING);
+        GbPrint.print(GbText.find("héllo", "z").isEmpty());
         GbPrint.print(GbText.mid("café", 0, 2, "XX"));
         GbPrint.print(GbText.mid("héllo", 1));
         GbPrint.print(GbText.mid("café", 4).isEmpty());
