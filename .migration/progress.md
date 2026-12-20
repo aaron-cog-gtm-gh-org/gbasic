@@ -739,3 +739,40 @@ Remaining gaps:
   binary64 conversion, just like other plain XLSX numbers. See the
   [workbook batch evidence](../docs/aidlc/gbasic-java-migration/evidence-wave-2-06-workbooks.md#pr-51-review-exact-authored-cells)
   for the native repro and cross-editor save/reopen tests.
+
+## 2026-12-20 — Wave 2 integrated
+
+All nine Wave 2 batches (67 programs, none deferred) are integrated. The
+[independent re-audit](../docs/audit/wave-2.md), merged in PR #57, is
+**PASS WITH GAPS** at `11254766`. F1–F7 were resolved on their native
+repros, with no new findings in scope. All 59 standalone baselines and
+54 tracked goldens matched native. Monitor Alerts was exercised through
+its library harness. `cd java && mvn -B verify` ran **1,528 tests** with
+0 failures, 0 errors, and 0 skipped. The audit merge changed only docs.
+
+Accepted divergences:
+
+- The documented exact Money and decimal differences carry forward,
+  including W2-06-01 for Money-backed workbook cells. Plain decimals
+  remain ordinary XLSX numbers on disk.
+- Java and native parser diagnostic wording differs for the documented
+  malformed pain.001 StAX fallback and MD&A's empty FY2024 input after
+  the tracked FY2025 filing. The earlier libxml2 ampersand diagnostic
+  difference for `14_a_readable_report` also remains.
+- The earlier unmapped rare PCRE2 syntax and diagnostic differences
+  and Fake lognormal last-digit differences remain. The audit did not
+  independently rerun every accepted-divergence vector.
+
+Remaining gaps:
+
+1. Native Infer timed out for counts `2^31`, `2^53`, `2^63`, and `inf`
+   at a two-second per-process limit; parity is unknown.
+2. Live-provider calls (including AriAdvisor), exhaustive library and
+   charset/regex/workbook/HTML coverage, other platforms and ABIs, and
+   all earlier-wave regressions were not independently exercised.
+3. The full native gate remains open. Valgrind tiers were not run;
+   the earlier native CSV and doc-example failures remain recorded above.
+4. The direct Java strict JSON helper still replaces raw malformed
+   string bytes that native `json_decode` preserves, and the legacy
+   strict Java file reader still rejects malformed UTF-8. These are
+   pre-existing limits outside the Wave 2 lenient reader paths.
