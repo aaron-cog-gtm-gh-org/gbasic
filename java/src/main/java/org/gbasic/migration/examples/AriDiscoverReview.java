@@ -1,15 +1,12 @@
 package org.gbasic.migration.examples;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.gbasic.migration.runtime.GbCodec;
+import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbText;
 import org.gbasic.migration.stdlib.AriDiscover;
@@ -18,30 +15,32 @@ import org.gbasic.migration.stdlib.AriDiscover;
  * Port of {@code examples/ari_discover_review.bas}.
  */
 public final class AriDiscoverReview {
+    private static final String SOURCE = "examples/ari_discover_review.bas";
+
     private AriDiscoverReview() {}
 
-    static String slurp(String path) {
-        try {
-            Path p = Path.of(path);
-            if (!Files.exists(p)) {
-                String root = System.getProperty("gbasic.repo.root");
-                if (root != null && !root.isEmpty()) {
-                    p = Path.of(root).resolve(path);
-                }
-            }
-            return Files.readString(p, StandardCharsets.UTF_8);
-        } catch (IOException ex) {
-            throw new UncheckedIOException(ex);
+    private static final class CorpusError extends GbError {
+        private static final long serialVersionUID = 1L;
+        private final int callerLine;
+
+        private CorpusError(GbError error, int callerLine) {
+            super(error.getMessage(), error.code(), error.source(), error.line(), error.column());
+            this.callerLine = callerLine;
         }
     }
 
-    static List<Map<String, Object>> loadCorpus(String dirpath, String prefix, String suffix, int n) {
+    private static List<Map<String, Object>> loadCorpus(
+            Path cwd, String dirpath, String prefix, String suffix, int n, int callerLine) {
         List<Map<String, Object>> out = new ArrayList<>(n);
         for (int i = 1; i <= n; i++) {
             String id = prefix + GbText.mid(String.valueOf(100 + i), 1, 2).replace(" ", "0");
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", id);
-            item.put("text", slurp(dirpath + id + suffix));
+            try {
+                item.put("text", AriDiscoverInput.read(cwd, dirpath + id + suffix, SOURCE, 20, 5));
+            } catch (GbError error) {
+                throw new CorpusError(error, callerLine);
+            }
             out.add(item);
         }
         return out;
@@ -77,16 +76,27 @@ public final class AriDiscoverReview {
         return GbText.repeat(" ", n) + s;
     }
 
-    @SuppressWarnings("unchecked")
     public static void main(String[] args) {
+        try {
+            run(AriDiscoverInput.CWD);
+        } catch (CorpusError error) {
+            AriDiscoverInput.fail(error, "slurp  " + SOURCE + ":20:5", "load_corpus  " + SOURCE + ":28:9",
+                    "main  " + SOURCE + ":" + error.callerLine + ":5");
+        } catch (GbError error) {
+            AriDiscoverInput.fail(error);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    static void run(Path cwd) {
         String dir = "examples/fixtures/ari_discover/";
 
-        List<Map<String, Object>> branches = loadCorpus(dir, "", "_branch_activity.rpt", 24);
+        List<Map<String, Object>> branches = loadCorpus(cwd, dir, "", "_branch_activity.rpt", 24, 63);
         for (Map<String, Object> branch : branches) {
             branch.put("id", branch.get("id") + "_branch");
         }
 
-        List<Map<String, Object>> tellers = loadCorpus(dir + "variants/", "t", "_teller_session.rpt", 5);
+        List<Map<String, Object>> tellers = loadCorpus(cwd, dir + "variants/", "t", "_teller_session.rpt", 5, 71);
 
         GbPrint.print("==========================================================");
         GbPrint.print(" \u00a713  IS THIS ONE REPORT OR SEVERAL?");

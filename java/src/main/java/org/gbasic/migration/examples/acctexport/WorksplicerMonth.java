@@ -1,7 +1,5 @@
 package org.gbasic.migration.examples.acctexport;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -9,6 +7,7 @@ import java.util.Map;
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbText;
 import org.gbasic.migration.runtime.Money;
 import org.gbasic.migration.stdlib.Acctexport;
@@ -19,8 +18,17 @@ import org.gbasic.migration.stdlib.Acctexport;
 public final class WorksplicerMonth {
     private WorksplicerMonth() {}
 
-    @SuppressWarnings("unchecked")
     public static void main(String[] args) {
+        try {
+            run(args);
+        } catch (GbRuntimeException error) {
+            GbPrint.print(System.err, error.diagnostic());
+            System.exit(1);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    static void run(String[] args) {
         GbDateTime jan1 = GbDateTime.parseCivil("2027-01-01");
         GbDateTime jan31 = GbDateTime.parseCivil("2027-01-31");
         GbDateTime feb1 = GbDateTime.parseCivil("2027-02-01");
@@ -130,12 +138,8 @@ public final class WorksplicerMonth {
         GbPrint.print(sFiles.get(0).get("text"));
 
         if (args != null && args.length > 0) {
-            try {
-                List<Path> paths = Acctexport.save(r, Path.of(args[0]));
-                GbPrint.print("wrote " + paths.size() + " files to " + args[0]);
-            } catch (IOException ex) {
-                throw new UncheckedIOException(ex);
-            }
+            List<Path> paths = Acctexport.save(r, args[0]);
+            GbPrint.print("wrote " + paths.size() + " files to " + args[0]);
         }
     }
 
