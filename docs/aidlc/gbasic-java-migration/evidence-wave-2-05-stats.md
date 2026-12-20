@@ -150,13 +150,30 @@ The in-process tests are complemented by the CLI status captures above.
 
 ## Risks, gaps and rollback
 
-The repository-wide native push gate is not green. `tests/run_all.sh` lane 1
-was stopped after `run_csv` failed its round-trip check and `run_doc_examples`
-failed three checks (stale `needs-context` markers and a missing `gbasic`
-executable in a process-start example). Both suites reproduced the same
-failures when run individually on the unmodified branch point
-`f88d618b8189937513e1a7ac03e595ea50f088aa`. Lane 2 was not run.
-These failures are separate from the eight passing statistics comparisons.
+The repository-wide native gate is not green. Lane 1 of `tests/run_all.sh`
+was stopped after the two failures below; lane 2 was not run. Both failures
+also reproduced on the unmodified migration base, independently of the
+eight passing statistics comparisons.
+
+To reproduce on the base, run from the repository root (the worktree path
+must not already exist):
+
+```sh
+git worktree add --detach ../gbasic-wave2-stats-base f88d618b8189937513e1a7ac03e595ea50f088aa
+cd ../gbasic-wave2-stats-base
+make -j4
+./tests/run_csv.sh
+./tests/run_doc_examples.sh
+```
+
+- CSV exited 1: `FAIL roundtrip` and
+  `FAIL tests/run_csv.sh (1 of 22 checks failed)`.
+- Documentation examples exited 1:
+  `FAIL tests/run_doc_examples.sh (3 of 14 checks failed)`. Stale
+  `needs-context` markers were reported at `docs/tutorial.md:1537`,
+  `docs/tutorial.md:1614`, and `docs/reference.md:6352`. The example at
+  `docs/reference.md:8447` reported
+  `process.start: could not execute 'gbasic': No such file or directory`.
 
 The eight demos have no adapter-dependent branches, input-driven public
 business API, or artifact comparisons. Fixed-path parity does not audit
