@@ -143,21 +143,28 @@ public final class GbOps {
             return record.has(field) ? record.get(field) : UNKNOWN;
         }
         if (container instanceof List<?> list) {
-            GbNumber number = number(key);
-            if (number == null) {
-                throw site.error(1003, "indexing an array expected number but got " + type(key));
-            }
-            double offset = number.doubleValue();
-            int position = (int) offset;
-            if (!Double.isFinite(offset) || position < 0 || position >= list.size()) {
-                throw site.error(1003, "array index out of range");
-            }
-            return nothingIfNull(list.get(position));
+            return nothingIfNull(list.get(arrayIndex(list, key, site)));
         }
         if (container instanceof String) {
             throw site.error(1003, "indexing expected array or record but got string; use mid for part of a string");
         }
         throw site.error(1003, "indexing expected array or record but got " + type(container));
+    }
+
+    public static int arrayIndex(List<?> list, Object key, Site site) {
+        GbNumber number = number(key);
+        if (number == null)
+            throw site.error(1003, "indexing an array expected number but got " + type(key));
+        if (number.kind() != GbNumber.Kind.INEXACT) {
+            var position = number.exactValue().toBigInteger();
+            if (position.signum() >= 0 && position.compareTo(BigInteger.valueOf(list.size())) < 0)
+                return position.intValueExact();
+        } else {
+            double offset = number.doubleValue();
+            int position = (int) offset;
+            if (Double.isFinite(offset) && position >= 0 && position < list.size()) return position;
+        }
+        throw site.error(1003, "array index out of range");
     }
 
     public static boolean condition(Object value, Site site) {

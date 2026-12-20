@@ -821,3 +821,36 @@ Remaining gaps:
    native-module builds, live providers, or customer fixtures. The headless
    vocabulary comparison did not visually exercise UI behavior. The seven
    reproduced native-gate failures remain open for the final rollup.
+
+## Wave 4 audit: Finance exact accrual
+
+- **W4-F4 — Accepted divergence, exact Money accrual:** For
+  `finance.accrue(USD 25.000001, 2147483648, 2025-02-01, 2025-06-01, "actual/365")`,
+  the exact amount is `25.000001 × 2147483648 × 120 / 365 =
+  17650551237.528870575342465753…`. Java rounds this to the currency's
+  six-place storage precision, producing `17650551237.528871`.
+  Native divides to binary64 in `year_fraction`, multiplies the rate by
+  that result in binary64, then scales Money using the decimal expansion
+  `706022021.2602739` of the binary64 factor. Native stores
+  `17650551237.528869`. Both exit 0 with empty stderr. The standalone
+  port preserves the exact result rather than building a rounded binary64
+  factor into returned Money; native's refusal/range check remains
+  separate. The Wave 4 audit matrix pins both outputs.
+
+## Wave 4 audit: probe replay
+
+Replayed the [PR #70 probe bundle](https://github.com/aaron-cog-gtm-gh-org/gbasic/tree/9ee41581/docs/audit/wave-4-probes)
+against Java fix `aaa32133`, with the archived inputs and fixtures unchanged
+except for scratch paths. The sets overlap.
+
+| Probe set | Rows | Exact matches | Accepted W4-F4 | Unresolved |
+| --- | ---: | ---: | ---: | ---: |
+| Bulk, including isolated reruns | 9,744 | 9,743 | 1 | 0 |
+| Strict | 1,275 | 1,275 | 0 | 0 |
+| Focused | 130 | 129 | 1 | 0 |
+
+The 256 previously unresolved rows from chunks 2859, 7884, 7948 and 8076
+all matched in single-call processes with native errors uncaught: 64/64
+per chunk, including all 11 cases that emitted a warning. Comparison
+included stdout, stderr, status, and terminal diagnostic code where
+present. No new parity fixes were needed.

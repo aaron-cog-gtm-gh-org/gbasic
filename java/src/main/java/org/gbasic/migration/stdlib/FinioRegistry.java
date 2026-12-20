@@ -1,13 +1,11 @@
 package org.gbasic.migration.stdlib;
 
-import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbValues;
-import org.gbasic.migration.runtime.Money;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -16,8 +14,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-
-import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 
 public final class FinioRegistry {
     private static final String SOURCE = "stdlib/finio_registry.bas";
@@ -181,16 +177,13 @@ public final class FinioRegistry {
         var out = new ArrayList<>();
         for (Object entry : GbOps.iterable(entries, site(323, 5))) {
             Object permission = field(entry, "implementation_allowed", 324, 13, 324, 37);
-            if (permission == UNKNOWN) {
-                throw error(1003, 324, 9, "unknown cannot be used as a condition");
+            boolean allowed;
+            try {
+                allowed = GbOps.condition(GbOps.compare(GbOps.Comparison.EQ, permission, true, site(324, 37)), site(324, 9));
+            } catch (GbRuntimeException error) {
+                throw error(error.code(), error.line(), error.column(), error.getMessage());
             }
-            if (permission instanceof Money) {
-                throw error(1003, 324, 37, "money comparison requires money values");
-            }
-            if (permission instanceof GbDateTime) {
-                throw error(1003, 324, 37, "date/time comparison requires date/time values");
-            }
-            if (sameValue(permission, true) && IMPLEMENTABLE.contains(field(entry, "acquisition_class", 325, 67, 325, 13))) {
+            if (allowed && IMPLEMENTABLE.contains(field(entry, "acquisition_class", 325, 67, 325, 13))) {
                 out.add(field(entry, "id", 326, 30, 326, 17));
             }
         }

@@ -1034,7 +1034,7 @@ public final class FinioNacha {
         if (!(fieldsVal instanceof Map<?, ?> fieldsMap)) {
             throw nachaSite(1068, 5).error(1003, "assignment index expects array[number] or record[string]");
         }
-        int idx = (int) GbOps.number(recordIndex).doubleValue();
+        int idx = GbOps.arrayIndex((List<?>) recsVal, recordIndex, nachaSite(1042, 20));
         Map<String, Object> updatedFields = new LinkedHashMap<>((Map<String, Object>) fieldsMap);
         updatedFields.put((String) concept, parseField(newBytes, spec));
         Map<String, Object> updatedRecord = new LinkedHashMap<>((Map<String, Object>) r);
