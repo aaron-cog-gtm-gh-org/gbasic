@@ -32,6 +32,25 @@ class RuntimeValuesTest {
     }
 
     @Test
+    void powerPreservesExactKindsAndWarnsOnlyOnIntegerOverflow() {
+        List<Integer> warnings = new ArrayList<>();
+        var two = GbNumber.integer(2);
+        var exact = two.pow(GbNumber.integer(62), warnings::add);
+        assertEquals(GbNumber.Kind.INTEGER, exact.kind());
+        assertEquals("4611686018427387904", exact.toString());
+        assertEquals(GbNumber.Kind.INEXACT, two.pow(GbNumber.integer(63), warnings::add).kind());
+        assertEquals(GbNumber.Kind.INEXACT, two.pow(GbNumber.parse("63.0"), warnings::add).kind());
+        assertEquals("0.5", two.pow(GbNumber.integer(-1), warnings::add).toString());
+
+        var decimal = GbNumber.parse("1.05");
+        var compounded = decimal.pow(GbNumber.integer(3), warnings::add);
+        assertEquals(GbNumber.Kind.DECIMAL, compounded.kind());
+        assertEquals("1.157625", compounded.toString());
+        assertEquals(GbNumber.Kind.INEXACT, decimal.pow(GbNumber.integer(12), warnings::add).kind());
+        assertEquals(List.of(2112), warnings);
+    }
+
+    @Test
     void exactNumberKindsAndRendering() {
         List<Integer> warnings = new ArrayList<>();
         GbNumber tenth = GbNumber.parse("0.10");

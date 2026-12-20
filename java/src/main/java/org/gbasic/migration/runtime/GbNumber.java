@@ -108,15 +108,7 @@ public final class GbNumber {
                     return integer(checked(op, mantissa, right.mantissa));
                 }
                 if (op == Operator.MULTIPLY) {
-                    long product = Math.multiplyExact(mantissa, right.mantissa);
-                    int digits = scale + right.scale;
-                    while (digits > 18 && product % 10 == 0) {
-                        product /= 10;
-                        digits--;
-                    }
-                    if (digits <= 18) {
-                        return decimal(product, digits);
-                    }
+                    return multiplyDecimal(right);
                 } else {
                     int digits = Math.max(scale, right.scale);
                     return decimal(checked(op, rescale(digits), right.rescale(digits)), digits);
@@ -131,6 +123,50 @@ public final class GbNumber {
             return inexact(result);
         }
         return inexact(binary(op, doubleValue(), right.doubleValue()));
+    }
+
+    private GbNumber multiplyDecimal(GbNumber right) {
+        long product = Math.multiplyExact(mantissa, right.mantissa);
+        int digits = scale + right.scale;
+        while (digits > 18 && product % 10 == 0) {
+            product /= 10;
+            digits--;
+        }
+        if (digits > 18) throw new ArithmeticException("Decimal scale overflow");
+        return decimal(product, digits);
+    }
+
+    public GbNumber pow(GbNumber exponent, IntConsumer warning) {
+        Objects.requireNonNull(warning);
+        if (exponent.kind == Kind.INTEGER && exponent.mantissa >= 0) {
+            long n = exponent.mantissa;
+            if (kind == Kind.INTEGER) {
+                try {
+                    long result = 1, factor = mantissa;
+                    for (long remaining = n; remaining != 0; remaining >>= 1) {
+                        if ((remaining & 1) != 0) result = Math.multiplyExact(result, factor);
+                        if (remaining > 1) factor = Math.multiplyExact(factor, factor);
+                    }
+                    return integer(result);
+                } catch (ArithmeticException overflow) {
+                    warning.accept(2112);
+                }
+            } else if (kind == Kind.DECIMAL) {
+                if (n == 0) return decimal(10, 1);
+                if (mantissa == 0 || scale == 1 && (mantissa == 10 || mantissa == -10)) {
+                    return mantissa < 0 && (n & 1) == 0 ? decimal(10, 1) : this;
+                }
+                try {
+                    GbNumber result = integer(1);
+                    for (long i = 0; i < n; i++) result = result.multiplyDecimal(this);
+                    return result;
+                } catch (ArithmeticException overflow) {
+                    // Unlike integer power overflow, decimal power overflow is silent.
+                }
+            }
+        }
+        double base = doubleValue();
+        return inexact(base == 1 ? 1 : Math.pow(base, exponent.doubleValue()));
     }
 
     private long rescale(int target) {
