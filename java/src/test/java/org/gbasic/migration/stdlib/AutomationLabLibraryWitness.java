@@ -27,17 +27,13 @@ public final class AutomationLabLibraryWitness {
         try {
             invoke(args);
             return 0;
-        } catch (Finio.ReadException e) {
-            return fail(e.source(), e.line(), e.column(), e.getMessage());
+        } catch (Finio.FileException e) {
+            System.err.println(e.diagnostic());
+            return 1;
         } catch (GbRuntimeException e) {
             System.err.println(e.diagnostic());
             return 1;
         }
-    }
-
-    private static int fail(String source, int line, int column, String message) {
-        System.err.printf("runtime error at %s:%d:%d: %s%n", source, line, column, message);
-        return 1;
     }
 
     private static void invoke(String[] args) throws Exception {

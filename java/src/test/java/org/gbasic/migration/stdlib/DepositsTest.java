@@ -81,8 +81,8 @@ class DepositsTest {
         assertEquals("0.01", GbPrint.format(Deposits.tieredRate(tiers, usd("500.00"), "whole")));
 
         GbDateTime oneYear = GbDateTime.parseCivil("2027-01-01");
-        Money portioned = Deposits.tieredInterest(tiers, usd("60000.00"), OPENED, oneYear, "actual/365");
-        GbNumber wholeRate = Deposits.tieredRate(tiers, usd("60000.00"), "whole");
+        Money portioned = (Money) Deposits.tieredInterest(tiers, usd("60000.00"), OPENED, oneYear, "actual/365");
+        Object wholeRate = Deposits.tieredRate(tiers, usd("60000.00"), "whole");
         Money wholeAmt = Finance.accrue(usd("60000.00"), wholeRate, OPENED, oneYear, "actual/365");
         assertNotEquals(portioned, wholeAmt);
         assertTrue(portioned.compareTo(wholeAmt) < 0);
@@ -116,7 +116,7 @@ class DepositsTest {
         assertEquals(Boolean.FALSE, rl.get("principal_reduced"));
         assertTrue(((Money) rl.get("penalty")).compareTo(usd("0.00")) > 0);
 
-        GbDateTime matured = Deposits.matures(cd);
+        GbDateTime matured = (GbDateTime) Deposits.matures(cd);
         Map<String, Object> m = Deposits.redeem(cd, matured);
         assertEquals(usd("0.00"), m.get("penalty"));
         assertEquals(Boolean.FALSE, m.get("principal_reduced"));

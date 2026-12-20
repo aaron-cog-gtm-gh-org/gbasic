@@ -4,9 +4,12 @@ import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbRuntimeException;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -404,30 +407,56 @@ public final class Finio {
                 body.getOrDefault("entities", Map.of()), body.getOrDefault("loss", List.of()), chosen.byteFidelity);
     }
 
-    public static Document readFile(Registry registry, Path path, Map<String, Object> options) throws IOException {
+    public static Document readFile(Registry registry, Path path, Map<String, Object> options) throws ReadException {
         var merged = new LinkedHashMap<>(options);
         merged.putIfAbsent("origin", path.toString());
         return readText(registry, new Raw(readBytes(path)), merged);
     }
 
-    public static final class ReadException extends IOException {
-        private ReadException(Path path, String reason, IOException cause) {
-            super("could not read file: " + path + " (" + reason + ")", cause);
+    public static class FileException extends IOException {
+        private final int line;
+
+        private FileException(String operation, int line, Path path, String reason, IOException cause) {
+            super(operation + ": " + path + " (" + reason + ")", cause);
+            this.line = line;
         }
 
         public String source() { return "stdlib/finio.bas"; }
-        public int line() { return 896; }
+        public int code() { return 1004; }
+        public int line() { return line; }
         public int column() { return 5; }
+
+        public String diagnostic() {
+            return new GbRuntimeException(code(), getMessage(), source(), line(), column()).diagnostic();
+        }
     }
 
-    private static byte[] readBytes(Path path) throws IOException {
+    public static final class ReadException extends FileException {
+        private ReadException(Path path, String reason, IOException cause) {
+            super("could not read file", 896, path, reason, cause);
+        }
+    }
+
+    private static String fileReason(IOException error) {
+        if (error instanceof NoSuchFileException) return "No such file or directory";
+        if (error instanceof AccessDeniedException) return "Permission denied";
+        if (error instanceof NotDirectoryException) return "Not a directory";
+        if (error instanceof FileSystemException fs && fs.getReason() != null) {
+            String reason = fs.getReason();
+            if ("Too many levels of symbolic links or unable to access attributes of symbolic link".equals(reason)) {
+                return "Too many levels of symbolic links";
+            }
+            return reason;
+        }
+        return error.getMessage();
+    }
+
+    private static byte[] readBytes(Path path) throws ReadException {
         if (Files.isDirectory(path)) throw new ReadException(path, "Is a directory", null);
         try {
             return Files.readAllBytes(path);
-        } catch (NoSuchFileException ex) {
-            throw new ReadException(path, "No such file or directory", ex);
-        } catch (AccessDeniedException ex) {
-            throw new ReadException(path, "Permission denied", ex);
+        } catch (IOException ex) {
+            throw new ReadException(path, fileReason(ex), ex);
         }
     }
 
@@ -477,10 +506,14 @@ public final class Finio {
         return new Written(raw(out.get("text")), out.getOrDefault("loss", List.of()), classification, doc.adapter, doc.revision, a.byteFidelity);
     }
 
-    public static Written writeFile(Registry registry, Document doc, Path path) throws IOException { return writeFile(registry, doc, path, false); }
-    public static Written writeFile(Registry registry, Document doc, Path path, boolean allowLossy) throws IOException {
+    public static Written writeFile(Registry registry, Document doc, Path path) throws FileException { return writeFile(registry, doc, path, false); }
+    public static Written writeFile(Registry registry, Document doc, Path path, boolean allowLossy) throws FileException {
         var out = writeText(registry, doc, allowLossy);
-        Files.write(path, out.text.bytes);
+        try {
+            Files.write(path, out.text.bytes);
+        } catch (IOException error) {
+            throw new FileException("could not write file", 1025, path, fileReason(error), error);
+        }
         return out;
     }
 
@@ -521,15 +554,22 @@ public final class Finio {
     public record Scan(int examined, List<Path> files, Map<String, Integer> counts, List<Path> unknown,
                        List<Ambiguous> ambiguous, List<Unreadable> unreadable) {}
 
-    public static Scan scan(Registry registry, Path directory) throws IOException {
+    public static Scan scan(Registry registry, Path directory) throws FileException {
         var counts = new LinkedHashMap<String, Integer>(); var unknown = new ArrayList<Path>();
         var ambiguous = new ArrayList<Ambiguous>(); var unreadable = new ArrayList<Unreadable>();
         List<Path> files;
-        try (var paths = Files.list(directory)) { files = paths.toList(); }
+        try (var paths = Files.list(directory)) {
+            files = paths.filter(path -> !Files.isDirectory(path)).sorted().toList();
+        } catch (IOException error) {
+            throw new FileException("files could not read directory", 1123, directory, fileReason(error), error);
+        } catch (UncheckedIOException error) {
+            IOException cause = error.getCause();
+            throw new FileException("files could not read directory", 1123, directory, fileReason(cause), cause);
+        }
         for (Path path : files) {
             Raw raw;
-            try { raw = new Raw(Files.readAllBytes(path)); }
-            catch (IOException e) { unreadable.add(new Unreadable(path, e.getMessage())); continue; }
+            try { raw = new Raw(readBytes(path)); }
+            catch (ReadException e) { unreadable.add(new Unreadable(path, e.getMessage())); continue; }
             var ident = identify(registry, raw);
             if (ident.classification.equals("unknown")) unknown.add(path);
             else if (ident.classification.equals("ambiguous")) ambiguous.add(new Ambiguous(path, ident.candidates));

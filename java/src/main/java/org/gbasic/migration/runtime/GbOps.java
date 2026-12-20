@@ -25,6 +25,18 @@ public final class GbOps {
         }
     }
 
+    public static <T> T libraryCall(String library, String function, Site site, Supplier<T> call) {
+        var frame = new GbRuntimeException.Frame(function, library, site.source(), site.line(), site.column());
+        try {
+            return call.get();
+        } catch (GbRuntimeException error) {
+            throw error.addFrame(frame);
+        } catch (GbError error) {
+            throw new GbRuntimeException((int) error.code(), error.getMessage(), error.source(),
+                    (int) error.line(), (int) error.column()).addFrame(frame);
+        }
+    }
+
     public enum Comparison { EQ, NE, LT, LE, GT, GE }
 
     public enum Arithmetic {
@@ -183,7 +195,7 @@ public final class GbOps {
         if (left instanceof String a && right instanceof String b) return ordered(op, a.compareTo(b));
         String unorderedKind = unorderedKind(left, right);
         if (unorderedKind != null) {
-            if (op == Comparison.EQ || op == Comparison.NE) return (op == Comparison.EQ) == Objects.equals(left, right);
+            if (op == Comparison.EQ || op == Comparison.NE) return (op == Comparison.EQ) == storageEqual(left, right);
             throw site.error(1003, unorderedKind + " support only = and !=");
         }
         if (left instanceof String || right instanceof String) {
@@ -200,6 +212,44 @@ public final class GbOps {
             case GREATER -> ordered(op, 1);
             case UNORDERED -> op == Comparison.NE;
         };
+    }
+
+    private static boolean storageEqual(Object left, Object right) {
+        if (left == right) return true;
+        if (!type(left).equals(type(right))) return false;
+        GbNumber a = number(left);
+        GbNumber b = number(right);
+        if (a != null && b != null) {
+            return a.compare(b) == GbNumber.Order.EQUAL
+                    || Double.isNaN(a.doubleValue()) && Double.isNaN(b.doubleValue());
+        }
+        if (left instanceof List<?> x && right instanceof List<?> y) {
+            if (x.size() != y.size()) return false;
+            for (int i = 0; i < x.size(); i++) {
+                if (!storageEqual(x.get(i), y.get(i))) return false;
+            }
+            return true;
+        }
+        if ("record".equals(type(left))) {
+            List<?> keys = recordKeys(left);
+            List<?> otherKeys = recordKeys(right);
+            if (keys.size() != otherKeys.size()) return false;
+            for (Object key : keys) {
+                if (!otherKeys.contains(key) || !storageEqual(recordValue(left, key), recordValue(right, key))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        return "nothing".equals(type(left)) || Objects.equals(left, right);
+    }
+
+    private static List<?> recordKeys(Object record) {
+        return record instanceof GbRecord value ? value.keys() : List.copyOf(((Map<?, ?>) record).keySet());
+    }
+
+    private static Object recordValue(Object record, Object key) {
+        return record instanceof GbRecord value ? value.get((String) key) : ((Map<?, ?>) record).get(key);
     }
 
     private static String unorderedKind(Object left, Object right) {

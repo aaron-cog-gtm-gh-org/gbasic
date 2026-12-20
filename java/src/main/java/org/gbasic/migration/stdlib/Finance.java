@@ -389,15 +389,15 @@ public final class Finance {
         if (!(from instanceof GbDateTime start) || !(to instanceof GbDateTime finish)) {
             throw error(375, 13, "finance.year_fraction expects two dates");
         }
-        if (conventionIs(convention, "actual/360", 377)) return days(start, finish, 360);
-        if (conventionIs(convention, "actual/365", 380)) return days(start, finish, 365);
+        if (conventionIs(convention, "actual/360", 377)) return days(start, finish, 360, 378);
+        if (conventionIs(convention, "actual/365", 380)) return days(start, finish, 365, 381);
         LocalDate a = start.value().toLocalDate(), b = finish.value().toLocalDate();
         if (conventionIs(convention, "actual/actual", 383)) {
-            if (a.getYear() == b.getYear()) return days(start, finish, a.lengthOfYear());
+            if (a.getYear() == b.getYear()) return days(start, finish, a.lengthOfYear(), 361);
             var nextYear = GbDateTime.date(LocalDate.of(a.getYear() + 1, 1, 1), GbDateTime.Precision.DAY);
             var lastYear = GbDateTime.date(LocalDate.of(b.getYear(), 1, 1), GbDateTime.Precision.DAY);
-            var first = days(start, nextYear, a.lengthOfYear());
-            var last = days(lastYear, finish, b.lengthOfYear());
+            var first = days(start, nextYear, a.lengthOfYear(), 363);
+            var last = days(lastYear, finish, b.lengthOfYear(), 367);
             if (exact) return first.add(BigDecimal.valueOf(Math.max(0, b.getYear() - a.getYear() - 1L))).add(last, MC);
             double total = first.doubleValue();
             for (int year = a.getYear() + 1; year < b.getYear(); year++) total += 1;
@@ -430,8 +430,10 @@ public final class Finance {
         return date.getMonthValue() == 2 && date.getDayOfMonth() == date.lengthOfMonth();
     }
 
-    private static BigDecimal days(GbDateTime from, GbDateTime to, int basis) {
-        return ratio(BigDecimal.valueOf(Dates.daysBetween(from, to)), BigDecimal.valueOf(basis));
+    private static BigDecimal days(GbDateTime from, GbDateTime to, int basis, int line) {
+        int span = GbOps.libraryCall("finance", "days", new Site("stdlib/finance.bas", line, 9),
+                () -> Dates.daysBetween(from, to));
+        return ratio(BigDecimal.valueOf(span), BigDecimal.valueOf(basis));
     }
 
     public static Money accrue(Object balance, Object annualRate, Object start, Object finish, Object convention) {
@@ -492,7 +494,7 @@ public final class Finance {
             if (!(list.get(i) instanceof GbDateTime date)) throw error(604, 17, who + " expects every date to be a date");
             if (previous != null && date.compareTo(previous) < 0) throw error(607, 17, who + " expects the dates in ascending order");
             if (i == 0) first = date;
-            offsets.add(days(first, date, 365));
+            offsets.add(days(first, date, 365, 617));
             previous = date;
         }
         return offsets;

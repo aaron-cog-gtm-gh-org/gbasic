@@ -16,7 +16,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.gbasic.migration.runtime.GbDuration;
-import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbOps.Comparison;
@@ -107,7 +106,9 @@ public final class Credit {
         if ("mba".equals(method)) {
             return ladder(GbNumber.integer(due * 30L));
         }
-        return ladder(Dates.between(oldest, asOfObj, "days"));
+        Object oldestDue = oldest;
+        return ladder(GbOps.libraryCall("credit", "bucket", site(101, 9),
+                () -> Dates.between(oldestDue, asOfObj, "days")));
     }
 
     private static String ladder(GbNumber days) {
@@ -248,14 +249,14 @@ public final class Credit {
                 if (empty) {
                     inner.put(c, UNKNOWN);
                 } else {
-                    inner.put(c, counts.get(b).get(c).divide(n));
+                    inner.put(c, GbOps.arithmetic(DIVIDE, counts.get(b).get(c), n, site(235, 49)));
                 }
             }
             rates.put(b, inner);
             if (empty) {
                 lost.put(b, UNKNOWN);
             } else {
-                lost.put(b, unobserved.get(b).divide(n));
+                lost.put(b, GbOps.arithmetic(DIVIDE, unobserved.get(b), n, site(242, 43)));
             }
         }
 
@@ -322,7 +323,8 @@ public final class Credit {
         for (Object item : table) {
             Map<?, ?> row = (Map<?, ?>) item;
             String id = GbPrint.format(row.get("id"));
-            GbNumber ageNum = Dates.between(row.get("opened"), row.get("as_of"), "months");
+            GbNumber ageNum = GbOps.libraryCall("credit", "vintage", site(313, 13),
+                    () -> Dates.between(row.get("opened"), row.get("as_of"), "months"));
             long age = ageNum.exactValue().longValue();
             if (age < 0) {
                 throw err(315, 17,
@@ -384,7 +386,7 @@ public final class Credit {
                 }
                 long denominator = "outstanding".equals(basis) ? onBook : cohortSize;
                 Object rate = denominator > 0
-                        ? GbNumber.integer(badN).divide(GbNumber.integer(denominator))
+                        ? GbOps.arithmetic(DIVIDE, badN, denominator, site(388, 31))
                         : UNKNOWN;
                 Map<String, Object> point = new LinkedHashMap<>();
                 point.put("age", GbNumber.integer(age));
@@ -558,13 +560,8 @@ public final class Credit {
             long monthsPer = floored.exactValue().longValue();
 
             Map<String, Object> l = (Map<String, Object>) loanObj;
-            List<Finance.Installment> sched;
-            try {
-                sched = Lending.schedule(l);
-            } catch (GbError error) {
-                throw new GbRuntimeException((int) error.code(), error.getMessage(), error.source(),
-                        (int) error.line(), (int) error.column());
-            }
+            List<Finance.Installment> sched = GbOps.libraryCall("credit", "observe", site(530, 13),
+                    () -> Lending.schedule(l));
             Object principalObj = dot(l, "principal", 530, 25, 27);
             Object zeroObj = GbOps.arithmetic(MULTIPLY, principalObj, GbNumber.integer(0), site(530, 39));
             Object openedObj = dot(l, "opened", 538, 28, 31);
@@ -582,7 +579,8 @@ public final class Credit {
                         soFar.add(eObj);
                     }
                 }
-                Map<String, Object> st = Lending.apply(l, soFar, false);
+                Map<String, Object> st = GbOps.libraryCall("credit", "observe", site(547, 17),
+                        () -> Lending.apply(l, soFar, false));
                 Object paid = GbOps.arithmetic(
                         ADD,
                         GbOps.arithmetic(ADD, st.get("paid_principal"), st.get("paid_interest"), site(549, 44)),
