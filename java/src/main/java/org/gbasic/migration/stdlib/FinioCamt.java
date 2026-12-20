@@ -1,7 +1,9 @@
 package org.gbasic.migration.stdlib;
 
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbXml;
+import org.gbasic.migration.runtime.GbXmlException;
 import org.gbasic.migration.runtime.Money;
 
 import java.math.BigInteger;
@@ -75,7 +77,14 @@ public final class FinioCamt {
     }
 
     public static Map<String, Object> readSource(Finio.Source src, Object revision) {
-        Map<String, Object> doc = GbXml.parse(src.text().toString(), Map.of("positions", true));
+        String text = src.text().toString();
+        Map<String, Object> doc;
+        try {
+            if (text.indexOf('\ufffd') >= 0) FinioPain001.validateXmlEncoding(src.text().bytes());
+            doc = GbXml.parse(text, Map.of("positions", true));
+        } catch (GbXmlException error) {
+            throw new GbRuntimeException(5001, error.getMessage(), "stdlib/finio_camt.bas", 159, 5);
+        }
         List<Map<String, Object>> records = new ArrayList<>();
         List<Map<String, Object>> loss = new ArrayList<>();
         List<Map<String, Object>> stmts = new ArrayList<>();

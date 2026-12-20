@@ -105,7 +105,7 @@ public final class FinioPain001 {
         return rec("records", records, "entities", rec("header", header, "blocks", blocks), "loss", List.of());
     }
 
-    private static void validateXmlEncoding(byte[] bytes) {
+    static void validateXmlEncoding(byte[] bytes) {
         var input = ByteBuffer.wrap(bytes);
         var output = CharBuffer.allocate(1024);
         var decoder = StandardCharsets.UTF_8.newDecoder();

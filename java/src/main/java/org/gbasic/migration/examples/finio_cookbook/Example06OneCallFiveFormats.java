@@ -8,6 +8,7 @@ import java.util.Map;
 import org.gbasic.migration.runtime.GbFs;
 import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbText;
 import org.gbasic.migration.stdlib.FinioAll;
 
@@ -32,7 +33,12 @@ public final class Example06OneCallFiveFormats {
         for (String path : List.of(PAYROLL, "tests/finio/bai2/statement.bai",
                 "tests/finio/camt/statement.xml", "tests/finio/ofx/statement_v1.ofx",
                 "tests/finio/pain/payments.xml")) {
-            var doc = fields(readFile(registry, cwd, path));
+            Map<String, Object> doc;
+            try {
+                doc = fields(readFile(registry, cwd, path));
+            } catch (GbRuntimeException error) {
+                throw error.addCallerFrame(new GbRuntimeException.Frame("main", null, SOURCE, 29, 9));
+            }
             var kinds = new ArrayList<>();
             for (Object row : GbOps.iterable(GbOps.field(doc, "records", at(31, 26)), at(31, 9))) {
                 if (GbOps.condition(!kinds.contains(GbOps.field(row, "kind", at(32, 37))), at(32, 13))) {

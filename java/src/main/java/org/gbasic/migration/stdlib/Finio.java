@@ -347,6 +347,10 @@ public final class Finio {
                 () -> failAt("finio", "no adapter '" + id + "' in this registry -- it holds " + String.join(", ", registry.ids()), 738, 5));
     }
 
+    public static Object findAdapter(Object registry, Object id) {
+        return FinioValues.findAdapter(registry, id);
+    }
+
     public record Candidate(String adapter, Object revision, String classification, Object framing,
                             Object recordLength, Object recordTerminator, List<?> reasons) {}
     public record Identification(String classification, List<Candidate> candidates, String why) {}
@@ -371,6 +375,14 @@ public final class Finio {
 
     public record Document(String adapter, Object revision, String classification, List<?> reasons, Source source,
                            Object records, Object entities, Object loss, boolean byteFidelity) {}
+
+    public static Object identify(Object registry, Object text) {
+        return FinioValues.identify(registry, text);
+    }
+
+    public static Object readText(Object registry, Object text, Object options) {
+        return FinioValues.readText(registry, text, options);
+    }
 
     public static Document readText(Registry registry, Raw text, Map<String, Object> options) {
         String label = "finio.read_text";
@@ -428,6 +440,14 @@ public final class Finio {
         return dispatch("read_file", 897, 5, () -> readText(registry, raw, merged));
     }
 
+    public static Object readFile(Object registry, Object path, Object options) {
+        return readFile(registry, path, options, Path.of(""));
+    }
+
+    public static Object readFile(Object registry, Object path, Object options, Path cwd) {
+        return FinioValues.readFile(registry, path, options, cwd);
+    }
+
     public static class FileException extends IOException {
         private final int line;
 
@@ -466,13 +486,21 @@ public final class Finio {
         return error.getMessage();
     }
 
-    private static byte[] readBytes(Path path) throws ReadException {
-        if (Files.isDirectory(path)) throw new ReadException(path, "Is a directory", null);
+    static byte[] readBytes(Path path) throws ReadException {
+        return readBytes(path, path);
+    }
+
+    static byte[] readBytes(Path resolved, Path display) throws ReadException {
+        if (Files.isDirectory(resolved)) throw new ReadException(display, "Is a directory", null);
         try {
-            return Files.readAllBytes(path);
+            return Files.readAllBytes(resolved);
         } catch (IOException ex) {
-            throw new ReadException(path, fileReason(ex), ex);
+            throw new ReadException(display, fileReason(ex), ex);
         }
+    }
+
+    public static Object validate(Object registry, Object doc) {
+        return FinioValues.validate(registry, doc);
     }
 
     public static List<Map<String, Object>> validate(Registry registry, Document doc) {

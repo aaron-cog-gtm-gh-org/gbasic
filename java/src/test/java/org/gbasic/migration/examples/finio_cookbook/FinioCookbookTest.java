@@ -3,14 +3,18 @@ package org.gbasic.migration.examples.finio_cookbook;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbOps;
@@ -20,7 +24,9 @@ import org.gbasic.migration.runtime.GbText;
 import org.gbasic.migration.runtime.GoldenTestSupport;
 import org.gbasic.migration.stdlib.Finio;
 import org.gbasic.migration.stdlib.FinioAll;
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
@@ -129,6 +135,32 @@ class FinioCookbookTest {
     }
 
     @Test
+    void recipe01TranslatesRawReadFailuresBeforeIdentification() throws IOException {
+        assertRawReadFailure(".", "Is a directory");
+        Files.createFile(cwd.resolve("ordinary"));
+        assertRawReadFailure("ordinary/child", "Not a directory");
+        if (Files.getFileStore(cwd).supportsFileAttributeView("posix")) {
+            Files.createSymbolicLink(cwd.resolve("loop"), Path.of("loop"));
+            assertRawReadFailure("loop", "Too many levels of symbolic links");
+            Path unreadable = cwd.resolve("ordinary");
+            var originalPermissions = Files.getPosixFilePermissions(unreadable);
+            try {
+                Files.setPosixFilePermissions(unreadable, PosixFilePermissions.fromString("---------"));
+                if (!Files.isReadable(unreadable)) assertRawReadFailure("ordinary", "Permission denied");
+            } finally {
+                Files.setPosixFilePermissions(unreadable, originalPermissions);
+            }
+        }
+    }
+
+    private void assertRawReadFailure(String name, String reason) {
+        String source = RECIPES + "01_reading_a_file.bas";
+        var site = new GbOps.Site(source, 22, 5);
+        var error = assertThrows(GbRuntimeException.class, () -> Example01ReadingAFile.readRaw(cwd, name, site));
+        checkError(error, 1004, source, 22, 5, "could not read file: " + name + " (" + reason + ")");
+    }
+
+    @Test
     void recipe03InvalidAmountIsUnknownAndValidationReportsBothCreditTotals() throws IOException {
         var registry = FinioAll.registry();
         var doc = Finio.readText(registry, raw(PAYROLL), Map.of());
@@ -179,6 +211,15 @@ class FinioCookbookTest {
         copy(PAYROLL);
         Files.write(cwd.resolve(PAYROLL), new byte[0]);
         expectFailure(cli(Example03UnknownIsNotInvalid.class), "", "stdlib/finio.bas", 827, 13, UNRECOGNIZED);
+    }
+
+    @Test
+    void recipe03MainReturnsOnTrackedInput() throws IOException {
+        copy(PAYROLL);
+        var result = cli(Example03UnknownIsNotInvalid.class);
+        assertEquals(0, result.status());
+        assertArrayEquals(Files.readAllBytes(REPO.resolve(RECIPES + "03_unknown_is_not_invalid.out")), result.stdout());
+        assertArrayEquals(new byte[0], result.stderr());
     }
 
     @Test
@@ -283,6 +324,78 @@ class FinioCookbookTest {
         expectFailure(cli(Example06OneCallFiveFormats.class), partial, "stdlib/finio.bas", 827, 13, UNRECOGNIZED);
     }
 
+    @TestFactory
+    Stream<DynamicTest> generatedFileMatrix() throws IOException {
+        List<String> rows;
+        try (var matrix = FinioCookbookTest.class.getResourceAsStream("/wave-4-02-finio-file-matrix.tsv")) {
+            assertNotNull(matrix);
+            rows = new String(matrix.readAllBytes(), StandardCharsets.UTF_8).lines().skip(1).toList();
+        }
+        assertEquals(1 + FORMATS.size() * 6, rows.size());
+        return rows.stream().map(row -> row.split("\t", -1)).map(fields ->
+                DynamicTest.dynamicTest(fields[0] + ":" + fields[1], () -> checkFileCase(fields)));
+    }
+
+    private void checkFileCase(String[] fields) throws IOException {
+        Path work = Files.createTempDirectory(cwd, "file-case-");
+        for (String file : FORMATS) {
+            Path target = work.resolve(file);
+            Files.createDirectories(target.getParent());
+            Files.copy(REPO.resolve(file), target);
+        }
+        if (!fields[0].isEmpty()) mutate(work.resolve("tests/finio").resolve(fields[0]), fields[1]);
+        var result = cli(Example06OneCallFiveFormats.class, work);
+        assertArrayEquals(Base64.getDecoder().decode(fields[3]), result.stdout());
+        assertArrayEquals(Base64.getDecoder().decode(fields[4]), result.stderr());
+        assertEquals(Integer.parseInt(fields[2]), result.status());
+        if (result.status() != 0) {
+            var error = assertThrows(GbRuntimeException.class, () -> capture(() -> Example06OneCallFiveFormats.run(work)));
+            var message = decode(fields[9]);
+            if (fields[1].equals("missing") || fields[1].equals("directory")) {
+                message = message.replace("could not read file: tests/", "could not read file: " + work + "/tests/");
+            }
+            checkError(error, Integer.parseInt(fields[5]), fields[6], Integer.parseInt(fields[7]),
+                    Integer.parseInt(fields[8]), message);
+        }
+    }
+
+    private static String decode(String text) {
+        return new String(Base64.getDecoder().decode(text), StandardCharsets.UTF_8);
+    }
+
+    private static void mutate(Path file, String mutation) throws IOException {
+        byte[] bytes = Files.readAllBytes(file);
+        switch (mutation) {
+            case "directory" -> {
+                Files.delete(file);
+                Files.createDirectory(file);
+            }
+            case "missing" -> Files.delete(file);
+            case "truncated" -> Files.write(file, Arrays.copyOf(bytes, bytes.length / 2));
+            case "wrong_format" -> Files.writeString(file, "not a financial file\n");
+            case "bom" -> {
+                byte[] prefixed = new byte[bytes.length + 3];
+                prefixed[0] = (byte) 0xef;
+                prefixed[1] = (byte) 0xbb;
+                prefixed[2] = (byte) 0xbf;
+                System.arraycopy(bytes, 0, prefixed, 3, bytes.length);
+                Files.write(file, prefixed);
+            }
+            case "invalid_utf8" -> {
+                int offset = bytes.length / 2;
+                if (file.toString().endsWith(".xml")) {
+                    var marker = "<MsgId>";
+                    int index = new String(bytes, StandardCharsets.ISO_8859_1).indexOf(marker);
+                    assertTrue(index >= 0, "missing XML mutation marker");
+                    offset = index + marker.length();
+                }
+                bytes[offset] = (byte) 0xff;
+                Files.write(file, bytes);
+            }
+            default -> throw new IllegalArgumentException(mutation);
+        }
+    }
+
     private static void golden(String stem, Consumer<Path> run) throws IOException {
         var errors = new ByteArrayOutputStream();
         PrintStream stderr = System.err;
@@ -322,19 +435,30 @@ class FinioCookbookTest {
         }
     }
 
-    private record Result(String out, String err, int status) {}
+    private record Result(byte[] stdout, byte[] stderr, int status) {
+        String out() { return new String(stdout, StandardCharsets.UTF_8); }
+        String err() { return new String(stderr, StandardCharsets.UTF_8); }
+    }
 
     private Result cli(Class<?> recipe) throws IOException {
+        return cli(recipe, cwd);
+    }
+
+    private static Result cli(Class<?> recipe, Path work) throws IOException {
         String binary = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-        var cmd = new ProcessBuilder(binary, "-cp", REPO.resolve("java/target/classes").toString(), recipe.getName());
-        cmd.directory(cwd.toFile());
+        var command = new ArrayList<>(List.of(binary));
+        ManagementFactory.getRuntimeMXBean().getInputArguments().stream()
+                .filter(arg -> arg.startsWith("-javaagent:") && arg.contains("jacoco"))
+                .forEach(command::add);
+        command.addAll(List.of("-cp", REPO.resolve("java/target/classes").toString(), recipe.getName()));
+        var cmd = new ProcessBuilder(command);
+        cmd.directory(work.toFile());
         cmd.environment().remove("JDK_JAVA_OPTIONS");
         var process = cmd.start();
         byte[] out = process.getInputStream().readAllBytes();
         byte[] err = process.getErrorStream().readAllBytes();
         try {
-            return new Result(new String(out, StandardCharsets.UTF_8),
-                    new String(err, StandardCharsets.UTF_8), process.waitFor());
+            return new Result(out, err, process.waitFor());
         } catch (InterruptedException error) {
             process.destroyForcibly();
             Thread.currentThread().interrupt();

@@ -3,8 +3,8 @@
 ## Scope and traceability
 
 - Ticket: `gbasic-java-migration`; [approved plan](plan.md), 2026-12-20. Batch: `wave-4-02-finio-cookbook`.
-- Feature branch: `devin/java-migration-wave-4-02-finio-cookbook`. Integration/PR base: `devin/1797735878-java-migration`, at Wave 3 closeout `4554ab36e2b69ed88a8d2261a26b5c929f7d6d53` at branch creation and final fetch. No merge or rebase was needed.
-- Five Java 17 standalone mains in `org.gbasic.migration.examples.finio_cookbook`. They reuse `stdlib/finio.bas` → `Finio` and `stdlib/finio_all.bas` → `FinioAll` through their existing Java implementations. No library re-port, shared runtime/build changes, native interpreter, original BASIC sources or JNI in the Java execution path.
+- Feature branch: `devin/java-migration-wave-4-02-finio-cookbook`. Integration/PR base: `devin/1797735878-java-migration`, at Wave 3 closeout `4554ab36e2b69ed88a8d2261a26b5c929f7d6d53` at branch creation. The follow-up merged base tip `aab107e2cc0f468887b403a63bdfe038091b375e` without rebasing.
+- Five Java 17 standalone mains in `org.gbasic.migration.examples.finio_cookbook`. They reuse `stdlib/finio.bas` → `Finio` and `stdlib/finio_all.bas` → `FinioAll`. The Java execution path does not require a native interpreter, original BASIC sources, or JNI.
 
 | Original program | Java class (package above) | Spec | Tracked stdout |
 |---|---|---|---|
@@ -20,8 +20,8 @@
 |---|---|
 | Install Ubuntu dependencies and build with `make` | Build exit 0; `./gbasic --modules` reports `xml built libxml2`. |
 | `./tests/run_finio_cookbook.sh` | `run_finio_cookbook: PASS=30 SKIP=0`. |
-| `cd java && env -u JDK_JAVA_OPTIONS mvn -B verify` | `Tests run: 8798, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`. Includes 18 tests in `FinioCookbookTest`. |
-| JaCoCo | `java/target/site/jacoco/jacoco.csv`, cookbook package: 187/219 executable lines (85.4%), above the plan's 80% line threshold. |
+| `cd java && env -u JDK_JAVA_OPTIONS mvn -B verify` | `Tests run: 18263, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`. Includes 51 tests in `FinioCookbookTest` and 2,924 tests in `FinioCookbookValueMatrixTest`. |
+| JaCoCo | `java/target/site/jacoco/jacoco.csv`, cookbook package: 221/222 lines (99.5%). |
 | Standalone native vs Java | 19 cases, 0 stdout/stderr/exit-status mismatches, 0 raw Java exceptions. All five tracked goldens match byte-for-byte with empty stderr and exit 0. No fixture bytes changed and no recipe emits an artifact. |
 
 ## Native/Java reproduction
@@ -150,6 +150,65 @@ Repeat the relevant native invocation with `--json-diagnostics` (before
 the source path) to inspect the structured subcode, source, line, column
 and message alongside the usual stderr and status.
 
+### Generated malformed-file matrix
+
+From the checkout root, with the libxml2-enabled native build above:
+
+```bash
+python3 tools/gen_finio_cookbook_file_matrix.py
+(cd java && env -u JDK_JAVA_OPTIONS mvn -B verify)
+```
+
+The generator captures the original five-format recipe against one unchanged
+control and six separate file mutations per format: UTF-8 BOM, invalid UTF-8,
+truncation, unrecognized content, missing file, and directory. For the XML
+fixtures the invalid byte replaces a character in the `MsgId` text node, so it
+tests encoding separately from XML markup errors. The native TSV stores complete
+stdout and stderr (including library/caller frames), exit status, and the
+structured diagnostic from a second native run with `--json-diagnostics`.
+`FinioCookbookTest.generatedFileMatrix` runs the Java CLI for all 31 rows
+(21 nonzero exits) and checks those diagnostic fields on the exception
+thrown by the recipe using its test working directory.
+
+The file matrix had zero stdout, stderr, or exit-status mismatches and
+zero raw Java exceptions.
+The sole uncovered line, `Example01ReadingAFile.java:86`, calls
+`System.exit(1)`; the 21 nonzero file cases exercise this call, but the
+JVM exits before the next JaCoCo probe can execute.
+
+### Generated arbitrary-value matrix
+
+```bash
+python3 tools/gen_finio_cookbook_value_matrix.py
+(cd java && env -u JDK_JAVA_OPTIONS mvn -B verify)
+```
+
+The generator executes `GBASIC_PATH=stdlib ./gbasic probe.bas` from an
+isolated directory with fixture and library links, and repeats each failure
+with `--json-diagnostics`. The Java test executes the corresponding Java
+calls in-process and compares stdout and stderr bytes, simulated exit status,
+and the native error code, source, line, column, and message.
+
+The value matrix ran 2,924 cases, including 1,755 nonzero exits, with zero
+mismatches and zero raw Java exceptions among those cases. The file and value
+matrices together have 2,955 cases and 1,776 nonzero exits. The zero-argument
+`FinioAll.registry` and `FinioAll.ids` have control cases, not argument sweeps.
+The value matrix sweeps Finio arguments, registry and callback records, read
+options, validation issue records, and nested validator records. It includes
+446 non-NACHA validation cases (BAI2: 129, camt.053: 129, OFX: 87, pain.001: 101),
+including empty, malformed and parsed-fixture documents. Each is checked with
+both Java maps and recursively materialized `GbRecord` values against the same
+native expectation.
+
+`Finio` keeps its typed signatures and adds Object overloads that dispatch
+through `FinioValues`. BAI2, camt.053, OFX, and pain.001 use separate
+dynamic validators without changing their typed validators. `FinioNacha`
+shares its validator between typed and dynamic calls, using located
+operations for nested values. `FinioCamt` maps
+XML parser refusals to located runtime errors and reuses the encoding check
+in `FinioPain001`. `GbWarnings` adds site-scoped numeric/text warnings so
+the matrix can compare the diagnostic stream as well as errors.
+
 ## Rule-to-test mapping
 
 All JVM tests below are in `FinioCookbookTest`.
@@ -165,6 +224,7 @@ All JVM tests below are in `FinioCookbookTest`.
 ## Nuances and remaining scope
 
 - Recipe 03 uses `fld.value = 0` (not `> 0`). The native and Java outputs both print `unknown` for that comparison. If the selected field is valid Money instead, native and Java stop before printing the comparison line with `money comparison requires money values` at `examples/finio_cookbook/03_unknown_is_not_invalid.bas:45:57`.
-- No adapter or standalone recipe path was deferred; both XML adapters ran with the native XML module enabled. The 19 fixture cases are **not** the separately requested generated cross-product of arbitrary gBASIC values at internal operation sites; that broader matrix is not in this commit.
-- Data handling: only existing tracked test fixtures and isolated copies were read; no new financial fixture data is committed. Security review for this evidence is limited to local read-only I/O, existing parsers, and the measured error paths; no dedicated scanner result is claimed. UI and external-service recording do not apply to these standalone mains.
+- All five adapters ran in the cookbook with the native XML module enabled. The matrix includes the previously failing OFX document `{adapter: "ofx", records: [], entities: {statements: []}}`; native and both Java representations return `[]`. The zero-mismatch and zero-raw-exception counts apply to the generated cases, not to every possible document.
+- The file matrix's encoding case does not establish general libxml2 malformed XML parity. In a separate probe replacing byte `len / 2` in the camt.053 fixture with `0xFF` (inside markup), native libxml2 reported `Extra content at the end of the document`, while Java reported `Input is not proper UTF-8`. Both exited 1 with located errors.
+- Data handling: only existing tracked synthetic fixtures, isolated copies, and generated synthetic values were used; no new financial fixture data is committed. The data-handling diff scan reported `data-handling scan: clean (base origin/devin/1797735878-java-migration)`. Security review for this evidence is limited to local read-only I/O, existing parsers, and the measured error paths. UI and external-service recording do not apply to these standalone mains.
 - Risk and rollback: scope is five read-only example entry points plus tests and documentation. Revert the feature commit if needed; no data, deployment or API rollback is required. Devin authored this change under the approved AIDLC plan; human review is required before merge.
