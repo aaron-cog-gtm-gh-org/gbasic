@@ -46,6 +46,11 @@ ATOMS = {
     "payment": '"payment"', "fee": '"fee"', "rate_change": '"rate_change"',
     "days": '"days"', "months": '"months"', "month": '"month"', "year": '"year"',
     "small_usd": '{USD}"25.00"',
+    "negative_usd": '{USD}"-25.00"',
+    "end": '"end"',
+    "nan": "(1e308 * 1e308) - (1e308 * 1e308)",
+    "positive_inf": "1e308 * 1e308", "negative_inf": "-1e308 * 1e308",
+    "negative_zero": "-0e0",
     "loan": 'lending.loan({ principal: usd, rate: 0.09, term: 24, opened: jan, basis: "amortized", waterfall: "fees_interest_principal", day_count: "30/360" })',
 }
 KINDS = ("unknown", "nothing", "array", "record", "string", "usd", "eur", "int",
@@ -137,6 +142,55 @@ def upstream_cases():
     yield (-1, "lending.loan", "uncaught-through-finance", [dict(loan, day_count="string")])
     yield (-1, "credit.observe", "uncaught-through-lending",
            [[dict(id="x1", loan=replace([loan], (0, "term"), ABSENT)[0])], ["feb"], "mba"])
+
+
+def finance_cases():
+    payment, present, balloon = "negative_usd", "usd", "small_usd"
+    flows, dates = [payment, balloon, balloon], ["jan", "feb", "mar"]
+    scopes = (
+        ("pmt", ["rate", "term", present, balloon, "end"]),
+        ("pv", ["rate", "term", payment, balloon, "end"]),
+        ("fv", ["rate", "term", payment, present, "end"]),
+        ("nper", ["rate", payment, present, balloon, "end"]),
+        ("rate", ["term", payment, present, balloon, "end"]),
+        ("periodic", ["rate", "periods"]),
+        ("effective", ["rate", "periods"]),
+        ("nominal", ["rate", "periods"]),
+        ("continuous", ["rate"]),
+        ("from_continuous", ["rate"]),
+        ("year_fraction", ["jan", "mar", "day_count"]),
+        ("accrue", [present, "rate", "jan", "mar", "day_count"]),
+        ("npv", ["rate", flows]),
+        ("irr", [flows]),
+        ("xnpv", ["rate", flows, dates]),
+        ("xirr", [flows, dates]),
+        ("schedule", ["rate", "int", present]),
+        ("sln", [present, balloon, "int"]),
+        ("syd", [present, balloon, "int", "one"]),
+        ("ddb", [present, balloon, "int", "one"]),
+    )
+    specials = ("nan", "positive_inf", "negative_inf", "negative_zero")
+    for verb, args in scopes:
+        for i, value in enumerate(args):
+            for path in positions(value, (i,)):
+                for kind in specials:
+                    varied = replace(args, path, kind)
+                    label = f"{'.'.join(map(str, path))}={kind}"
+                    if verb == "ddb" and path == (3,) and kind == "positive_inf":
+                        # Let the unbounded loop enter its body and stop on the first subtraction.
+                        varied[1] = "eur"
+                        label += "/mixed-currency"
+                    yield (0, "finance." + verb, label, varied)
+    for kind in specials:
+        for verb in ("pmt", "pv", "fv", "nper", "rate", "schedule"):
+            args = next(args for name, args in scopes if name == verb)
+            yield (0, "finance." + verb, f"nan-principal+{kind}",
+                   replace(replace(args, (0,), kind), (3 if verb == "fv" else 2,), "nan"))
+        loan = dict(principal="nan", rate=kind, term="term", periods_per_year="periods")
+        yield (0, "lending.payment", f"nan-principal+{kind}", [loan])
+        yield (0, "lending.payment", f"numeric-rate={kind}", [dict(loan, principal=present)])
+    yield (0, "finance.pmt", "nan-rate-and-inf-count", ["nan", "positive_inf", present])
+    yield (0, "finance.xnpv", "nan-rate-zero-offset-only", ["nan", [present], ["jan"]])
 
 
 def gbasic(value):
@@ -237,6 +291,7 @@ def cases():
     yield (6, "loss_rows", "both-conjuncts-unknown", [[dict(row, id="unknown", as_of="unknown")],
            "oct", "nov", "dec", "usd"])
     yield from upstream_cases()
+    yield from finance_cases()
 
 
 def caller(recipe, operation, arguments):
@@ -256,6 +311,8 @@ def caller(recipe, operation, arguments):
 def render_case(original, recipe, operation, arguments):
     if recipe <= 0:
         preamble = LIBRARIES + '  load dates\n  big_usd {USD}= "2500000000.12"\n'
+        if operation.startswith("finance."):
+            preamble += "  load finance\n"
         call = caller(recipe, operation, arguments)
         if recipe == -1:
             return ('program main()\n  print "before"\n  print probe()\nend program\n\nfunction probe()\n'

@@ -61,11 +61,12 @@ public final class Finance {
     }
 
     private static BigDecimal checkedRate(Object value, String who) {
-        if (positiveInfinity(value)) return null;
-        BigDecimal rate = decimal(value);
-        if (value instanceof GbNumber n && n.doubleValue() == Double.NEGATIVE_INFINITY) {
-            throw error(38, 13, who + " needs a period rate above -100%");
+        if (value instanceof GbNumber n && n.kind() == GbNumber.Kind.INEXACT
+                && !Double.isFinite(n.doubleValue())) {
+            if (n.doubleValue() <= -1) throw error(38, 13, who + " needs a period rate above -100%");
+            return null;
         }
+        BigDecimal rate = decimal(value);
         if (rate == null) throw error(35, 13, who + " expects the period rate as a number (0.05 is 5%)");
         if (rate.compareTo(ONE.negate()) <= 0) throw error(38, 13, who + " needs a period rate above -100%");
         return rate;

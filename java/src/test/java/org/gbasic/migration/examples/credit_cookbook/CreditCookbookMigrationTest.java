@@ -4,6 +4,7 @@ import static org.gbasic.migration.examples.credit_cookbook.Example01TheStatusTa
 import static org.gbasic.migration.examples.credit_cookbook.Example01TheStatusTable.n;
 import static org.gbasic.migration.runtime.GbPrint.Missing.NOTHING;
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
+import static org.gbasic.migration.runtime.GbValues.record;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -35,6 +36,7 @@ import org.gbasic.migration.runtime.GoldenTestSupport;
 import org.gbasic.migration.runtime.Money;
 import org.gbasic.migration.stdlib.Credit;
 import org.gbasic.migration.stdlib.Dates;
+import org.gbasic.migration.stdlib.Finance;
 import org.gbasic.migration.stdlib.Lending;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
@@ -246,6 +248,10 @@ class CreditCookbookMigrationTest {
         Object z = a.size() > 2 ? a.get(2) : NOTHING;
         Object w = a.size() > 3 ? a.get(3) : NOTHING;
         if (recipe == 0) {
+            if (op.startsWith("finance.")) {
+                return GbOps.libraryCall("finance", op.substring(8), UPSTREAM.site(PROBE_RETURN_LINE, 3),
+                        () -> finance(op, a));
+            }
             return switch (op) {
                 case "credit.bucket" -> Credit.bucket(x, y, z);
                 case "credit.check" -> Credit.check(x);
@@ -303,6 +309,39 @@ class CreditCookbookMigrationTest {
         };
     }
 
+    private static Object finance(String op, List<?> args) {
+        Object a = args.get(0);
+        Object b = args.size() > 1 ? args.get(1) : NOTHING;
+        Object c = args.size() > 2 ? args.get(2) : NOTHING;
+        Object d = args.size() > 3 ? args.get(3) : NOTHING;
+        Object e = args.size() > 4 ? args.get(4) : NOTHING;
+        return switch (op) {
+            case "finance.pmt" -> args.size() == 3 ? Finance.pmt(a, b, c) : Finance.pmt(a, b, c, d, e);
+            case "finance.pv" -> Finance.pv(a, b, c, d, e);
+            case "finance.fv" -> Finance.fv(a, b, c, d, e);
+            case "finance.nper" -> Finance.nper(a, b, c, d, e);
+            case "finance.rate" -> Finance.rate(a, b, c, d, e);
+            case "finance.periodic" -> Finance.periodic(a, b);
+            case "finance.effective" -> Finance.effective(a, b);
+            case "finance.nominal" -> Finance.nominal(a, b);
+            case "finance.continuous" -> Finance.continuous(a);
+            case "finance.from_continuous" -> Finance.fromContinuous(a);
+            case "finance.year_fraction" -> Finance.yearFraction(a, b, c);
+            case "finance.accrue" -> Finance.accrue(a, b, c, d, e);
+            case "finance.npv" -> Finance.npv(a, b);
+            case "finance.irr" -> Finance.irr(a);
+            case "finance.xnpv" -> Finance.xnpv(a, b, c);
+            case "finance.xirr" -> Finance.xirr(a, b);
+            case "finance.schedule" -> Finance.schedule(a, b, c).stream().map(row ->
+                    record("period", row.period(), "payment", row.payment(),
+                            "interest", row.interest(), "principal", row.principal(), "balance", row.balance())).toList();
+            case "finance.sln" -> Finance.sln(a, b, c);
+            case "finance.syd" -> Finance.syd(a, b, c, d);
+            case "finance.ddb" -> Finance.ddb(a, b, c, d);
+            default -> throw new AssertionError(op);
+        };
+    }
+
     private static Object read(Iterator<String> tokens) {
         String tag = tokens.next();
         return switch (tag) {
@@ -338,10 +377,15 @@ class CreditCookbookMigrationTest {
             case "high63" -> GbNumber.parse("9223372036854775809");
             case "big_usd" -> Money.of("USD", "2500000000.12");
             case "small_usd" -> Money.of("USD", "25.00");
+            case "negative_usd" -> Money.of("USD", "-25.00");
+            case "nan" -> GbNumber.inexact(Double.longBitsToDouble(0xfff8000000000000L));
+            case "positive_inf" -> GbNumber.inexact(Double.POSITIVE_INFINITY);
+            case "negative_inf" -> GbNumber.inexact(Double.NEGATIVE_INFINITY);
+            case "negative_zero" -> GbNumber.inexact(-0.0);
             case "waterfall" -> "fees_interest_principal";
             case "day_count" -> "30/360";
             case "mba", "ots", "original", "outstanding", "quarter", "daily_simple",
-                    "amortized", "payment", "fee", "rate_change", "days", "months", "month", "year" -> tag;
+                    "amortized", "payment", "fee", "rate_change", "days", "months", "month", "year", "end" -> tag;
             case "wide" -> n(2147483648L);
             case "wideNeg" -> n(-2147483648L);
             case "max" -> n(Long.MAX_VALUE);

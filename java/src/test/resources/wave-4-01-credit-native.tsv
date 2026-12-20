@@ -6141,3 +6141,361 @@
 -1	dates.days_between	uncaught	A 2 nothing feb	1	YmVmb3JlCg==	cnVudGltZSBlcnJvciBhdCBzdGRsaWIvZGF0ZXMuYmFzOjQwOjk6IGRheSBsZW5zIGV4cGVjdHMgYSBkYXRlL3RpbWUgdmFsdWUKICBpbiBwcm9iZSAgZXhhbXBsZXMvY3JlZGl0X2Nvb2tib29rL3Vwc3RyZWFtX21hdHJpeC5iYXM6MjA6MwogIGluIG1haW4gIGV4YW1wbGVzL2NyZWRpdF9jb29rYm9vay91cHN0cmVhbV9tYXRyaXguYmFzOjM6Mwo=	MTAwMwpzdGRsaWIvZGF0ZXMuYmFzCjQwCjkKZGF5IGxlbnMgZXhwZWN0cyBhIGRhdGUvdGltZSB2YWx1ZQ==
 -1	lending.loan	uncaught-through-finance	A 1 R 8 principal usd rate rate term term opened jan basis amortized waterfall waterfall day_count string periods_per_year periods	1	YmVmb3JlCg==	cnVudGltZSBlcnJvciBhdCBzdGRsaWIvZmluYW5jZS5iYXM6Mzg5Ojk6IGZpbmFuY2UueWVhcl9mcmFjdGlvbjogdW5rbm93biBjb252ZW50aW9uICJvb3BzIiAtLSB1c2UgYWN0dWFsLzM2MCwgYWN0dWFsLzM2NSwgYWN0dWFsL2FjdHVhbCBvciAzMC8zNjAKICBpbiBsaWJyYXJ5IGxlbmRpbmcKICBpbiBwcm9iZSAgZXhhbXBsZXMvY3JlZGl0X2Nvb2tib29rL3Vwc3RyZWFtX21hdHJpeC5iYXM6MjA6MwogIGluIG1haW4gIGV4YW1wbGVzL2NyZWRpdF9jb29rYm9vay91cHN0cmVhbV9tYXRyaXguYmFzOjM6Mwo=	MjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzg5CjkKZmluYW5jZS55ZWFyX2ZyYWN0aW9uOiB1bmtub3duIGNvbnZlbnRpb24gIm9vcHMiIC0tIHVzZSBhY3R1YWwvMzYwLCBhY3R1YWwvMzY1LCBhY3R1YWwvYWN0dWFsIG9yIDMwLzM2MA==
 -1	credit.observe	uncaught-through-lending	A 3 A 1 R 2 id x1 loan R 7 principal usd rate rate opened jan basis amortized waterfall waterfall day_count day_count periods_per_year periods A 1 feb mba	1	YmVmb3JlCg==	cnVudGltZSBlcnJvciBhdCBzdGRsaWIvbGVuZGluZy5iYXM6OTk6NTA6IHVua25vd24gcmVjb3JkIGZpZWxkOiB0ZXJtCiAgaW4gbGlicmFyeSBjcmVkaXQKICBpbiBwcm9iZSAgZXhhbXBsZXMvY3JlZGl0X2Nvb2tib29rL3Vwc3RyZWFtX21hdHJpeC5iYXM6MjA6MwogIGluIG1haW4gIGV4YW1wbGVzL2NyZWRpdF9jb29rYm9vay91cHN0cmVhbV9tYXRyaXguYmFzOjM6Mwo=	MTAwMwpzdGRsaWIvbGVuZGluZy5iYXMKOTkKNTAKdW5rbm93biByZWNvcmQgZmllbGQ6IHRlcm0=
+0	finance.pmt	0=nan	A 5 nan term usd small_usd end	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKMTE3CjI2Cm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.pmt	0=positive_inf	A 5 positive_inf term usd small_usd end	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKMTE3CjI2Cm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.pmt	0=negative_inf	A 5 negative_inf term usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS5wbXQgbmVlZHMgYSBwZXJpb2QgcmF0ZSBhYm92ZSAtMTAwJQo=	-
+0	finance.pmt	0=negative_zero	A 5 negative_zero term usd small_usd end	0	LTUwMS4wNAo=	-
+0	finance.pmt	1=nan	A 5 rate nan usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5wbXQgZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.pmt	1=positive_inf	A 5 rate positive_inf usd small_usd end	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKMTE3CjI2Cm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.pmt	1=negative_inf	A 5 rate negative_inf usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5wbXQgZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.pmt	1=negative_zero	A 5 rate negative_zero usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5wbXQgZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.pmt	2=nan	A 5 rate term nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5wbXQgZXhwZWN0cyBtb25leSwgb3IgMCwgZm9yIGVhY2ggYW1vdW50Cg==	-
+0	finance.pmt	2=positive_inf	A 5 rate term positive_inf small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5wbXQgZXhwZWN0cyBtb25leSwgb3IgMCwgZm9yIGVhY2ggYW1vdW50Cg==	-
+0	finance.pmt	2=negative_inf	A 5 rate term negative_inf small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5wbXQgZXhwZWN0cyBtb25leSwgb3IgMCwgZm9yIGVhY2ggYW1vdW50Cg==	-
+0	finance.pmt	2=negative_zero	A 5 rate term negative_zero small_usd end	0	LTAuMzMK	-
+0	finance.pmt	3=nan	A 5 rate term usd nan end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5wbXQgZXhwZWN0cyBtb25leSwgb3IgMCwgZm9yIGVhY2ggYW1vdW50Cg==	-
+0	finance.pmt	3=positive_inf	A 5 rate term usd positive_inf end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5wbXQgZXhwZWN0cyBtb25leSwgb3IgMCwgZm9yIGVhY2ggYW1vdW50Cg==	-
+0	finance.pmt	3=negative_inf	A 5 rate term usd negative_inf end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5wbXQgZXhwZWN0cyBtb25leSwgb3IgMCwgZm9yIGVhY2ggYW1vdW50Cg==	-
+0	finance.pmt	3=negative_zero	A 5 rate term usd negative_zero end	0	LTEyMzYuMjcK	-
+0	finance.pmt	4=nan	A 5 rate term usd small_usd nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5wbXQgZXhwZWN0cyB0aW1pbmcgb2YgImVuZCIgb3IgImJlZ2luIgo=	-
+0	finance.pmt	4=positive_inf	A 5 rate term usd small_usd positive_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5wbXQgZXhwZWN0cyB0aW1pbmcgb2YgImVuZCIgb3IgImJlZ2luIgo=	-
+0	finance.pmt	4=negative_inf	A 5 rate term usd small_usd negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5wbXQgZXhwZWN0cyB0aW1pbmcgb2YgImVuZCIgb3IgImJlZ2luIgo=	-
+0	finance.pmt	4=negative_zero	A 5 rate term usd small_usd negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5wbXQgZXhwZWN0cyB0aW1pbmcgb2YgImVuZCIgb3IgImJlZ2luIgo=	-
+0	finance.pv	0=nan	A 5 nan term negative_usd small_usd end	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKMTI3CjI2Cm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.pv	0=positive_inf	A 5 positive_inf term negative_usd small_usd end	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKMTI3CjI2Cm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.pv	0=negative_inf	A 5 negative_inf term negative_usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS5wdiBuZWVkcyBhIHBlcmlvZCByYXRlIGFib3ZlIC0xMDAlCg==	-
+0	finance.pv	0=negative_zero	A 5 negative_zero term negative_usd small_usd end	0	NTc1LjAwCg==	-
+0	finance.pv	1=nan	A 5 rate nan negative_usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5wdiBleHBlY3RzIGEgd2hvbGUgbnVtYmVyIG9mIHBlcmlvZHMsIDEgb3IgbW9yZQo=	-
+0	finance.pv	1=positive_inf	A 5 rate positive_inf negative_usd small_usd end	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKMTI3CjI2Cm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.pv	1=negative_inf	A 5 rate negative_inf negative_usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5wdiBleHBlY3RzIGEgd2hvbGUgbnVtYmVyIG9mIHBlcmlvZHMsIDEgb3IgbW9yZQo=	-
+0	finance.pv	1=negative_zero	A 5 rate negative_zero negative_usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5wdiBleHBlY3RzIGEgd2hvbGUgbnVtYmVyIG9mIHBlcmlvZHMsIDEgb3IgbW9yZQo=	-
+0	finance.pv	2=nan	A 5 rate term nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5wdiBleHBlY3RzIG1vbmV5LCBvciAwLCBmb3IgZWFjaCBhbW91bnQK	-
+0	finance.pv	2=positive_inf	A 5 rate term positive_inf small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5wdiBleHBlY3RzIG1vbmV5LCBvciAwLCBmb3IgZWFjaCBhbW91bnQK	-
+0	finance.pv	2=negative_inf	A 5 rate term negative_inf small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5wdiBleHBlY3RzIG1vbmV5LCBvciAwLCBmb3IgZWFjaCBhbW91bnQK	-
+0	finance.pv	2=negative_zero	A 5 rate term negative_zero small_usd end	0	LTMuMTYK	-
+0	finance.pv	3=nan	A 5 rate term negative_usd nan end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5wdiBleHBlY3RzIG1vbmV5LCBvciAwLCBmb3IgZWFjaCBhbW91bnQK	-
+0	finance.pv	3=positive_inf	A 5 rate term negative_usd positive_inf end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5wdiBleHBlY3RzIG1vbmV5LCBvciAwLCBmb3IgZWFjaCBhbW91bnQK	-
+0	finance.pv	3=negative_inf	A 5 rate term negative_usd negative_inf end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5wdiBleHBlY3RzIG1vbmV5LCBvciAwLCBmb3IgZWFjaCBhbW91bnQK	-
+0	finance.pv	3=negative_zero	A 5 rate term negative_usd negative_zero end	0	MjQyLjY3Cg==	-
+0	finance.pv	4=nan	A 5 rate term negative_usd small_usd nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5wdiBleHBlY3RzIHRpbWluZyBvZiAiZW5kIiBvciAiYmVnaW4iCg==	-
+0	finance.pv	4=positive_inf	A 5 rate term negative_usd small_usd positive_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5wdiBleHBlY3RzIHRpbWluZyBvZiAiZW5kIiBvciAiYmVnaW4iCg==	-
+0	finance.pv	4=negative_inf	A 5 rate term negative_usd small_usd negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5wdiBleHBlY3RzIHRpbWluZyBvZiAiZW5kIiBvciAiYmVnaW4iCg==	-
+0	finance.pv	4=negative_zero	A 5 rate term negative_usd small_usd negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5wdiBleHBlY3RzIHRpbWluZyBvZiAiZW5kIiBvciAiYmVnaW4iCg==	-
+0	finance.fv	0=nan	A 5 nan term negative_usd usd end	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKMTQxCjI2Cm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.fv	0=positive_inf	A 5 positive_inf term negative_usd usd end	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKMTQxCjI2Cm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.fv	0=negative_inf	A 5 negative_inf term negative_usd usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS5mdiBuZWVkcyBhIHBlcmlvZCByYXRlIGFib3ZlIC0xMDAlCg==	-
+0	finance.fv	0=negative_zero	A 5 negative_zero term negative_usd usd end	0	LTExNDAwLjAwCg==	-
+0	finance.fv	1=nan	A 5 rate nan negative_usd usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5mdiBleHBlY3RzIGEgd2hvbGUgbnVtYmVyIG9mIHBlcmlvZHMsIDEgb3IgbW9yZQo=	-
+0	finance.fv	1=positive_inf	A 5 rate positive_inf negative_usd usd end	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKMTQxCjI2Cm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.fv	1=negative_inf	A 5 rate negative_inf negative_usd usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5mdiBleHBlY3RzIGEgd2hvbGUgbnVtYmVyIG9mIHBlcmlvZHMsIDEgb3IgbW9yZQo=	-
+0	finance.fv	1=negative_zero	A 5 rate negative_zero negative_usd usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5mdiBleHBlY3RzIGEgd2hvbGUgbnVtYmVyIG9mIHBlcmlvZHMsIDEgb3IgbW9yZQo=	-
+0	finance.fv	2=nan	A 5 rate term nan usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5mdiBleHBlY3RzIG1vbmV5LCBvciAwLCBmb3IgZWFjaCBhbW91bnQK	-
+0	finance.fv	2=positive_inf	A 5 rate term positive_inf usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5mdiBleHBlY3RzIG1vbmV5LCBvciAwLCBmb3IgZWFjaCBhbW91bnQK	-
+0	finance.fv	2=negative_inf	A 5 rate term negative_inf usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5mdiBleHBlY3RzIG1vbmV5LCBvciAwLCBmb3IgZWFjaCBhbW91bnQK	-
+0	finance.fv	2=negative_zero	A 5 rate term negative_zero usd end	0	LTk0OTMzLjAwCg==	-
+0	finance.fv	3=nan	A 5 rate term negative_usd nan end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5mdiBleHBlY3RzIG1vbmV5LCBvciAwLCBmb3IgZWFjaCBhbW91bnQK	-
+0	finance.fv	3=positive_inf	A 5 rate term negative_usd positive_inf end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5mdiBleHBlY3RzIG1vbmV5LCBvciAwLCBmb3IgZWFjaCBhbW91bnQK	-
+0	finance.fv	3=negative_inf	A 5 rate term negative_usd negative_inf end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5mdiBleHBlY3RzIG1vbmV5LCBvciAwLCBmb3IgZWFjaCBhbW91bnQK	-
+0	finance.fv	3=negative_zero	A 5 rate term negative_usd negative_zero end	0	MTkxOS43NQo=	-
+0	finance.fv	4=nan	A 5 rate term negative_usd usd nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5mdiBleHBlY3RzIHRpbWluZyBvZiAiZW5kIiBvciAiYmVnaW4iCg==	-
+0	finance.fv	4=positive_inf	A 5 rate term negative_usd usd positive_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5mdiBleHBlY3RzIHRpbWluZyBvZiAiZW5kIiBvciAiYmVnaW4iCg==	-
+0	finance.fv	4=negative_inf	A 5 rate term negative_usd usd negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5mdiBleHBlY3RzIHRpbWluZyBvZiAiZW5kIiBvciAiYmVnaW4iCg==	-
+0	finance.fv	4=negative_zero	A 5 rate term negative_usd usd negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5mdiBleHBlY3RzIHRpbWluZyBvZiAiZW5kIiBvciAiYmVnaW4iCg==	-
+0	finance.nper	0=nan	A 5 nan negative_usd usd small_usd end	0	LW5hbgo=	-
+0	finance.nper	0=positive_inf	A 5 positive_inf negative_usd usd small_usd end	0	LW5hbgo=	-
+0	finance.nper	0=negative_inf	A 5 negative_inf negative_usd usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS5ucGVyIG5lZWRzIGEgcGVyaW9kIHJhdGUgYWJvdmUgLTEwMCUK	-
+0	finance.nper	0=negative_zero	A 5 negative_zero negative_usd usd small_usd end	0	NDgxCg==	-
+0	finance.nper	1=nan	A 5 rate nan usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5ucGVyIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.nper	1=positive_inf	A 5 rate positive_inf usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5ucGVyIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.nper	1=negative_inf	A 5 rate negative_inf usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5ucGVyIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.nper	1=negative_zero	A 5 rate negative_zero usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMTU1CjEzCmZpbmFuY2UubnBlciBuZWVkcyBhIG5vbi16ZXJvIHBheW1lbnQK	-
+0	finance.nper	2=nan	A 5 rate negative_usd nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5ucGVyIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.nper	2=positive_inf	A 5 rate negative_usd positive_inf small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5ucGVyIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.nper	2=negative_inf	A 5 rate negative_usd negative_inf small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5ucGVyIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.nper	2=negative_zero	A 5 rate negative_usd negative_zero small_usd end	0	MQo=	-
+0	finance.nper	3=nan	A 5 rate negative_usd usd nan end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5ucGVyIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.nper	3=positive_inf	A 5 rate negative_usd usd positive_inf end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5ucGVyIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.nper	3=negative_inf	A 5 rate negative_usd usd negative_inf end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5ucGVyIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.nper	3=negative_zero	A 5 rate negative_usd usd negative_zero end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMTY0CjEzCmZpbmFuY2UubnBlcjogdGhlIHBheW1lbnQgbmV2ZXIgcmVwYXlzIHRoZSBwcmVzZW50IHZhbHVlIGF0IHRoYXQgcmF0ZQo=	-
+0	finance.nper	4=nan	A 5 rate negative_usd usd small_usd nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5ucGVyIGV4cGVjdHMgdGltaW5nIG9mICJlbmQiIG9yICJiZWdpbiIK	-
+0	finance.nper	4=positive_inf	A 5 rate negative_usd usd small_usd positive_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5ucGVyIGV4cGVjdHMgdGltaW5nIG9mICJlbmQiIG9yICJiZWdpbiIK	-
+0	finance.nper	4=negative_inf	A 5 rate negative_usd usd small_usd negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5ucGVyIGV4cGVjdHMgdGltaW5nIG9mICJlbmQiIG9yICJiZWdpbiIK	-
+0	finance.nper	4=negative_zero	A 5 rate negative_usd usd small_usd negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5ucGVyIGV4cGVjdHMgdGltaW5nIG9mICJlbmQiIG9yICJiZWdpbiIK	-
+0	finance.rate	0=nan	A 5 nan negative_usd usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5yYXRlIGV4cGVjdHMgYSB3aG9sZSBudW1iZXIgb2YgcGVyaW9kcywgMSBvciBtb3JlCg==	-
+0	finance.rate	0=positive_inf	A 5 positive_inf negative_usd usd small_usd end	0	MTAK	-
+0	finance.rate	0=negative_inf	A 5 negative_inf negative_usd usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5yYXRlIGV4cGVjdHMgYSB3aG9sZSBudW1iZXIgb2YgcGVyaW9kcywgMSBvciBtb3JlCg==	-
+0	finance.rate	0=negative_zero	A 5 negative_zero negative_usd usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5yYXRlIGV4cGVjdHMgYSB3aG9sZSBudW1iZXIgb2YgcGVyaW9kcywgMSBvciBtb3JlCg==	-
+0	finance.rate	1=nan	A 5 term nan usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5yYXRlIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.rate	1=positive_inf	A 5 term positive_inf usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5yYXRlIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.rate	1=negative_inf	A 5 term negative_inf usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5yYXRlIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.rate	1=negative_zero	A 5 term negative_zero usd small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMTkyCjEzCmZpbmFuY2UucmF0ZTogbm8gcmF0ZSBiZXR3ZWVuIC0xMDAlIGFuZCAxMDAwJSBiYWxhbmNlcyB0aGVzZSB0ZXJtcwo=	-
+0	finance.rate	2=nan	A 5 term negative_usd nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5yYXRlIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.rate	2=positive_inf	A 5 term negative_usd positive_inf small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5yYXRlIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.rate	2=negative_inf	A 5 term negative_usd negative_inf small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5yYXRlIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.rate	2=negative_zero	A 5 term negative_usd negative_zero small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMTkyCjEzCmZpbmFuY2UucmF0ZTogbm8gcmF0ZSBiZXR3ZWVuIC0xMDAlIGFuZCAxMDAwJSBiYWxhbmNlcyB0aGVzZSB0ZXJtcwo=	-
+0	finance.rate	3=nan	A 5 term negative_usd usd nan end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5yYXRlIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.rate	3=positive_inf	A 5 term negative_usd usd positive_inf end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5yYXRlIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.rate	3=negative_inf	A 5 term negative_usd usd negative_inf end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5yYXRlIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.rate	3=negative_zero	A 5 term negative_usd usd negative_zero end	0	LTAuMTY3NDg0NTU4NDM0ODIzMTgK	-
+0	finance.rate	4=nan	A 5 term negative_usd usd small_usd nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5yYXRlIGV4cGVjdHMgdGltaW5nIG9mICJlbmQiIG9yICJiZWdpbiIK	-
+0	finance.rate	4=positive_inf	A 5 term negative_usd usd small_usd positive_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5yYXRlIGV4cGVjdHMgdGltaW5nIG9mICJlbmQiIG9yICJiZWdpbiIK	-
+0	finance.rate	4=negative_inf	A 5 term negative_usd usd small_usd negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5yYXRlIGV4cGVjdHMgdGltaW5nIG9mICJlbmQiIG9yICJiZWdpbiIK	-
+0	finance.rate	4=negative_zero	A 5 term negative_usd usd small_usd negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzgKMTMKZmluYW5jZS5yYXRlIGV4cGVjdHMgdGltaW5nIG9mICJlbmQiIG9yICJiZWdpbiIK	-
+0	finance.periodic	0=nan	A 2 nan periods	0	LW5hbgo=	-
+0	finance.periodic	0=positive_inf	A 2 positive_inf periods	0	aW5mCg==	-
+0	finance.periodic	0=negative_inf	A 2 negative_inf periods	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS5wZXJpb2RpYyBuZWVkcyBhIHBlcmlvZCByYXRlIGFib3ZlIC0xMDAlCg==	-
+0	finance.periodic	0=negative_zero	A 2 negative_zero periods	0	LTAK	-
+0	finance.periodic	1=nan	A 2 rate nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5wZXJpb2RpYyBleHBlY3RzIGEgd2hvbGUgbnVtYmVyIG9mIHBlcmlvZHMsIDEgb3IgbW9yZQo=	-
+0	finance.periodic	1=positive_inf	A 2 rate positive_inf	0	MAo=	-
+0	finance.periodic	1=negative_inf	A 2 rate negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5wZXJpb2RpYyBleHBlY3RzIGEgd2hvbGUgbnVtYmVyIG9mIHBlcmlvZHMsIDEgb3IgbW9yZQo=	-
+0	finance.periodic	1=negative_zero	A 2 rate negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5wZXJpb2RpYyBleHBlY3RzIGEgd2hvbGUgbnVtYmVyIG9mIHBlcmlvZHMsIDEgb3IgbW9yZQo=	-
+0	finance.effective	0=nan	A 2 nan periods	0	LW5hbgo=	-
+0	finance.effective	0=positive_inf	A 2 positive_inf periods	0	aW5mCg==	-
+0	finance.effective	0=negative_inf	A 2 negative_inf periods	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS5lZmZlY3RpdmUgbmVlZHMgYSBwZXJpb2QgcmF0ZSBhYm92ZSAtMTAwJQo=	-
+0	finance.effective	0=negative_zero	A 2 negative_zero periods	0	MAo=	-
+0	finance.effective	1=nan	A 2 rate nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5lZmZlY3RpdmUgZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.effective	1=positive_inf	A 2 rate positive_inf	0	MAo=	-
+0	finance.effective	1=negative_inf	A 2 rate negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5lZmZlY3RpdmUgZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.effective	1=negative_zero	A 2 rate negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5lZmZlY3RpdmUgZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.nominal	0=nan	A 2 nan periods	0	LW5hbgo=	-
+0	finance.nominal	0=positive_inf	A 2 positive_inf periods	0	aW5mCg==	-
+0	finance.nominal	0=negative_inf	A 2 negative_inf periods	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS5ub21pbmFsIG5lZWRzIGEgcGVyaW9kIHJhdGUgYWJvdmUgLTEwMCUK	-
+0	finance.nominal	0=negative_zero	A 2 negative_zero periods	0	MAo=	-
+0	finance.nominal	1=nan	A 2 rate nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5ub21pbmFsIGV4cGVjdHMgYSB3aG9sZSBudW1iZXIgb2YgcGVyaW9kcywgMSBvciBtb3JlCg==	-
+0	finance.nominal	1=positive_inf	A 2 rate positive_inf	0	LW5hbgo=	-
+0	finance.nominal	1=negative_inf	A 2 rate negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5ub21pbmFsIGV4cGVjdHMgYSB3aG9sZSBudW1iZXIgb2YgcGVyaW9kcywgMSBvciBtb3JlCg==	-
+0	finance.nominal	1=negative_zero	A 2 rate negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5ub21pbmFsIGV4cGVjdHMgYSB3aG9sZSBudW1iZXIgb2YgcGVyaW9kcywgMSBvciBtb3JlCg==	-
+0	finance.continuous	0=nan	A 1 nan	0	LW5hbgo=	-
+0	finance.continuous	0=positive_inf	A 1 positive_inf	0	aW5mCg==	-
+0	finance.continuous	0=negative_inf	A 1 negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS5jb250aW51b3VzIG5lZWRzIGEgcGVyaW9kIHJhdGUgYWJvdmUgLTEwMCUK	-
+0	finance.continuous	0=negative_zero	A 1 negative_zero	0	MAo=	-
+0	finance.from_continuous	0=nan	A 1 nan	0	LW5hbgo=	-
+0	finance.from_continuous	0=positive_inf	A 1 positive_inf	0	aW5mCg==	-
+0	finance.from_continuous	0=negative_inf	A 1 negative_inf	0	LTEK	-
+0	finance.from_continuous	0=negative_zero	A 1 negative_zero	0	MAo=	-
+0	finance.year_fraction	0=nan	A 3 nan mar day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzc1CjEzCmZpbmFuY2UueWVhcl9mcmFjdGlvbiBleHBlY3RzIHR3byBkYXRlcwo=	-
+0	finance.year_fraction	0=positive_inf	A 3 positive_inf mar day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzc1CjEzCmZpbmFuY2UueWVhcl9mcmFjdGlvbiBleHBlY3RzIHR3byBkYXRlcwo=	-
+0	finance.year_fraction	0=negative_inf	A 3 negative_inf mar day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzc1CjEzCmZpbmFuY2UueWVhcl9mcmFjdGlvbiBleHBlY3RzIHR3byBkYXRlcwo=	-
+0	finance.year_fraction	0=negative_zero	A 3 negative_zero mar day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzc1CjEzCmZpbmFuY2UueWVhcl9mcmFjdGlvbiBleHBlY3RzIHR3byBkYXRlcwo=	-
+0	finance.year_fraction	1=nan	A 3 jan nan day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzc1CjEzCmZpbmFuY2UueWVhcl9mcmFjdGlvbiBleHBlY3RzIHR3byBkYXRlcwo=	-
+0	finance.year_fraction	1=positive_inf	A 3 jan positive_inf day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzc1CjEzCmZpbmFuY2UueWVhcl9mcmFjdGlvbiBleHBlY3RzIHR3byBkYXRlcwo=	-
+0	finance.year_fraction	1=negative_inf	A 3 jan negative_inf day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzc1CjEzCmZpbmFuY2UueWVhcl9mcmFjdGlvbiBleHBlY3RzIHR3byBkYXRlcwo=	-
+0	finance.year_fraction	1=negative_zero	A 3 jan negative_zero day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzc1CjEzCmZpbmFuY2UueWVhcl9mcmFjdGlvbiBleHBlY3RzIHR3byBkYXRlcwo=	-
+0	finance.year_fraction	2=nan	A 3 jan mar nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzg5CjkKZmluYW5jZS55ZWFyX2ZyYWN0aW9uOiB1bmtub3duIGNvbnZlbnRpb24gIi1uYW4iIC0tIHVzZSBhY3R1YWwvMzYwLCBhY3R1YWwvMzY1LCBhY3R1YWwvYWN0dWFsIG9yIDMwLzM2MAo=	-
+0	finance.year_fraction	2=positive_inf	A 3 jan mar positive_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzg5CjkKZmluYW5jZS55ZWFyX2ZyYWN0aW9uOiB1bmtub3duIGNvbnZlbnRpb24gImluZiIgLS0gdXNlIGFjdHVhbC8zNjAsIGFjdHVhbC8zNjUsIGFjdHVhbC9hY3R1YWwgb3IgMzAvMzYwCg==	-
+0	finance.year_fraction	2=negative_inf	A 3 jan mar negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzg5CjkKZmluYW5jZS55ZWFyX2ZyYWN0aW9uOiB1bmtub3duIGNvbnZlbnRpb24gIi1pbmYiIC0tIHVzZSBhY3R1YWwvMzYwLCBhY3R1YWwvMzY1LCBhY3R1YWwvYWN0dWFsIG9yIDMwLzM2MAo=	-
+0	finance.year_fraction	2=negative_zero	A 3 jan mar negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzg5CjkKZmluYW5jZS55ZWFyX2ZyYWN0aW9uOiB1bmtub3duIGNvbnZlbnRpb24gIi0wIiAtLSB1c2UgYWN0dWFsLzM2MCwgYWN0dWFsLzM2NSwgYWN0dWFsL2FjdHVhbCBvciAzMC8zNjAK	-
+0	finance.accrue	0=nan	A 5 nan rate jan mar day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDA3CjEzCmZpbmFuY2UuYWNjcnVlIGV4cGVjdHMgYSBtb25leSBiYWxhbmNlCg==	-
+0	finance.accrue	0=positive_inf	A 5 positive_inf rate jan mar day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDA3CjEzCmZpbmFuY2UuYWNjcnVlIGV4cGVjdHMgYSBtb25leSBiYWxhbmNlCg==	-
+0	finance.accrue	0=negative_inf	A 5 negative_inf rate jan mar day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDA3CjEzCmZpbmFuY2UuYWNjcnVlIGV4cGVjdHMgYSBtb25leSBiYWxhbmNlCg==	-
+0	finance.accrue	0=negative_zero	A 5 negative_zero rate jan mar day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDA3CjEzCmZpbmFuY2UuYWNjcnVlIGV4cGVjdHMgYSBtb25leSBiYWxhbmNlCg==	-
+0	finance.accrue	1=nan	A 5 usd nan jan mar day_count	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKNDEzCjI0Cm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.accrue	1=positive_inf	A 5 usd positive_inf jan mar day_count	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKNDEzCjI0Cm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.accrue	1=negative_inf	A 5 usd negative_inf jan mar day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS5hY2NydWUgbmVlZHMgYSBwZXJpb2QgcmF0ZSBhYm92ZSAtMTAwJQo=	-
+0	finance.accrue	1=negative_zero	A 5 usd negative_zero jan mar day_count	0	MC4wMAo=	-
+0	finance.accrue	2=nan	A 5 usd rate nan mar day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzc1CjEzCmZpbmFuY2UueWVhcl9mcmFjdGlvbiBleHBlY3RzIHR3byBkYXRlcwo=	-
+0	finance.accrue	2=positive_inf	A 5 usd rate positive_inf mar day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzc1CjEzCmZpbmFuY2UueWVhcl9mcmFjdGlvbiBleHBlY3RzIHR3byBkYXRlcwo=	-
+0	finance.accrue	2=negative_inf	A 5 usd rate negative_inf mar day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzc1CjEzCmZpbmFuY2UueWVhcl9mcmFjdGlvbiBleHBlY3RzIHR3byBkYXRlcwo=	-
+0	finance.accrue	2=negative_zero	A 5 usd rate negative_zero mar day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzc1CjEzCmZpbmFuY2UueWVhcl9mcmFjdGlvbiBleHBlY3RzIHR3byBkYXRlcwo=	-
+0	finance.accrue	3=nan	A 5 usd rate jan nan day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzc1CjEzCmZpbmFuY2UueWVhcl9mcmFjdGlvbiBleHBlY3RzIHR3byBkYXRlcwo=	-
+0	finance.accrue	3=positive_inf	A 5 usd rate jan positive_inf day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzc1CjEzCmZpbmFuY2UueWVhcl9mcmFjdGlvbiBleHBlY3RzIHR3byBkYXRlcwo=	-
+0	finance.accrue	3=negative_inf	A 5 usd rate jan negative_inf day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzc1CjEzCmZpbmFuY2UueWVhcl9mcmFjdGlvbiBleHBlY3RzIHR3byBkYXRlcwo=	-
+0	finance.accrue	3=negative_zero	A 5 usd rate jan negative_zero day_count	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzc1CjEzCmZpbmFuY2UueWVhcl9mcmFjdGlvbiBleHBlY3RzIHR3byBkYXRlcwo=	-
+0	finance.accrue	4=nan	A 5 usd rate jan mar nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzg5CjkKZmluYW5jZS55ZWFyX2ZyYWN0aW9uOiB1bmtub3duIGNvbnZlbnRpb24gIi1uYW4iIC0tIHVzZSBhY3R1YWwvMzYwLCBhY3R1YWwvMzY1LCBhY3R1YWwvYWN0dWFsIG9yIDMwLzM2MAo=	-
+0	finance.accrue	4=positive_inf	A 5 usd rate jan mar positive_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzg5CjkKZmluYW5jZS55ZWFyX2ZyYWN0aW9uOiB1bmtub3duIGNvbnZlbnRpb24gImluZiIgLS0gdXNlIGFjdHVhbC8zNjAsIGFjdHVhbC8zNjUsIGFjdHVhbC9hY3R1YWwgb3IgMzAvMzYwCg==	-
+0	finance.accrue	4=negative_inf	A 5 usd rate jan mar negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzg5CjkKZmluYW5jZS55ZWFyX2ZyYWN0aW9uOiB1bmtub3duIGNvbnZlbnRpb24gIi1pbmYiIC0tIHVzZSBhY3R1YWwvMzYwLCBhY3R1YWwvMzY1LCBhY3R1YWwvYWN0dWFsIG9yIDMwLzM2MAo=	-
+0	finance.accrue	4=negative_zero	A 5 usd rate jan mar negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzg5CjkKZmluYW5jZS55ZWFyX2ZyYWN0aW9uOiB1bmtub3duIGNvbnZlbnRpb24gIi0wIiAtLSB1c2UgYWN0dWFsLzM2MCwgYWN0dWFsLzM2NSwgYWN0dWFsL2FjdHVhbCBvciAzMC8zNjAK	-
+0	finance.npv	0=nan	A 2 nan A 3 negative_usd small_usd small_usd	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKNDMxCjMyCm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.npv	0=positive_inf	A 2 positive_inf A 3 negative_usd small_usd small_usd	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKNDMxCjMyCm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.npv	0=negative_inf	A 2 negative_inf A 3 negative_usd small_usd small_usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS5ucHYgbmVlZHMgYSBwZXJpb2QgcmF0ZSBhYm92ZSAtMTAwJQo=	-
+0	finance.npv	0=negative_zero	A 2 negative_zero A 3 negative_usd small_usd small_usd	0	MjUuMDAK	-
+0	finance.npv	1=nan	A 2 rate nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDIzCjEzCmZpbmFuY2UubnB2IGV4cGVjdHMgYSBub24tZW1wdHkgYXJyYXkgb2YgbW9uZXkK	-
+0	finance.npv	1=positive_inf	A 2 rate positive_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDIzCjEzCmZpbmFuY2UubnB2IGV4cGVjdHMgYSBub24tZW1wdHkgYXJyYXkgb2YgbW9uZXkK	-
+0	finance.npv	1=negative_inf	A 2 rate negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDIzCjEzCmZpbmFuY2UubnB2IGV4cGVjdHMgYSBub24tZW1wdHkgYXJyYXkgb2YgbW9uZXkK	-
+0	finance.npv	1=negative_zero	A 2 rate negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDIzCjEzCmZpbmFuY2UubnB2IGV4cGVjdHMgYSBub24tZW1wdHkgYXJyYXkgb2YgbW9uZXkK	-
+0	finance.npv	1.0=nan	A 2 rate A 3 nan small_usd small_usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDI5CjE3CmZpbmFuY2UubnB2IGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.npv	1.0=positive_inf	A 2 rate A 3 positive_inf small_usd small_usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDI5CjE3CmZpbmFuY2UubnB2IGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.npv	1.0=negative_inf	A 2 rate A 3 negative_inf small_usd small_usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDI5CjE3CmZpbmFuY2UubnB2IGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.npv	1.0=negative_zero	A 2 rate A 3 negative_zero small_usd small_usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDI5CjE3CmZpbmFuY2UubnB2IGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.npv	1.1=nan	A 2 rate A 3 negative_usd nan small_usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDI5CjE3CmZpbmFuY2UubnB2IGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.npv	1.1=positive_inf	A 2 rate A 3 negative_usd positive_inf small_usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDI5CjE3CmZpbmFuY2UubnB2IGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.npv	1.1=negative_inf	A 2 rate A 3 negative_usd negative_inf small_usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDI5CjE3CmZpbmFuY2UubnB2IGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.npv	1.1=negative_zero	A 2 rate A 3 negative_usd negative_zero small_usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDI5CjE3CmZpbmFuY2UubnB2IGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.npv	1.2=nan	A 2 rate A 3 negative_usd small_usd nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDI5CjE3CmZpbmFuY2UubnB2IGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.npv	1.2=positive_inf	A 2 rate A 3 negative_usd small_usd positive_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDI5CjE3CmZpbmFuY2UubnB2IGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.npv	1.2=negative_inf	A 2 rate A 3 negative_usd small_usd negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDI5CjE3CmZpbmFuY2UubnB2IGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.npv	1.2=negative_zero	A 2 rate A 3 negative_usd small_usd negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDI5CjE3CmZpbmFuY2UubnB2IGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.irr	0=nan	A 1 nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDcyCjEzCmZpbmFuY2UuaXJyIGV4cGVjdHMgYSBub24tZW1wdHkgYXJyYXkgb2YgbW9uZXkK	-
+0	finance.irr	0=positive_inf	A 1 positive_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDcyCjEzCmZpbmFuY2UuaXJyIGV4cGVjdHMgYSBub24tZW1wdHkgYXJyYXkgb2YgbW9uZXkK	-
+0	finance.irr	0=negative_inf	A 1 negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDcyCjEzCmZpbmFuY2UuaXJyIGV4cGVjdHMgYSBub24tZW1wdHkgYXJyYXkgb2YgbW9uZXkK	-
+0	finance.irr	0=negative_zero	A 1 negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDcyCjEzCmZpbmFuY2UuaXJyIGV4cGVjdHMgYSBub24tZW1wdHkgYXJyYXkgb2YgbW9uZXkK	-
+0	finance.irr	0.0=nan	A 1 A 3 nan small_usd small_usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDc3CjE3CmZpbmFuY2UuaXJyIGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.irr	0.0=positive_inf	A 1 A 3 positive_inf small_usd small_usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDc3CjE3CmZpbmFuY2UuaXJyIGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.irr	0.0=negative_inf	A 1 A 3 negative_inf small_usd small_usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDc3CjE3CmZpbmFuY2UuaXJyIGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.irr	0.0=negative_zero	A 1 A 3 negative_zero small_usd small_usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDc3CjE3CmZpbmFuY2UuaXJyIGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.irr	0.1=nan	A 1 A 3 negative_usd nan small_usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDc3CjE3CmZpbmFuY2UuaXJyIGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.irr	0.1=positive_inf	A 1 A 3 negative_usd positive_inf small_usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDc3CjE3CmZpbmFuY2UuaXJyIGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.irr	0.1=negative_inf	A 1 A 3 negative_usd negative_inf small_usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDc3CjE3CmZpbmFuY2UuaXJyIGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.irr	0.1=negative_zero	A 1 A 3 negative_usd negative_zero small_usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDc3CjE3CmZpbmFuY2UuaXJyIGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.irr	0.2=nan	A 1 A 3 negative_usd small_usd nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDc3CjE3CmZpbmFuY2UuaXJyIGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.irr	0.2=positive_inf	A 1 A 3 negative_usd small_usd positive_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDc3CjE3CmZpbmFuY2UuaXJyIGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.irr	0.2=negative_inf	A 1 A 3 negative_usd small_usd negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDc3CjE3CmZpbmFuY2UuaXJyIGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.irr	0.2=negative_zero	A 1 A 3 negative_usd small_usd negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDc3CjE3CmZpbmFuY2UuaXJyIGV4cGVjdHMgZXZlcnkgZmxvdyB0byBiZSBtb25leQo=	-
+0	finance.xnpv	0=nan	A 3 nan A 3 negative_usd small_usd small_usd A 3 jan feb mar	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKNjI5CjQwCm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.xnpv	0=positive_inf	A 3 positive_inf A 3 negative_usd small_usd small_usd A 3 jan feb mar	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKNjI5CjQwCm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.xnpv	0=negative_inf	A 3 negative_inf A 3 negative_usd small_usd small_usd A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS54bnB2IG5lZWRzIGEgcGVyaW9kIHJhdGUgYWJvdmUgLTEwMCUK	-
+0	finance.xnpv	0=negative_zero	A 3 negative_zero A 3 negative_usd small_usd small_usd A 3 jan feb mar	0	MjUuMDAK	-
+0	finance.xnpv	1=nan	A 3 rate nan A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNTk0CjEzCmZpbmFuY2UueG5wdiBleHBlY3RzIGEgbm9uLWVtcHR5IGFycmF5IG9mIG1vbmV5Cg==	-
+0	finance.xnpv	1=positive_inf	A 3 rate positive_inf A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNTk0CjEzCmZpbmFuY2UueG5wdiBleHBlY3RzIGEgbm9uLWVtcHR5IGFycmF5IG9mIG1vbmV5Cg==	-
+0	finance.xnpv	1=negative_inf	A 3 rate negative_inf A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNTk0CjEzCmZpbmFuY2UueG5wdiBleHBlY3RzIGEgbm9uLWVtcHR5IGFycmF5IG9mIG1vbmV5Cg==	-
+0	finance.xnpv	1=negative_zero	A 3 rate negative_zero A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNTk0CjEzCmZpbmFuY2UueG5wdiBleHBlY3RzIGEgbm9uLWVtcHR5IGFycmF5IG9mIG1vbmV5Cg==	-
+0	finance.xnpv	1.0=nan	A 3 rate A 3 nan small_usd small_usd A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xnpv	1.0=positive_inf	A 3 rate A 3 positive_inf small_usd small_usd A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xnpv	1.0=negative_inf	A 3 rate A 3 negative_inf small_usd small_usd A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xnpv	1.0=negative_zero	A 3 rate A 3 negative_zero small_usd small_usd A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xnpv	1.1=nan	A 3 rate A 3 negative_usd nan small_usd A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xnpv	1.1=positive_inf	A 3 rate A 3 negative_usd positive_inf small_usd A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xnpv	1.1=negative_inf	A 3 rate A 3 negative_usd negative_inf small_usd A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xnpv	1.1=negative_zero	A 3 rate A 3 negative_usd negative_zero small_usd A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xnpv	1.2=nan	A 3 rate A 3 negative_usd small_usd nan A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xnpv	1.2=positive_inf	A 3 rate A 3 negative_usd small_usd positive_inf A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xnpv	1.2=negative_inf	A 3 rate A 3 negative_usd small_usd negative_inf A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xnpv	1.2=negative_zero	A 3 rate A 3 negative_usd small_usd negative_zero A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xnpv	2=nan	A 3 rate A 3 negative_usd small_usd small_usd nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNTk3CjEzCmZpbmFuY2UueG5wdiBleHBlY3RzIG9uZSBkYXRlIHBlciBmbG93Cg==	-
+0	finance.xnpv	2=positive_inf	A 3 rate A 3 negative_usd small_usd small_usd positive_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNTk3CjEzCmZpbmFuY2UueG5wdiBleHBlY3RzIG9uZSBkYXRlIHBlciBmbG93Cg==	-
+0	finance.xnpv	2=negative_inf	A 3 rate A 3 negative_usd small_usd small_usd negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNTk3CjEzCmZpbmFuY2UueG5wdiBleHBlY3RzIG9uZSBkYXRlIHBlciBmbG93Cg==	-
+0	finance.xnpv	2=negative_zero	A 3 rate A 3 negative_usd small_usd small_usd negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNTk3CjEzCmZpbmFuY2UueG5wdiBleHBlY3RzIG9uZSBkYXRlIHBlciBmbG93Cg==	-
+0	finance.xnpv	2.0=nan	A 3 rate A 3 negative_usd small_usd small_usd A 3 nan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xnpv	2.0=positive_inf	A 3 rate A 3 negative_usd small_usd small_usd A 3 positive_inf feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xnpv	2.0=negative_inf	A 3 rate A 3 negative_usd small_usd small_usd A 3 negative_inf feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xnpv	2.0=negative_zero	A 3 rate A 3 negative_usd small_usd small_usd A 3 negative_zero feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xnpv	2.1=nan	A 3 rate A 3 negative_usd small_usd small_usd A 3 jan nan mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xnpv	2.1=positive_inf	A 3 rate A 3 negative_usd small_usd small_usd A 3 jan positive_inf mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xnpv	2.1=negative_inf	A 3 rate A 3 negative_usd small_usd small_usd A 3 jan negative_inf mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xnpv	2.1=negative_zero	A 3 rate A 3 negative_usd small_usd small_usd A 3 jan negative_zero mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xnpv	2.2=nan	A 3 rate A 3 negative_usd small_usd small_usd A 3 jan feb nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xnpv	2.2=positive_inf	A 3 rate A 3 negative_usd small_usd small_usd A 3 jan feb positive_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xnpv	2.2=negative_inf	A 3 rate A 3 negative_usd small_usd small_usd A 3 jan feb negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xnpv	2.2=negative_zero	A 3 rate A 3 negative_usd small_usd small_usd A 3 jan feb negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueG5wdiBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xirr	0=nan	A 2 nan A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNTk0CjEzCmZpbmFuY2UueGlyciBleHBlY3RzIGEgbm9uLWVtcHR5IGFycmF5IG9mIG1vbmV5Cg==	-
+0	finance.xirr	0=positive_inf	A 2 positive_inf A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNTk0CjEzCmZpbmFuY2UueGlyciBleHBlY3RzIGEgbm9uLWVtcHR5IGFycmF5IG9mIG1vbmV5Cg==	-
+0	finance.xirr	0=negative_inf	A 2 negative_inf A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNTk0CjEzCmZpbmFuY2UueGlyciBleHBlY3RzIGEgbm9uLWVtcHR5IGFycmF5IG9mIG1vbmV5Cg==	-
+0	finance.xirr	0=negative_zero	A 2 negative_zero A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNTk0CjEzCmZpbmFuY2UueGlyciBleHBlY3RzIGEgbm9uLWVtcHR5IGFycmF5IG9mIG1vbmV5Cg==	-
+0	finance.xirr	0.0=nan	A 2 A 3 nan small_usd small_usd A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xirr	0.0=positive_inf	A 2 A 3 positive_inf small_usd small_usd A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xirr	0.0=negative_inf	A 2 A 3 negative_inf small_usd small_usd A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xirr	0.0=negative_zero	A 2 A 3 negative_zero small_usd small_usd A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xirr	0.1=nan	A 2 A 3 negative_usd nan small_usd A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xirr	0.1=positive_inf	A 2 A 3 negative_usd positive_inf small_usd A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xirr	0.1=negative_inf	A 2 A 3 negative_usd negative_inf small_usd A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xirr	0.1=negative_zero	A 2 A 3 negative_usd negative_zero small_usd A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xirr	0.2=nan	A 2 A 3 negative_usd small_usd nan A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xirr	0.2=positive_inf	A 2 A 3 negative_usd small_usd positive_inf A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xirr	0.2=negative_inf	A 2 A 3 negative_usd small_usd negative_inf A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xirr	0.2=negative_zero	A 2 A 3 negative_usd small_usd negative_zero A 3 jan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjAxCjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGZsb3cgdG8gYmUgbW9uZXkK	-
+0	finance.xirr	1=nan	A 2 A 3 negative_usd small_usd small_usd nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNTk3CjEzCmZpbmFuY2UueGlyciBleHBlY3RzIG9uZSBkYXRlIHBlciBmbG93Cg==	-
+0	finance.xirr	1=positive_inf	A 2 A 3 negative_usd small_usd small_usd positive_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNTk3CjEzCmZpbmFuY2UueGlyciBleHBlY3RzIG9uZSBkYXRlIHBlciBmbG93Cg==	-
+0	finance.xirr	1=negative_inf	A 2 A 3 negative_usd small_usd small_usd negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNTk3CjEzCmZpbmFuY2UueGlyciBleHBlY3RzIG9uZSBkYXRlIHBlciBmbG93Cg==	-
+0	finance.xirr	1=negative_zero	A 2 A 3 negative_usd small_usd small_usd negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNTk3CjEzCmZpbmFuY2UueGlyciBleHBlY3RzIG9uZSBkYXRlIHBlciBmbG93Cg==	-
+0	finance.xirr	1.0=nan	A 2 A 3 negative_usd small_usd small_usd A 3 nan feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xirr	1.0=positive_inf	A 2 A 3 negative_usd small_usd small_usd A 3 positive_inf feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xirr	1.0=negative_inf	A 2 A 3 negative_usd small_usd small_usd A 3 negative_inf feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xirr	1.0=negative_zero	A 2 A 3 negative_usd small_usd small_usd A 3 negative_zero feb mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xirr	1.1=nan	A 2 A 3 negative_usd small_usd small_usd A 3 jan nan mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xirr	1.1=positive_inf	A 2 A 3 negative_usd small_usd small_usd A 3 jan positive_inf mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xirr	1.1=negative_inf	A 2 A 3 negative_usd small_usd small_usd A 3 jan negative_inf mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xirr	1.1=negative_zero	A 2 A 3 negative_usd small_usd small_usd A 3 jan negative_zero mar	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xirr	1.2=nan	A 2 A 3 negative_usd small_usd small_usd A 3 jan feb nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xirr	1.2=positive_inf	A 2 A 3 negative_usd small_usd small_usd A 3 jan feb positive_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xirr	1.2=negative_inf	A 2 A 3 negative_usd small_usd small_usd A 3 jan feb negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.xirr	1.2=negative_zero	A 2 A 3 negative_usd small_usd small_usd A 3 jan feb negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjA0CjE3CmZpbmFuY2UueGlyciBleHBlY3RzIGV2ZXJ5IGRhdGUgdG8gYmUgYSBkYXRlCg==	-
+0	finance.schedule	0=nan	A 3 nan int usd	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKMTE3CjI2Cm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.schedule	0=positive_inf	A 3 positive_inf int usd	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKMTE3CjI2Cm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.schedule	0=negative_inf	A 3 negative_inf int usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS5zY2hlZHVsZSBuZWVkcyBhIHBlcmlvZCByYXRlIGFib3ZlIC0xMDAlCg==	-
+0	finance.schedule	0=negative_zero	A 3 negative_zero int usd	0	W3sicGVyaW9kIjoxLCJwYXltZW50Ijo2MDAwLjAwLCJpbnRlcmVzdCI6MC4wMCwicHJpbmNpcGFsIjo2MDAwLjAwLCJiYWxhbmNlIjo2MDAwLjAwfSx7InBlcmlvZCI6MiwicGF5bWVudCI6NjAwMC4wMCwiaW50ZXJlc3QiOjAuMDAsInByaW5jaXBhbCI6NjAwMC4wMCwiYmFsYW5jZSI6MC4wMH1dCg==	-
+0	finance.schedule	1=nan	A 3 rate nan usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5zY2hlZHVsZSBleHBlY3RzIGEgd2hvbGUgbnVtYmVyIG9mIHBlcmlvZHMsIDEgb3IgbW9yZQo=	-
+0	finance.schedule	1=positive_inf	A 3 rate positive_inf usd	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKMTE3CjI2Cm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.schedule	1=negative_inf	A 3 rate negative_inf usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5zY2hlZHVsZSBleHBlY3RzIGEgd2hvbGUgbnVtYmVyIG9mIHBlcmlvZHMsIDEgb3IgbW9yZQo=	-
+0	finance.schedule	1=negative_zero	A 3 rate negative_zero usd	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5zY2hlZHVsZSBleHBlY3RzIGEgd2hvbGUgbnVtYmVyIG9mIHBlcmlvZHMsIDEgb3IgbW9yZQo=	-
+0	finance.schedule	2=nan	A 3 rate int nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjU2CjEzCmZpbmFuY2Uuc2NoZWR1bGUgZXhwZWN0cyB0aGUgcHJlc2VudCB2YWx1ZSBhcyBtb25leQo=	-
+0	finance.schedule	2=positive_inf	A 3 rate int positive_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjU2CjEzCmZpbmFuY2Uuc2NoZWR1bGUgZXhwZWN0cyB0aGUgcHJlc2VudCB2YWx1ZSBhcyBtb25leQo=	-
+0	finance.schedule	2=negative_inf	A 3 rate int negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjU2CjEzCmZpbmFuY2Uuc2NoZWR1bGUgZXhwZWN0cyB0aGUgcHJlc2VudCB2YWx1ZSBhcyBtb25leQo=	-
+0	finance.schedule	2=negative_zero	A 3 rate int negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjU2CjEzCmZpbmFuY2Uuc2NoZWR1bGUgZXhwZWN0cyB0aGUgcHJlc2VudCB2YWx1ZSBhcyBtb25leQo=	-
+0	finance.sln	0=nan	A 3 nan small_usd int	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjkwCjEzCmZpbmFuY2Uuc2xuIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.sln	0=positive_inf	A 3 positive_inf small_usd int	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjkwCjEzCmZpbmFuY2Uuc2xuIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.sln	0=negative_inf	A 3 negative_inf small_usd int	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjkwCjEzCmZpbmFuY2Uuc2xuIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.sln	0=negative_zero	A 3 negative_zero small_usd int	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjkwCjEzCmZpbmFuY2Uuc2xuIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.sln	1=nan	A 3 usd nan int	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjkwCjEzCmZpbmFuY2Uuc2xuIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.sln	1=positive_inf	A 3 usd positive_inf int	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjkwCjEzCmZpbmFuY2Uuc2xuIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.sln	1=negative_inf	A 3 usd negative_inf int	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjkwCjEzCmZpbmFuY2Uuc2xuIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.sln	1=negative_zero	A 3 usd negative_zero int	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjkwCjEzCmZpbmFuY2Uuc2xuIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.sln	2=nan	A 3 usd small_usd nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5zbG4gZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.sln	2=positive_inf	A 3 usd small_usd positive_inf	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKNjkyCjMzCm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.sln	2=negative_inf	A 3 usd small_usd negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5zbG4gZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.sln	2=negative_zero	A 3 usd small_usd negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5zbG4gZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.syd	0=nan	A 4 nan small_usd int one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzAzCjEzCmZpbmFuY2Uuc3lkIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.syd	0=positive_inf	A 4 positive_inf small_usd int one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzAzCjEzCmZpbmFuY2Uuc3lkIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.syd	0=negative_inf	A 4 negative_inf small_usd int one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzAzCjEzCmZpbmFuY2Uuc3lkIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.syd	0=negative_zero	A 4 negative_zero small_usd int one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzAzCjEzCmZpbmFuY2Uuc3lkIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.syd	1=nan	A 4 usd nan int one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzAzCjEzCmZpbmFuY2Uuc3lkIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.syd	1=positive_inf	A 4 usd positive_inf int one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzAzCjEzCmZpbmFuY2Uuc3lkIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.syd	1=negative_inf	A 4 usd negative_inf int one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzAzCjEzCmZpbmFuY2Uuc3lkIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.syd	1=negative_zero	A 4 usd negative_zero int one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzAzCjEzCmZpbmFuY2Uuc3lkIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.syd	2=nan	A 4 usd small_usd nan one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5zeWQgZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.syd	2=positive_inf	A 4 usd small_usd positive_inf one	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKNzA2CjMzCm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.syd	2=negative_inf	A 4 usd small_usd negative_inf one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5zeWQgZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.syd	2=negative_zero	A 4 usd small_usd negative_zero one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5zeWQgZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.syd	3=nan	A 4 usd small_usd int nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5zeWQgZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.syd	3=positive_inf	A 4 usd small_usd int positive_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzAwCjEzCmZpbmFuY2Uuc3lkOiB0aGUgcGVyaW9kIGlzIHBhc3QgdGhlIGFzc2V0J3MgbGlmZQo=	-
+0	finance.syd	3=negative_inf	A 4 usd small_usd int negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5zeWQgZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.syd	3=negative_zero	A 4 usd small_usd int negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5zeWQgZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.ddb	0=nan	A 4 nan small_usd int one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzE1CjEzCmZpbmFuY2UuZGRiIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.ddb	0=positive_inf	A 4 positive_inf small_usd int one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzE1CjEzCmZpbmFuY2UuZGRiIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.ddb	0=negative_inf	A 4 negative_inf small_usd int one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzE1CjEzCmZpbmFuY2UuZGRiIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.ddb	0=negative_zero	A 4 negative_zero small_usd int one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzE1CjEzCmZpbmFuY2UuZGRiIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.ddb	1=nan	A 4 usd nan int one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzE1CjEzCmZpbmFuY2UuZGRiIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.ddb	1=positive_inf	A 4 usd positive_inf int one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzE1CjEzCmZpbmFuY2UuZGRiIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.ddb	1=negative_inf	A 4 usd negative_inf int one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzE1CjEzCmZpbmFuY2UuZGRiIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.ddb	1=negative_zero	A 4 usd negative_zero int one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNzE1CjEzCmZpbmFuY2UuZGRiIGV4cGVjdHMgY29zdCBhbmQgc2FsdmFnZSBhcyBtb25leQo=	-
+0	finance.ddb	2=nan	A 4 usd small_usd nan one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5kZGIgZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.ddb	2=positive_inf	A 4 usd small_usd positive_inf one	0	MC4wMAo=	-
+0	finance.ddb	2=negative_inf	A 4 usd small_usd negative_inf one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5kZGIgZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.ddb	2=negative_zero	A 4 usd small_usd negative_zero one	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5kZGIgZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.ddb	3=nan	A 4 usd small_usd int nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5kZGIgZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.ddb	3=positive_inf/mixed-currency	A 4 usd eur int positive_inf	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKNzIzCjMxCmNhbm5vdCBzdWJ0cmFjdCBtb25leSBpbiBkaWZmZXJlbnQgY3VycmVuY2llcyAoVVNEIGFuZCBFVVIpCg==	-
+0	finance.ddb	3=negative_inf	A 4 usd small_usd int negative_inf	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5kZGIgZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.ddb	3=negative_zero	A 4 usd small_usd int negative_zero	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5kZGIgZXhwZWN0cyBhIHdob2xlIG51bWJlciBvZiBwZXJpb2RzLCAxIG9yIG1vcmUK	-
+0	finance.pmt	nan-principal+nan	A 5 nan term nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5wbXQgZXhwZWN0cyBtb25leSwgb3IgMCwgZm9yIGVhY2ggYW1vdW50Cg==	-
+0	finance.pv	nan-principal+nan	A 5 nan term nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5wdiBleHBlY3RzIG1vbmV5LCBvciAwLCBmb3IgZWFjaCBhbW91bnQK	-
+0	finance.fv	nan-principal+nan	A 5 nan term negative_usd nan end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5mdiBleHBlY3RzIG1vbmV5LCBvciAwLCBmb3IgZWFjaCBhbW91bnQK	-
+0	finance.nper	nan-principal+nan	A 5 nan negative_usd nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5ucGVyIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.rate	nan-principal+nan	A 5 nan negative_usd nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5yYXRlIGV4cGVjdHMgYSB3aG9sZSBudW1iZXIgb2YgcGVyaW9kcywgMSBvciBtb3JlCg==	-
+0	finance.schedule	nan-principal+nan	A 3 nan int nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjU2CjEzCmZpbmFuY2Uuc2NoZWR1bGUgZXhwZWN0cyB0aGUgcHJlc2VudCB2YWx1ZSBhcyBtb25leQo=	-
+0	lending.payment	nan-principal+nan	A 1 R 4 principal nan rate nan term term periods_per_year periods	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM2CjEzCmZpbmFuY2UucG10IG5lZWRzIGF0IGxlYXN0IG9uZSBhbW91bnQgYXMgbW9uZXkK	-
+0	lending.payment	numeric-rate=nan	A 1 R 4 principal usd rate nan term term periods_per_year periods	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKMTE3CjI2Cm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.pmt	nan-principal+positive_inf	A 5 positive_inf term nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5wbXQgZXhwZWN0cyBtb25leSwgb3IgMCwgZm9yIGVhY2ggYW1vdW50Cg==	-
+0	finance.pv	nan-principal+positive_inf	A 5 positive_inf term nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5wdiBleHBlY3RzIG1vbmV5LCBvciAwLCBmb3IgZWFjaCBhbW91bnQK	-
+0	finance.fv	nan-principal+positive_inf	A 5 positive_inf term negative_usd nan end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5mdiBleHBlY3RzIG1vbmV5LCBvciAwLCBmb3IgZWFjaCBhbW91bnQK	-
+0	finance.nper	nan-principal+positive_inf	A 5 positive_inf negative_usd nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5ucGVyIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.rate	nan-principal+positive_inf	A 5 positive_inf negative_usd nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5yYXRlIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.schedule	nan-principal+positive_inf	A 3 positive_inf int nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjU2CjEzCmZpbmFuY2Uuc2NoZWR1bGUgZXhwZWN0cyB0aGUgcHJlc2VudCB2YWx1ZSBhcyBtb25leQo=	-
+0	lending.payment	nan-principal+positive_inf	A 1 R 4 principal nan rate positive_inf term term periods_per_year periods	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM2CjEzCmZpbmFuY2UucG10IG5lZWRzIGF0IGxlYXN0IG9uZSBhbW91bnQgYXMgbW9uZXkK	-
+0	lending.payment	numeric-rate=positive_inf	A 1 R 4 principal usd rate positive_inf term term periods_per_year periods	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKMTE3CjI2Cm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.pmt	nan-principal+negative_inf	A 5 negative_inf term nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS5wbXQgbmVlZHMgYSBwZXJpb2QgcmF0ZSBhYm92ZSAtMTAwJQo=	-
+0	finance.pv	nan-principal+negative_inf	A 5 negative_inf term nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS5wdiBuZWVkcyBhIHBlcmlvZCByYXRlIGFib3ZlIC0xMDAlCg==	-
+0	finance.fv	nan-principal+negative_inf	A 5 negative_inf term negative_usd nan end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS5mdiBuZWVkcyBhIHBlcmlvZCByYXRlIGFib3ZlIC0xMDAlCg==	-
+0	finance.nper	nan-principal+negative_inf	A 5 negative_inf negative_usd nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS5ucGVyIG5lZWRzIGEgcGVyaW9kIHJhdGUgYWJvdmUgLTEwMCUK	-
+0	finance.rate	nan-principal+negative_inf	A 5 negative_inf negative_usd nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5yYXRlIGV4cGVjdHMgYSB3aG9sZSBudW1iZXIgb2YgcGVyaW9kcywgMSBvciBtb3JlCg==	-
+0	finance.schedule	nan-principal+negative_inf	A 3 negative_inf int nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS5zY2hlZHVsZSBuZWVkcyBhIHBlcmlvZCByYXRlIGFib3ZlIC0xMDAlCg==	-
+0	lending.payment	nan-principal+negative_inf	A 1 R 4 principal nan rate negative_inf term term periods_per_year periods	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS5wZXJpb2RpYyBuZWVkcyBhIHBlcmlvZCByYXRlIGFib3ZlIC0xMDAlCg==	-
+0	lending.payment	numeric-rate=negative_inf	A 1 R 4 principal usd rate negative_inf term term periods_per_year periods	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMzgKMTMKZmluYW5jZS5wZXJpb2RpYyBuZWVkcyBhIHBlcmlvZCByYXRlIGFib3ZlIC0xMDAlCg==	-
+0	finance.pmt	nan-principal+negative_zero	A 5 negative_zero term nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5wbXQgZXhwZWN0cyBtb25leSwgb3IgMCwgZm9yIGVhY2ggYW1vdW50Cg==	-
+0	finance.pv	nan-principal+negative_zero	A 5 negative_zero term nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5wdiBleHBlY3RzIG1vbmV5LCBvciAwLCBmb3IgZWFjaCBhbW91bnQK	-
+0	finance.fv	nan-principal+negative_zero	A 5 negative_zero term negative_usd nan end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5mdiBleHBlY3RzIG1vbmV5LCBvciAwLCBmb3IgZWFjaCBhbW91bnQK	-
+0	finance.nper	nan-principal+negative_zero	A 5 negative_zero negative_usd nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM4CjkKZmluYW5jZS5ucGVyIGV4cGVjdHMgbW9uZXksIG9yIDAsIGZvciBlYWNoIGFtb3VudAo=	-
+0	finance.rate	nan-principal+negative_zero	A 5 negative_zero negative_usd nan small_usd end	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNDUKMTMKZmluYW5jZS5yYXRlIGV4cGVjdHMgYSB3aG9sZSBudW1iZXIgb2YgcGVyaW9kcywgMSBvciBtb3JlCg==	-
+0	finance.schedule	nan-principal+negative_zero	A 3 negative_zero int nan	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKNjU2CjEzCmZpbmFuY2Uuc2NoZWR1bGUgZXhwZWN0cyB0aGUgcHJlc2VudCB2YWx1ZSBhcyBtb25leQo=	-
+0	lending.payment	nan-principal+negative_zero	A 1 R 4 principal nan rate negative_zero term term periods_per_year periods	0	RVJST1IKMjAwMApzdGRsaWIvZmluYW5jZS5iYXMKMjM2CjEzCmZpbmFuY2UucG10IG5lZWRzIGF0IGxlYXN0IG9uZSBhbW91bnQgYXMgbW9uZXkK	-
+0	lending.payment	numeric-rate=negative_zero	A 1 R 4 principal usd rate negative_zero term term periods_per_year periods	0	NTAwLjAwCg==	-
+0	finance.pmt	nan-rate-and-inf-count	A 3 nan positive_inf usd	0	RVJST1IKMTAwMwpzdGRsaWIvZmluYW5jZS5iYXMKMTE3CjI2Cm1vbmV5IHNjYWxlIGZhY3RvciBpcyBub3QgYSBudW1iZXIK	-
+0	finance.xnpv	nan-rate-zero-offset-only	A 3 nan A 1 usd A 1 jan	0	MTIwMDAuMDAK	-
