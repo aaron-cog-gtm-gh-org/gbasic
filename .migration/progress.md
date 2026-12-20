@@ -836,3 +836,21 @@ Remaining gaps:
   port preserves the exact result rather than building a rounded binary64
   factor into returned Money; native's refusal/range check remains
   separate. The Wave 4 audit matrix pins both outputs.
+
+## Wave 4 audit: probe replay
+
+Replayed the [PR #70 probe bundle](https://github.com/aaron-cog-gtm-gh-org/gbasic/tree/9ee41581/docs/audit/wave-4-probes)
+against Java fix `aaa32133`, with the archived inputs and fixtures unchanged
+except for scratch paths. The sets overlap.
+
+| Probe set | Rows | Exact matches | Accepted W4-F4 | Unresolved |
+| --- | ---: | ---: | ---: | ---: |
+| Bulk, including isolated reruns | 9,744 | 9,743 | 1 | 0 |
+| Strict | 1,275 | 1,275 | 0 | 0 |
+| Focused | 130 | 129 | 1 | 0 |
+
+The 256 previously unresolved rows from chunks 2859, 7884, 7948 and 8076
+all matched in single-call processes with native errors uncaught: 64/64
+per chunk, including all 11 cases that emitted a warning. Comparison
+included stdout, stderr, status, and terminal diagnostic code where
+present. No new parity fixes were needed.
