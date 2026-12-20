@@ -27,7 +27,7 @@ Internal helpers: `_known_basis`, `_known_waterfall`, `_zero`, `_accrue`, `_peri
 ## 3. Files, Keys & Record Layouts
 - **No file I/O.** Pure in-memory records.
 - **Loan record (`80-83`):** `{ principal: Money, rate: GbNumber, term: GbNumber, opened: GbDateTime, basis: String, waterfall: String, day_count: String, periods_per_year: GbNumber (default 12) }`
-- **Event record (`108,243-271`):** `{ on: GbDateTime, kind: "payment"|"fee"|"rate_change", amount: Money|GbNumber }` is the normal contract. A string fee amount is accepted by native string `+` at `258`; `fees_due` is then a string in the state and history. Subsequent fees concatenate using display text.
+- **Event record (`108,243-271`):** `{ on: GbDateTime, kind: "payment"|"fee"|"rate_change", amount: Money|GbNumber }` is the normal contract. An absent amount reads as `GbPrint.Missing.UNKNOWN`; explicit `GbPrint.Missing.NOTHING` is distinct. A fee can make `fees_due` text or `unknown` in the state and history.
 - **Apply result (`280-285`):** `{ balance, accrued, fees_due, paid_principal, paid_interest, paid_fees, last_accrued_to, rate[, history] }`
 - **History item (`276-277`):** `{ on, kind, balance, accrued, fees_due }`
 - **Payoff result (`298-301`):** `{ principal, interest, fees, total, per_diem }`
@@ -66,6 +66,8 @@ records these consequences of the original dynamic operators:
 
 - `LND-R07`: absent kind reads as `unknown`. After date validation and accrual, the kind condition fails with code 1003 at `stdlib/lending.bas:254:13`, `unknown cannot be used as a condition`.
 - `LND-R04/R05`: absent payment amount reads as `unknown`. Its first `_min_money` comparison returns `unknown` and the condition fails with code 1003 at `stdlib/lending.bas:222:9`, same message.
+- `LND-R07/R08`: a fee with absent or explicitly `unknown` amount yields `unknown` fees in state, history, and payoff; the payoff total is also `unknown`. Either `unknown` operand propagates through fee addition except when the other operand is text, in which case it is rendered as `unknown` and concatenated. A payment that reaches a comparison with unknown fees fails at `222:9`. An explicit `nothing` fee added to Money fails with code 1003 at `258:47`, `cannot use '+' between money and nothing`; adding a number there instead gives the currency-specific plain-number diagnostic.
+- `LND-R07/R08`: a rate-change row stores its amount without validating it at assignment. An absent or `unknown` amount produces an `unknown` rate; `nothing` stays `nothing`. This working rate is used by later events; payoff accrual after the last event uses the original loan, not the returned working rate.
 - `LND-R04/R05/R07/R08`: with text fees, a later Money payment fails when the waterfall reaches fees, at `stdlib/lending.bas:222:14` (1003, `money comparison requires money values`). In the fees-first waterfall a text payment can instead compare with text fees but fails on subtraction at `stdlib/lending.bas:182:25` (1003, `arithmetic operator '-' expected number but got string`). A quote preserves text in `fees` and concatenates it to the Money subtotal to produce a text `total` at `300`; principal, interest, and per diem stay Money. Fee-only entries emit only the origination; entries including a subsequent refused payment propagate the fold's error (`355-408`).
 - Calls `Finance.yearFraction`, `Finance.periodic`, `Finance.pmt`, `Finance.schedule`, `Finance.accrue`, `Dates.daysBetween`, `Accounting.entry`.
 - Errors from `Finance` (e.g. unknown day-count convention) and `Accounting` propagate directly.

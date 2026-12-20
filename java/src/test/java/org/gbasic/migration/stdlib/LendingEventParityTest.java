@@ -81,20 +81,128 @@ class LendingEventParityTest {
         assertCli(mode, 0, stdout, "");
     }
 
+    private record Diagnostic(int code, int line, int column, String message) {}
+
+    private enum Amount {
+        MISSING(null, "unknown|unknown"),
+        NOTHING(GbPrint.Missing.NOTHING, "nothing|nothing"),
+        UNKNOWN(GbPrint.Missing.UNKNOWN, "unknown|unknown"),
+        STRING("1", "string|1"),
+        INTEGER(GbNumber.integer(1), "number|1"),
+        DECIMAL(GbNumber.parse("0.12500000000000001"), "number|0.12500000000000001"),
+        BINARY64(GbNumber.inexact(0.125), "number|0.125"),
+        MONEY(Caller.usd("25.00"), "money|25.00");
+
+        final Object value;
+        final String rate;
+
+        Amount(Object value, String rate) {
+            this.value = value;
+            this.rate = rate;
+        }
+    }
+
+    static Stream<Arguments> matrix() {
+        return Stream.concat(
+                Stream.of("payment", "fee", "rate_change", "unrecognized").flatMap(kind ->
+                        Stream.of(Amount.values()).map(amount -> Arguments.of("matrix", kind, amount))),
+                Stream.of(Arguments.of("matrix_after_unknown_fee", "payment", Amount.MONEY),
+                        Arguments.of("matrix_after_unknown_fee", "payment", Amount.STRING),
+                        Arguments.of("matrix_after_unknown_fee", "fee", Amount.STRING),
+                        Arguments.of("matrix_after_unknown_fee", "fee", Amount.NOTHING)));
+    }
+
+    @ParameterizedTest(name = "{0} {1} {2}")
+    @MethodSource("matrix")
+    void matchesNativeAmountMatrix(String mode, String kind, Amount amount) throws Exception {
+        boolean afterUnknownFee = "matrix_after_unknown_fee".equals(mode);
+        String[] args = {mode, kind, amount.name().toLowerCase(java.util.Locale.ROOT)};
+        Diagnostic expected = matrixDiagnostic(kind, amount, afterUnknownFee);
+        if (expected != null) {
+            var error = assertThrows(GbRuntimeException.class, () -> Caller.runMatrix(args));
+            assertEquals(expected.code(), error.code());
+            assertEquals("stdlib/lending.bas", error.source());
+            assertEquals(expected.line(), error.line());
+            assertEquals(expected.column(), error.column());
+            assertEquals(expected.message(), error.getMessage());
+            assertCli(1, "", "runtime error at stdlib/lending.bas:" + expected.line()
+                    + ":" + expected.column() + ": " + expected.message() + "\n", args);
+        } else {
+            if ("rate_change".equals(kind)) {
+                Object expectedRate = amount == Amount.MISSING ? GbPrint.Missing.UNKNOWN : amount.value;
+                assertEquals(expectedRate, Caller.matrixApply(args).get("rate"));
+            }
+            assertCli(0, matrixStdout(kind, amount, afterUnknownFee), "", args);
+        }
+    }
+
+    private static Diagnostic matrixDiagnostic(String kind, Amount amount, boolean afterUnknownFee) {
+        return switch (kind) {
+            case "payment" -> {
+                if (afterUnknownFee || amount == Amount.MISSING || amount == Amount.UNKNOWN) {
+                    yield new Diagnostic(1003, 222, 9, "unknown cannot be used as a condition");
+                }
+                yield amount == Amount.MONEY ? null
+                        : new Diagnostic(1003, 222, 14, "money comparison requires money values");
+            }
+            case "fee" -> switch (amount) {
+                case NOTHING -> afterUnknownFee ? null
+                        : new Diagnostic(1003, 258, 47, "cannot use '+' between money and nothing");
+                case INTEGER, DECIMAL, BINARY64 -> new Diagnostic(1003, 258, 47,
+                        "cannot use '+' between money and a plain number; money needs a currency -- write {USD}\"0.00\" rather than 0");
+                default -> null;
+            };
+            case "rate_change" -> null;
+            default -> new Diagnostic(2000, 270, 25,
+                    "lending.apply: unknown event kind unrecognized -- use payment, fee or rate_change");
+        };
+    }
+
+    private static String matrixStdout(String kind, Amount amount, boolean afterUnknownFee) {
+        String accrued = "payment".equals(kind) ? "75.00" : "100.00";
+        String paidInterest = "payment".equals(kind) ? "25.00" : "0.00";
+        String interest = "payment".equals(kind) ? "175.00" : "200.00";
+        String fees = "money|0.00";
+        String total = "money|10" + interest;
+        if ("fee".equals(kind)) {
+            fees = switch (amount) {
+                case MONEY -> "money|25.00";
+                case STRING -> afterUnknownFee ? "string|unknown1" : "string|0.001";
+                default -> "unknown|unknown";
+            };
+            total = switch (amount) {
+                case MONEY -> "money|10225.00";
+                case STRING -> "string|10200.00" + (afterUnknownFee ? "unknown1" : "0.001");
+                default -> "unknown|unknown";
+            };
+        }
+        return "10000.00|" + accrued + "|" + fees + "\n0.00|" + paidInterest + "|0.00\n"
+                + "2026-02-01|" + ("rate_change".equals(kind) ? amount.rate : "number|0.12") + "\n"
+                + (afterUnknownFee ? "2026-02-01|fee|10000.00|100.00|unknown|unknown\n" : "")
+                + "2026-02-01|" + kind + "|10000.00|" + accrued + "|" + fees + "\n"
+                + "10000.00|" + interest + "|" + fees + "\n" + total + "|0.00\n";
+    }
+
     private void assertCli(String mode, int status, String stdout, String stderr) throws Exception {
+        assertCli(status, stdout, stderr, mode);
+    }
+
+    private void assertCli(int status, String stdout, String stderr, String... args) throws Exception {
         Path out = cwd.resolve("stdout");
         Path err = cwd.resolve("stderr");
         String cp = Path.of(Lending.class.getProtectionDomain().getCodeSource().getLocation().toURI())
                 + File.pathSeparator + Path.of(Caller.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-        var builder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-cp", cp, Caller.class.getName(), mode)
+        var command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", cp, Caller.class.getName()));
+        command.addAll(List.of(args));
+        var builder = new ProcessBuilder(command)
                 .directory(cwd.toFile()).redirectOutput(out.toFile()).redirectError(err.toFile());
         builder.environment().remove("JDK_JAVA_OPTIONS");
         Process process = builder.start();
         process.getOutputStream().close();
         boolean finished = process.waitFor(15, TimeUnit.SECONDS);
         if (!finished) process.destroyForcibly();
-        assertTrue(finished, "Java caller did not exit: " + mode);
+        assertTrue(finished, "Java caller did not exit: " + List.of(args));
         assertEquals(status, process.exitValue(), Files.readString(err));
         assertArrayEquals(stdout.getBytes(StandardCharsets.UTF_8), Files.readAllBytes(out), "stdout");
         assertArrayEquals(stderr.getBytes(StandardCharsets.UTF_8), Files.readAllBytes(err), "stderr");
@@ -107,7 +215,8 @@ class LendingEventParityTest {
 
         public static void main(String[] args) {
             try {
-                run(args[0]);
+                if (args.length == 3) runMatrix(args);
+                else run(args[0]);
             } catch (GbRuntimeException error) {
                 GbPrint.print(System.err, error.diagnostic());
                 System.exit(1);
@@ -115,11 +224,7 @@ class LendingEventParityTest {
         }
 
         static void run(String mode) {
-            var loan = Lending.loan(Map.of("principal", usd("10000.00"), "rate", GbNumber.parse("0.12"),
-                    "term", GbNumber.integer(12), "opened", GbDateTime.parseCivil("2026-01-01"),
-                    "basis", "amortized", "day_count", "actual/365",
-                    "waterfall", "fee_after_principal".equals(mode)
-                            ? "interest_principal_fees" : "fees_interest_principal"));
+            var loan = loan(mode);
 
             var fees = new ArrayList<>(List.of(
                     event(JAN, "fee", "1"), event(JAN, "fee", " + "), event(FEB, "fee", usd("25.00"))));
@@ -159,6 +264,44 @@ class LendingEventParityTest {
             }
         }
 
+        private static Map<String, Object> loan(String mode) {
+            return Lending.loan(Map.of("principal", usd("10000.00"), "rate", GbNumber.parse("0.12"),
+                    "term", GbNumber.integer(12), "opened", GbDateTime.parseCivil("2026-01-01"),
+                    "basis", "amortized", "day_count", "actual/365",
+                    "waterfall", "fee_after_principal".equals(mode)
+                            ? "interest_principal_fees" : "fees_interest_principal"));
+        }
+
+        private static List<Map<String, Object>> matrixRows(String[] args) {
+            String kind = args[1];
+            Amount amount = Amount.valueOf(args[2].toUpperCase(java.util.Locale.ROOT));
+            Map<String, Object> row = amount == Amount.MISSING
+                    ? Map.of("on", FEB, "kind", kind) : event(FEB, kind, amount.value);
+            return "matrix_after_unknown_fee".equals(args[0])
+                    ? List.of(Map.of("on", FEB, "kind", "fee"), row) : List.of(row);
+        }
+
+        private static Map<String, Object> matrixApply(String[] args) {
+            return Lending.apply(loan(args[0]), matrixRows(args), true);
+        }
+
+        private static void runMatrix(String[] args) {
+            var state = matrixApply(args);
+            Object feesDue = state.get("fees_due");
+            Object rate = state.get("rate");
+            line(state.get("balance"), state.get("accrued"), type(feesDue), feesDue);
+            line(state.get("paid_principal"), state.get("paid_interest"), state.get("paid_fees"));
+            line(state.get("last_accrued_to"), type(rate), rate);
+            for (Object row : (List<?>) state.get("history")) {
+                var h = (Map<?, ?>) row;
+                Object fees = h.get("fees_due");
+                line(h.get("on"), h.get("kind"), h.get("balance"), h.get("accrued"), type(fees), fees);
+            }
+            var quote = Lending.payoff(loan(args[0]), matrixRows(args), GbDateTime.parseCivil("2026-03-10"));
+            line(quote.get("principal"), quote.get("interest"), type(quote.get("fees")), quote.get("fees"));
+            line(type(quote.get("total")), quote.get("total"), quote.get("per_diem"));
+        }
+
         private static void printFees(Map<String, Object> state) {
             line(type(state.get("fees_due")), state.get("fees_due"));
         }
@@ -176,6 +319,8 @@ class LendingEventParityTest {
         private static String type(Object value) {
             if (value instanceof String) return "string";
             if (value instanceof Money) return "money";
+            if (value instanceof GbNumber) return "number";
+            if (value instanceof GbPrint.Missing missing) return missing.toString();
             throw new AssertionError(value);
         }
 

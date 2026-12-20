@@ -194,19 +194,15 @@ public final class Lending {
         Money interestPaid = z;
 
         boolean feesFirst = "fees_interest_principal".equals(l.get("waterfall"));
-        if (amount == GbPrint.Missing.UNKNOWN) {
-            throw runtimeErr(222, 9, "unknown cannot be used as a condition");
-        }
         if (feesFirst && amount instanceof String && fees instanceof String) {
             // Both strings can be ordered at :222; subtracting them at :182 cannot.
             throw runtimeErr(182, 25, "arithmetic operator '-' expected number but got string");
         }
-        Money left = requireMoneyForCompare(222, 14, amount);
+        Money take = minPaymentMoney(amount, feesFirst ? fees : interest);
+        Money left = ((Money) amount).subtract(take);
 
         if (feesFirst) {
-            Money take = minMoney(left, requireMoneyForCompare(222, 14, fees));
             feesPaid = take;
-            left = left.subtract(take);
             take = minMoney(left, interest);
             interestPaid = take;
             left = left.subtract(take);
@@ -214,13 +210,11 @@ public final class Lending {
             principalPaid = take;
             left = left.subtract(take);
         } else {
-            Money take = minMoney(left, interest);
             interestPaid = take;
-            left = left.subtract(take);
             take = minMoney(left, balance);
             principalPaid = take;
             left = left.subtract(take);
-            take = minMoney(left, requireMoneyForCompare(222, 14, fees));
+            take = minPaymentMoney(left, fees);
             feesPaid = take;
             left = left.subtract(take);
         }
@@ -306,7 +300,7 @@ public final class Lending {
                     throw err(262, 29, "lending.apply: a rate change cannot predate the loan");
                 }
                 Map<String, Object> nextWorking = new LinkedHashMap<>(working);
-                nextWorking.put("rate", asNumberOrRaw(e.get("amount")));
+                nextWorking.put("rate", asNumberOrRaw(eventValue(e, "amount")));
                 working = nextWorking;
             } else {
                 throw err(270, 25,
@@ -358,9 +352,9 @@ public final class Lending {
         out.put("principal", balance);
         out.put("interest", interest);
         out.put("fees", feesDue);
-        out.put("total", feesDue instanceof String text
-                ? GbPrint.format(balance.add(accrued).add(extra)) + text
-                : balance.add(interest).add((Money) feesDue));
+        out.put("total", feesDue instanceof Money fees
+                ? balance.add(interest).add(fees)
+                : addFee(balance.add(accrued).add(extra), feesDue));
         out.put("per_diem", accrue(l, balance, asOf, asOf.plus(ONE_DAY)));
         return out;
     }
@@ -554,6 +548,13 @@ public final class Lending {
         throw runtimeErr(line, column, "money comparison requires money values");
     }
 
+    private static Money minPaymentMoney(Object left, Object right) {
+        if (left == GbPrint.Missing.UNKNOWN || right == GbPrint.Missing.UNKNOWN) {
+            throw runtimeErr(222, 9, "unknown cannot be used as a condition");
+        }
+        return minMoney(requireMoneyForCompare(222, 14, left), requireMoneyForCompare(222, 14, right));
+    }
+
     private static Object eventValue(Map<?, ?> event, String field) {
         Object value = event.get(field);
         return value == null ? GbPrint.Missing.UNKNOWN : value;
@@ -563,11 +564,17 @@ public final class Lending {
         if (due instanceof String || amount instanceof String) {
             return GbPrint.format(due) + GbPrint.format(amount);
         }
-        if (amount instanceof Money money) {
-            return ((Money) due).add(money);
+        if (due == GbPrint.Missing.UNKNOWN || amount == GbPrint.Missing.UNKNOWN) {
+            return GbPrint.Missing.UNKNOWN;
         }
-        throw runtimeErr(258, 47,
-                "cannot use '+' between money and a plain number; money needs a currency -- write {USD}\"0.00\" rather than 0");
+        Money moneyDue = (Money) due;
+        if (amount instanceof Money money) {
+            return moneyDue.add(money);
+        }
+        String type = typeName(amount);
+        throw runtimeErr(258, 47, "cannot use '+' between money and "
+                + ("number".equals(type) ? "a plain number; money needs a currency -- write {"
+                        + moneyDue.currency().code() + "}\"0.00\" rather than 0" : type));
     }
 
     private static String typeName(Object value) {

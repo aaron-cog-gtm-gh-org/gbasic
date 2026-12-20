@@ -14,8 +14,8 @@
 | Native build | `make -j4` built `gbasic`; `make -j4 dev` also completed, including the docs gate. Required Ubuntu development packages were present. |
 | `./tests/run_lending_cookbook.sh` | `run_lending_cookbook: PASS=21 SKIP=0` |
 | `./tests/run_lending.sh` | `run_lending: 14 checks, 0 failed`; Valgrind tier skipped (not installed). |
-| `cd java && mvn -B verify` | `Tests run: 1552, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`. Includes 13 `LendingCookbookTest`, 11 `LendingEventParityTest`, eight existing `LendingTest`, and 10 `Wave2AuditRefusalsTest` cases. |
-| JaCoCo | Seven cookbook classes: 211/222 lines (95.0%), 26/40 branch outcomes (65.0%). Lending follow-up: 38/39 changed executable lines (97.4%). The coverage tool reported no `.aidlc/config.yml`; measured line coverage exceeds the plan's default 80% threshold. |
+| `cd java && mvn -B verify` | `Tests run: 1616, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS` after merging `1aca24b6`. Includes 13 `LendingCookbookTest`, 47 `LendingEventParityTest`, eight existing `LendingTest`, and 10 `Wave2AuditRefusalsTest` cases. |
+| JaCoCo (initial batch and first follow-up) | Seven cookbook classes: 211/222 lines (95.0%), 26/40 branch outcomes (65.0%). First Lending follow-up: 38/39 changed executable lines (97.4%). The coverage tool reported no `.aidlc/config.yml`; measured line coverage exceeds the plan's default 80% threshold. |
 | Data handling | `data-handling scan: clean (base origin/devin/1797735878-java-migration)`. Fixtures are synthetic amounts/dates and sample account codes only. |
 | Security | Manual review: no dependency, network, persistence, process-launch, credential, or external input handling change in production code. No configured Snyk MCP or installed Snyk, Semgrep, or Gitleaks CLI; no automated security scan result. |
 | Local end-to-end | Seven standalone subprocess runs on both runtimes; no web/UI, recording, or service setup applies. |
@@ -92,6 +92,7 @@ Payment received
 | G2–G3 | `g2EntriesAreEmittedBeforePostingAndRetainSignedLines`: native `post` fixture above and Java ledger state, including receivable 9236.51 and balanced sheet. |
 | [LND-R04/R05/R07](../../specs/lending.md), missing fields and deferred payment refusals | `LendingEventParityTest.matchesNativeRefusalFieldsAndProcessStreams`: six refusal fixtures check code, source, line, column, message and exact process streams/status. |
 | [LND-R07/R08/R10](../../specs/lending.md), mixed fee state and downstream results | `LendingEventParityTest.matchesNativeSuccessfulResultsAndProcessStreams`: five fixtures check the text result, history, subsequent fee concatenation, payoff and entries with exact process streams/status. |
+| [LND-R04/R05/R07/R08](../../specs/lending.md), event amount matrix | `LendingEventParityTest.matchesNativeAmountMatrix`: 32 kind/amount cells and four chained cases assert structured refusals or state, history and payoff, plus exact process streams/status. |
 
 Supplementary probes are in [lending_cases.gbas](../../../java/src/test/resources/lending-cookbook/lending_cases.gbas). They are not in the deployed Java classpath. To reproduce the native diagnostics and compare structured fields with the corresponding JUnit assertions:
 
@@ -148,6 +149,55 @@ for mode in kind missing_amount fee_amount fee_history fee_payoff fee_unknown fe
   printf '%s\n' "$rc" > "$out.java.status"
   for stream in stdout stderr status; do diff -u "$out.native.$stream" "$out.java.$stream"; done
 done
+```
+
+### Event amount matrix (PR #58 review)
+
+The numeric states are exact integer `1`, exact decimal `0.12500000000000001`, and binary64 `1.25e-1`; Money is USD 25.00 and the string is `"1"`. Native and Java matched stdout, stderr, and exit status in all 32 matrix cells and four chained cases (15 successes, 21 refusals). Successful cases exit 0 with empty stderr and print state (including rate), history, and a later payoff quote. Refusals exit 1 with empty stdout.
+
+| Kind | Absent | Nothing | Unknown | String | Integer | Decimal | Binary64 | Money |
+|---|---|---|---|---|---|---|---|---|
+| `payment` | A | B | A | B | B | B | B | Applied; 25.00 paid to interest |
+| `fee` | Unknown fees and total | C | Unknown fees and total | Text fees and total | D | D | D | Money fees and total |
+| `rate_change` | Unknown rate | Nothing rate | Unknown rate | Text rate | Integer rate | Decimal rate | Binary64 rate | Money rate |
+| Unrecognized kind | E | E | E | E | E | E | E | E |
+
+Diagnostics (all in `stdlib/lending.bas`):
+
+- **A** — 1003 at `222:9`: `unknown cannot be used as a condition`.
+- **B** — 1003 at `222:14`: `money comparison requires money values`.
+- **C** — 1003 at `258:47`: `cannot use '+' between money and nothing`.
+- **D** — 1003 at `258:47`: `cannot use '+' between money and a plain number; money needs a currency -- write {USD}"0.00" rather than 0`.
+- **E** — 2000 at `270:25`: `lending.apply: unknown event kind unrecognized -- use payment, fee or rate_change`.
+
+In the four additional cases, an initial absent fee makes fees unknown. A subsequent Money or text payment refuses with A. A subsequent text fee changes the fees to `unknown1` and the total to `10200.00unknown1`; a subsequent `nothing` fee leaves the fees and total unknown. The first history row retains its unknown fees even when later fees become text. A rate change in the last event does not affect subsequent quote accrual: the native quote uses the original loan rate.
+
+With `fixture`, `run`, and `cp` set as above, reproduce all 36 comparisons from the checkout root:
+
+```sh
+compare_matrix() {
+  out=$run/$1-$2-$3
+  rc=0
+  GBASIC_PATH=stdlib ./gbasic "$fixture" "$@" > "$out.native.stdout" 2> "$out.native.stderr" || rc=$?
+  printf '%s\n' "$rc" > "$out.native.status"
+  GBASIC_PATH=stdlib ./gbasic --json-diagnostics "$fixture" "$@" \
+    > /dev/null 2> "$out.native.json" || :
+  rc=0
+  (cd "$run" && env -u JDK_JAVA_OPTIONS java -cp "$cp" \
+    'org.gbasic.migration.stdlib.LendingEventParityTest$Caller' "$@") \
+    > "$out.java.stdout" 2> "$out.java.stderr" || rc=$?
+  printf '%s\n' "$rc" > "$out.java.status"
+  for stream in stdout stderr status; do diff -u "$out.native.$stream" "$out.java.$stream" || return; done
+}
+for kind in payment fee rate_change unrecognized; do
+  for amount in missing nothing unknown string integer decimal binary64 money; do
+    compare_matrix matrix "$kind" "$amount" || exit 1
+  done
+done
+compare_matrix matrix_after_unknown_fee payment money &&
+compare_matrix matrix_after_unknown_fee payment string &&
+compare_matrix matrix_after_unknown_fee fee string &&
+compare_matrix matrix_after_unknown_fee fee nothing
 ```
 
 ## Remaining gaps and rollback
