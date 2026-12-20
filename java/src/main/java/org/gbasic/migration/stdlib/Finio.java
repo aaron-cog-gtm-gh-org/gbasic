@@ -342,13 +342,41 @@ public final class Finio {
     public record Adapter(String id, List<?> revisions, Function<Raw, Map<String, Object>> recognise,
                           BiFunction<Source, Object, Map<String, Object>> read, Function<Document, List<Map<String, Object>>> validate,
                           Function<Document, Map<String, Object>> write, Function<Document, Map<String, Object>> classifyWrite,
-                          Map<String, Object> registryEntry, boolean byteFidelity, boolean semanticFidelity) {
+                          Map<String, Object> registryEntry, boolean byteFidelity, boolean semanticFidelity,
+                          DocumentOperations documentOperations) {
+        public Adapter(String id, List<?> revisions, Function<Raw, Map<String, Object>> recognise,
+                       BiFunction<Source, Object, Map<String, Object>> read, Function<Document, List<Map<String, Object>>> validate,
+                       Function<Document, Map<String, Object>> write, Function<Document, Map<String, Object>> classifyWrite,
+                       Map<String, Object> registryEntry, boolean byteFidelity, boolean semanticFidelity) {
+            this(id, revisions, recognise, read, validate, write, classifyWrite, registryEntry, byteFidelity, semanticFidelity,
+                    new DocumentOperations(typedDocument(validate), typedDocument(write), typedDocument(classifyWrite)));
+        }
+
         public Adapter(String id, List<?> revisions, Function<Raw, Map<String, Object>> recognise,
                        BiFunction<Source, Object, Map<String, Object>> read, Function<Document, List<Map<String, Object>>> validate,
                        Function<Document, Map<String, Object>> write, Function<Document, Map<String, Object>> classifyWrite,
                        Map<String, Object> registryEntry, boolean byteFidelity) {
             this(id, revisions, recognise, read, validate, write, classifyWrite, registryEntry, byteFidelity, false);
         }
+
+        public Adapter withDocuments(Function<Object, List<Map<String, Object>>> validate,
+                              Function<Object, Map<String, Object>> write,
+                              Function<Object, Map<String, Object>> classifyWrite) {
+            return new Adapter(id, revisions, recognise, read, this.validate, this.write, this.classifyWrite,
+                    registryEntry, byteFidelity, semanticFidelity, new DocumentOperations(validate, write, classifyWrite));
+        }
+    }
+
+    public record DocumentOperations(Function<Object, List<Map<String, Object>>> validate,
+                                     Function<Object, Map<String, Object>> write,
+                                     Function<Object, Map<String, Object>> classifyWrite) {}
+
+    private static <T> Function<Object, T> typedDocument(Function<Document, T> callback) {
+        if (callback == null) return null;
+        return doc -> {
+            if (doc instanceof Document d) return callback.apply(d);
+            throw site(916, 5).error(1003, "this Java adapter requires a typed Finio.Document");
+        };
     }
 
     public static Adapter adapter(Adapter adapter) {
@@ -408,6 +436,35 @@ public final class Finio {
 
     public record Document(String adapter, Object revision, String classification, List<?> reasons, Source source,
                            Object records, Object entities, Object loss, boolean byteFidelity) {}
+
+    static Object documentField(Object doc, String key, GbOps.Site field, GbOps.Site statement) {
+        if (doc instanceof Document d) {
+            return switch (key) {
+                case "records" -> d.records;
+                case "entities" -> d.entities;
+                case "source" -> d.source;
+                case "adapter" -> d.adapter;
+                case "revision" -> d.revision;
+                default -> throw new IllegalArgumentException(key);
+            };
+        }
+        return GbOps.field(doc, key, field, statement);
+    }
+
+    static Object sourceField(Object source, String key, GbOps.Site field, GbOps.Site statement) {
+        if (source instanceof Source s) {
+            return switch (key) {
+                case "text" -> s.text;
+                case "terminators" -> s.terminators;
+                default -> throw new IllegalArgumentException(key);
+            };
+        }
+        return GbOps.field(source, key, field, statement);
+    }
+
+    static Object documentSourceText(Object doc, GbOps.Site source, GbOps.Site text, GbOps.Site statement) {
+        return sourceField(documentField(doc, "source", source, statement), "text", text, statement);
+    }
 
     public static Document readText(Registry registry, Raw text, Map<String, Object> options) {
         return readTextValue(registry, text, options);
@@ -520,12 +577,20 @@ public final class Finio {
     public static List<String> writeClassifications() { return List.of("representable", "lossy", "impossible"); }
 
     public static Map<String, Object> classifyWrite(Registry registry, Document doc) {
-        var a = findAdapter(registry, doc.adapter);
-        if (a.classifyWrite == null) return Map.of("classification", "representable", "losses", List.of(), "impossible", List.of(),
-                "why", "adapter '" + doc.adapter + "' does not classify writes, so nothing is known to be lost");
-        var c = dispatch("classify_write", 974, 5, () -> a.classifyWrite.apply(doc));
-        if (!writeClassifications().contains(c.get("classification"))) throw fail("finio.classify_write", "adapter '" + doc.adapter
-                + "' answered '" + c.get("classification") + "', which is not one of " + String.join(", ", writeClassifications()));
+        return classifyWrite((Object) registry, doc);
+    }
+
+    public static Map<String, Object> classifyWrite(Object registry, Object doc) {
+        Object id = documentField(doc, "adapter", site(968, 30), site(968, 5));
+        var a = findAdapterValue(registry, id);
+        var callback = a.documentOperations.classifyWrite;
+        if (callback == null) return Map.of("classification", "representable", "losses", List.of(), "impossible", List.of(),
+                "why", "adapter '" + a.id + "' does not classify writes, so nothing is known to be lost");
+        var c = dispatch("classify_write", 974, 5, () -> callback.apply(doc));
+        Object classification = GbOps.field(c, "classification", site(975, 49), site(975, 9));
+        if (!writeClassifications().contains(classification)) throw errorAt("finio.classify_write: adapter '" + a.id
+                + "' answered '" + GbPrint.format(classification) + "', which is not one of "
+                + String.join(", ", writeClassifications()), 976, 9);
         return c;
     }
 
@@ -533,27 +598,62 @@ public final class Finio {
 
     public static Written writeText(Registry registry, Document doc) { return writeText(registry, doc, false); }
     public static Written writeText(Registry registry, Document doc, boolean allowLossy) {
-        String label = "finio.write_text";
-        var a = findAdapter(registry, doc.adapter);
-        if (a.write == null) throw fail(label, "adapter '" + doc.adapter + "' declares no writer");
-        var c = dispatch("write_text", 996, 5, () -> classifyWrite(registry, doc));
+        return written(writeText((Object) registry, doc, allowLossy));
+    }
+
+    public static Map<String, Object> writeText(Object registry, Object doc) {
+        return writeText(registry, doc, false);
+    }
+
+    public static Map<String, Object> writeText(Object registry, Object doc, Object allowLossy) {
+        Object id = documentField(doc, "adapter", site(992, 30), site(992, 5));
+        var a = findAdapterValue(registry, id);
+        var callback = a.documentOperations.write;
+        if (callback == null) throw errorAt("finio.write_text: adapter '" + a.id + "' declares no writer", 994, 9);
+        var c = classifyWrite(registry, doc);
         String classification = (String) c.get("classification");
-        if (classification.equals("impossible")) throw fail(label, "this document CANNOT be written as " + doc.adapter + " -- "
-                + c.get("why") + ". There is no override: the target format does not carry it.");
-        if (classification.equals("lossy") && !allowLossy) throw fail(label, "writing this document as " + doc.adapter
-                + " would LOSE information -- " + c.get("why") + ". Pass allow_lossy to write it anyway; the loss is reported either way.");
-        var out = dispatch("write_text", 1007, 5, () -> a.write.apply(doc));
-        if (!out.containsKey("text")) throw fail(label, "adapter '" + doc.adapter + "' returned no text");
-        return new Written(raw(out.get("text")), out.getOrDefault("loss", List.of()), classification, doc.adapter, doc.revision, a.byteFidelity);
+        if (classification.equals("impossible")) throw errorAt("finio.write_text: this document CANNOT be written as " + a.id + " -- "
+                + c.get("why") + ". There is no override: the target format does not carry it.", 998, 9);
+        if (classification.equals("lossy") && GbOps.condition(
+                GbOps.compare(GbOps.Comparison.NE, allowLossy, true, site(1001, 46)), site(1001, 5))) {
+            throw errorAt("finio.write_text: writing this document as " + a.id + " would LOSE information -- " + c.get("why")
+                    + ". Pass allow_lossy to write it anyway; the loss is reported either way.", 1002, 9);
+        }
+        var out = dispatch("write_text", 1007, 5, () -> callback.apply(doc));
+        if (!out.containsKey("text")) throw errorAt("finio.write_text: adapter '" + a.id + "' returned no text", 1009, 9);
+        return Map.of("text", out.get("text"), "loss", out.getOrDefault("loss", List.of()), "classification", classification,
+                "adapter", a.id, "revision", documentField(doc, "revision", site(1015, 27), site(1011, 5)),
+                "byte_fidelity", a.byteFidelity);
+    }
+
+    private static Written written(Map<String, Object> result) {
+        return new Written(raw(result.get("text")), result.get("loss"), (String) result.get("classification"),
+                (String) result.get("adapter"), result.get("revision"), (boolean) result.get("byte_fidelity"));
     }
 
     public static Written writeFile(Registry registry, Document doc, Path path) throws FileException { return writeFile(registry, doc, path, false); }
     public static Written writeFile(Registry registry, Document doc, Path path, boolean allowLossy) throws FileException {
-        var out = dispatch("write_file", 1023, 5, () -> writeText(registry, doc, allowLossy));
+        return written(writeFile((Object) registry, doc, path, allowLossy));
+    }
+
+    public static Map<String, Object> writeFile(Object registry, Object doc, Object path) throws FileException {
+        return writeFile(registry, doc, path, false);
+    }
+
+    public static Map<String, Object> writeFile(Object registry, Object doc, Object path, Object allowLossy) throws FileException {
+        var out = writeText(registry, doc, allowLossy);
+        Path file;
+        if (path instanceof Path p) file = p;
+        else if (path instanceof String s) file = Path.of(s);
+        else throw site(1024, 5).error(1003, "file modifier expects a path string");
+        Object text = out.get("text");
+        if (!(text instanceof Raw || text instanceof String)) {
+            throw site(1025, 5).error(1004, "write expects a path string or file reference, and the text to write");
+        }
         try {
-            Files.write(path, out.text.bytes);
+            Files.write(file, text instanceof Raw r ? r.bytes : ((String) text).getBytes(UTF_8));
         } catch (IOException error) {
-            throw new FileException("could not write file", 1025, path, fileReason(error), error);
+            throw new FileException("could not write file", 1025, file, fileReason(error), error);
         }
         return out;
     }
@@ -686,26 +786,15 @@ public final class Finio {
     }
 
     public static List<Map<String, Object>> validate(Object registry, Object doc) {
-        Object adapterId;
-        if (doc instanceof Document d) {
-            adapterId = d.adapter;
-        } else {
-            adapterId = GbOps.field(doc, "adapter", site(916, 30), site(916, 5));
-        }
+        Object adapterId = documentField(doc, "adapter", site(916, 30), site(916, 5));
         Adapter adapter = findAdapterValue(registry, adapterId);
-        if (adapter.validate == null) {
+        var callback = adapter.documentOperations.validate;
+        if (callback == null) {
             throw errorAt("finio.validate: adapter '" + GbPrint.format(adapterId)
                     + "' declares no validator, so it cannot say whether this source conforms -- an empty issue list would claim that it does",
                     923, 9);
         }
-        List<Map<String, Object>> issues;
-        if (doc instanceof Document d) {
-            issues = dispatch("validate", 926, 5, () -> adapter.validate.apply(d));
-        } else if ("aba.nacha".equals(adapter.id)) {
-            issues = dispatch("validate", 926, 5, () -> FinioNacha.validateDoc(doc));
-        } else {
-            throw site(926, 5).error(1003, "field access expects a record");
-        }
+        var issues = dispatch("validate", 926, 5, () -> callback.apply(doc));
         for (var issue : issues) {
             check(issue, "finio.validate issue", "code severity message record concept expected found");
             required(issue, "finio.validate issue", "code severity message");

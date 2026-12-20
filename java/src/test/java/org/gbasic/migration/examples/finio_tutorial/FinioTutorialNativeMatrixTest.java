@@ -96,6 +96,8 @@ class FinioTutorialNativeMatrixTest {
                 System.setErr(capture);
                 if (id.startsWith("malformed.")) {
                     fixture = createMalformedFixture(id, argToken);
+                } else if (method.equals("document")) {
+                    fixture = tempDir.resolve(id);
                 }
                 actStdout = invoke(method, argToken, baseDoc, fixture) + "\n";
             } catch (GbRuntimeException ex) {
@@ -106,7 +108,8 @@ class FinioTutorialNativeMatrixTest {
                 actCol = ex.column();
                 actMessage = normalize(ex.getMessage(), fixture);
                 GbRuntimeException diagEx = ex.addCallerFrame(
-                        new GbRuntimeException.Frame("main", null, "<matrix caller>", method.equals("review") ? 13 : 15, 1));
+                        new GbRuntimeException.Frame("main", null, "<matrix caller>",
+                                method.equals("review") ? 13 : method.equals("document") ? documentCallerLine(argToken) : 15, 1));
                 actStderr = normalize(diagEx.diagnostic(), fixture) + "\n";
             } catch (GbError ex) {
                 actExit = 1;
@@ -165,13 +168,14 @@ class FinioTutorialNativeMatrixTest {
             throw new AssertionError(sb.toString());
         }
         assertEquals(0, rawExceptions);
-        assertEquals(586, rows.size());
+        assertEquals(866, rows.size());
     }
 
     @SuppressWarnings("unchecked")
     private String invoke(String method, String argToken, Finio.Document baseDoc, Path fixture) throws Exception {
         Object val = value(argToken);
         return switch (method) {
+            case "document" -> invokeDocument(argToken, fixture);
             case "review" -> GbPrint.format(review(argToken, baseDoc));
             case "set_field_pos0" -> {
                 Object r = FinioNacha.setField(val, GbNumber.integer(2), "individual_name", "ALICE MERCER          ");
@@ -498,6 +502,94 @@ class FinioTutorialNativeMatrixTest {
             default -> throw new IllegalStateException("Unknown malformed kind: " + kind);
         }
         return fixture;
+    }
+
+    private static int documentCallerLine(String token) {
+        String shape = token.split(":")[1];
+        return switch (shape) {
+            case "typical", "missing_revision", "wrong_records", "wrong_entities", "empty_entities",
+                    "wrong_nested_collection", "wrong_nested_item", "wrong_nested_detail", "wrong_source",
+                    "empty_source", "non_string_text" -> 15;
+            default -> 14;
+        };
+    }
+
+    private static String invokeDocument(String token, Path fixture) throws Exception {
+        String[] parts = token.split(":");
+        String format = parts[0], shape = parts[1], op = parts[2];
+        String adapter = switch (format) {
+            case "nacha" -> "aba.nacha";
+            case "camt" -> "iso20022.camt053";
+            case "pain" -> "iso20022.pain001";
+            default -> format;
+        };
+        String collection = switch (format) {
+            case "nacha" -> "batches";
+            case "pain" -> "blocks";
+            case "bai2" -> "groups";
+            default -> "statements";
+        };
+        var entities = new LinkedHashMap<String, Object>();
+        entities.put(collection, List.of());
+        if (List.of("nacha", "pain", "bai2").contains(format)) entities.put("header", UNKNOWN);
+        if (format.equals("nacha")) entities.put("control", UNKNOWN);
+        if (format.equals("bai2")) entities.put("trailer", UNKNOWN);
+        var doc = new LinkedHashMap<String, Object>();
+        doc.put("adapter", adapter);
+        doc.put("revision", "probe");
+        doc.put("records", List.of());
+        doc.put("entities", entities);
+        doc.put("source", Map.of("text", "<Document/>", "terminators", List.of()));
+        switch (shape) {
+            case "empty" -> doc.clear();
+            case "adapter_only" -> doc.keySet().retainAll(List.of("adapter", "revision"));
+            case "wrong_records" -> doc.put("records", false);
+            case "wrong_entities" -> doc.put("entities", false);
+            case "empty_entities" -> doc.put("entities", Map.of());
+            case "wrong_nested_collection" -> entities.put(collection, false);
+            case "wrong_nested_item" -> entities.put(collection, List.of(false));
+            case "wrong_nested_detail" -> entities.put(collection, List.of(switch (format) {
+                case "nacha" -> Map.of("header", 0, "control", UNKNOWN, "entries", false);
+                case "camt" -> Map.of("statement", 0);
+                case "pain" -> Map.of("payment_info", 0);
+                case "bai2" -> Map.of("trailer", UNKNOWN);
+                case "ofx" -> Map.of("transactions", List.of(0), "period", UNKNOWN);
+                default -> throw new IllegalArgumentException(format);
+            }));
+            case "wrong_source" -> doc.put("source", false);
+            case "empty_source" -> doc.put("source", Map.of());
+            case "non_string_text" -> doc.put("source", Map.of("text", false, "terminators", List.of()));
+            case "missing_revision" -> doc.remove("revision");
+            case "typical" -> {
+                String path = switch (format) {
+                    case "nacha" -> "nacha/bad_total.ach";
+                    case "camt" -> "camt/bad_balance.xml";
+                    case "pain" -> "pain/bad_block_sum.xml";
+                    case "bai2" -> "bai2/bad_total.bai";
+                    case "ofx" -> "ofx/duplicate_fitid.ofx";
+                    default -> throw new IllegalArgumentException(format);
+                };
+                var typed = Finio.readFile(REG, REPO_ROOT.resolve("tests/finio/" + path), Map.of());
+                doc.put("revision", typed.revision());
+                doc.put("records", typed.records());
+                doc.put("entities", typed.entities());
+                doc.put("source", Map.of("text", typed.source().text(), "terminators", typed.source().terminators(),
+                        "framing", typed.source().framing(), "record_terminator", typed.source().recordTerminator()));
+            }
+            case "minimal" -> { }
+            default -> throw new IllegalArgumentException(shape);
+        }
+        return switch (op) {
+            case "validate" -> String.join(",", Finio.validate(REG, doc).stream().map(i -> (String) i.get("code")).toList());
+            case "classify" -> (String) Finio.classifyWrite(REG, doc).get("classification");
+            case "write_text" -> Finio.writeText(REG, doc, true).get("text").toString();
+            case "write_file" -> {
+                var actual = Finio.writeFile(REG, doc, fixture, true).get("text").toString();
+                assertEquals(actual, Files.readString(fixture));
+                yield actual;
+            }
+            default -> throw new IllegalArgumentException(op);
+        };
     }
 
     private static Object value(String token) {

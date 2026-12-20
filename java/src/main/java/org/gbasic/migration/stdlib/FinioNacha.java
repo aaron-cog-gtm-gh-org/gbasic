@@ -518,7 +518,7 @@ public final class FinioNacha {
     public static List<Map<String, Object>> validateDoc(Object doc) {
         List<Map<String, Object>> issues = new ArrayList<>();
         Object recsValue = doc instanceof Finio.Document d ? d.records()
-                : GbOps.field(doc, "records", nachaSite(743, 16), nachaSite(743, 5));
+                : GbOps.field(doc, "records", nachaSite(743, 15), nachaSite(743, 5));
         int n = GbOps.count(recsValue, nachaSite(744, 5));
         List<Finio.Raw> raws = new ArrayList<>(n);
 
@@ -1055,7 +1055,7 @@ public final class FinioNacha {
                 FinioNacha::writeDoc,
                 null,
                 registryEntry(),
-                true));
+                true).withDocuments(FinioNacha::validateDoc, FinioNacha::writeDoc, null));
     }
 
     private static String byteSlice(byte[] bytes, int offset, int length) {

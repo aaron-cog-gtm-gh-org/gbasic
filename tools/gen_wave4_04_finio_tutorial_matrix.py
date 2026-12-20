@@ -488,6 +488,60 @@ def build_cases():
         )
 
 
+    yield from document_cases()
+
+
+def document_cases():
+    formats = (
+        ("nacha", "aba.nacha", "nacha/bad_total.ach", "header: unknown, control: unknown, batches: []", "batches"),
+        ("camt", "iso20022.camt053", "camt/bad_balance.xml", "statements: []", "statements"),
+        ("pain", "iso20022.pain001", "pain/bad_block_sum.xml", "header: unknown, blocks: []", "blocks"),
+        ("bai2", "bai2", "bai2/bad_total.bai", "header: unknown, trailer: unknown, groups: []", "groups"),
+        ("ofx", "ofx", "ofx/duplicate_fitid.ofx", "statements: []", "statements"),
+    )
+    for fmt, adapter, path, entities, collection in formats:
+        shapes = {
+            "empty": "{}",
+            "adapter_only": f'{{adapter: "{adapter}", revision: "probe"}}',
+            "minimal": (f'{{adapter: "{adapter}", revision: "probe", records: [], entities: {{{entities}}}, '
+                        'source: {text: "<Document/>", terminators: []}}'),
+            "wrong_records": "d\nd.records = false",
+            "wrong_entities": "d\nd.entities = false",
+            "empty_entities": "d\nd.entities = {}",
+            "wrong_nested_collection": f"d\nd.entities.{collection} = false",
+            "wrong_nested_item": f"d\nd.entities.{collection} = [false]",
+            "wrong_nested_detail": {
+                "nacha": "d\nd.entities.batches = [{header: 0, control: unknown, entries: false}]",
+                "camt": "d\nd.entities.statements = [{statement: 0}]",
+                "pain": "d\nd.entities.blocks = [{payment_info: 0}]",
+                "bai2": "d\nd.entities.groups = [{trailer: unknown}]",
+                "ofx": "d\nd.entities.statements = [{transactions: [0], period: unknown}]",
+            }[fmt],
+            "wrong_source": "d\nd.source = false",
+            "empty_source": "d\nd.source = {}",
+            "non_string_text": "d\nd.source.text = false",
+            "missing_revision": "{adapter: d.adapter, records: d.records, entities: d.entities, source: d.source}",
+            "typical": ("{adapter: t.adapter, revision: t.revision, records: t.records, entities: t.entities, "
+                        "source: {text: t.source.text, terminators: t.source.terminators}}"),
+        }
+        minimal = shapes["minimal"]
+        ops = {
+            "validate": 'print join(finio.validate(reg, d).code, ",")',
+            "classify": 'print finio.classify_write(reg, d).classification',
+            "write_text": 'print finio.write_text(reg, d, true).text',
+            "write_file": 'print finio.write_file(reg, d, "@fixture@", true).text',
+        }
+        for shape, expr in shapes.items():
+            expr = expr.replace("d\nd.", minimal + "\nd.", 1)
+            prep = (
+                f't = finio.read_file(reg, "tests/finio/{path}", {{}})\n'
+                if shape == "typical" else (f"d = {minimal}\n" if shape == "missing_revision" else "")
+            )
+            for op, expression in ops.items():
+                token = f"{fmt}:{shape}:{op}"
+                yield f"document.{fmt}.{shape}.{op}", "document", token, prep + "d = " + expr + "\n" + expression
+
+
 def populate_malformed_fixture(fixture: Path, kind: str):
     payroll = (ROOT / "tests/finio/nacha/payroll.ach").read_bytes()
     if kind == "bom":
