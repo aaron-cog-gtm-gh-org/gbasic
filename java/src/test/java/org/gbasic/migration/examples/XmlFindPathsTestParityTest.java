@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.List;
 
 import org.gbasic.migration.runtime.GbXml;
+import org.gbasic.migration.runtime.GbXmlException;
 import org.junit.jupiter.api.Test;
 
 import static org.gbasic.migration.examples.XmlExampleTestSupport.capture;
@@ -37,7 +38,7 @@ class XmlFindPathsTestParityTest {
     void pathV03MissesHaveNoNodesOrText() {
         var root = GbXml.parse(XmlFindPathsTest.SOURCE);
         for (String path : List.of("n", "s/q", "", "///")) {
-            assertNull(GbXml.find(root, path));
+            assertTrue(GbXml.isUnknown(GbXml.find(root, path)));
             assertEquals(List.of(), GbXml.findAll(root, path));
         }
         assertEquals("", XmlFindPathsTest.texts(List.of()));
@@ -59,8 +60,8 @@ class XmlFindPathsTestParityTest {
     @Test
     void pathV05CountsMultibytePathsInBytes() {
         var root = GbXml.parse(XmlFindPathsTest.SOURCE);
-        var error = assertThrows(GbXml.XmlException.class, () -> GbXml.findAll(root, "é".repeat(512)));
-        assertEquals(5001, error.code());
+        var error = assertThrows(GbXmlException.class, () -> GbXml.findAll(root, "é".repeat(512)));
+        assertEquals(5001, error.errorCode());
         assertEquals("xml.find_all: the path is 1024 bytes, and a path may be at most 1023", error.getMessage());
     }
 }

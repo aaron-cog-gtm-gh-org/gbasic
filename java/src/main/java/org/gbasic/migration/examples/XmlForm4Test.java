@@ -9,6 +9,7 @@ import java.nio.file.Path;
 
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbXml;
+import org.gbasic.migration.runtime.GbXmlException;
 
 public final class XmlForm4Test {
     static final String FIXTURE = "examples/fixtures/edgar/form4_sample.xml";
@@ -47,7 +48,7 @@ public final class XmlForm4Test {
             String code = textAt(transaction, "transactionCoding/transactionCode");
             String shares = textAt(transaction, "transactionAmounts/transactionShares/value");
             Object priceNode = GbXml.find(transaction, "transactionAmounts/transactionPricePerShare/value");
-            String price = priceNode == null ? "" : GbXml.text(priceNode);
+            String price = GbXml.isUnknown(priceNode) ? "" : GbXml.text(priceNode);
             GbPrint.print(out, "  txn" + i + " security=" + security + " code=" + code
                     + " shares=" + shares + " price=[" + price + "]");
         }
@@ -60,15 +61,15 @@ public final class XmlForm4Test {
     static void printAbsences(PrintStream out, Object doc) {
         var record = GbXml.parse("<rec id='42' kind='sale'><n>x</n></rec>");
         GbPrint.print(out, "attr_id=" + GbXml.attr(record, "id") + " attr_kind=" + GbXml.attr(record, "kind"));
-        GbPrint.print(out, "attr_missing_unknown=" + (GbXml.attr(record, "absent") == null));
+        GbPrint.print(out, "attr_missing_unknown=" + GbXml.isUnknown(GbXml.attr(record, "absent")));
         GbPrint.print(out, "attr_default=" + GbXml.attr(record, "absent", "none"));
 
-        GbPrint.print(out, "find_miss_unknown=" + (GbXml.find(doc, "no/such/path") == null));
+        GbPrint.print(out, "find_miss_unknown=" + GbXml.isUnknown(GbXml.find(doc, "no/such/path")));
         GbPrint.print(out, "find_all_miss_empty=" + GbXml.findAll(doc, "no/such/path").size());
         String message = "";
         try {
             textAt(doc, "nope");
-        } catch (GbXml.XmlException error) {
+        } catch (GbXmlException error) {
             message = error.getMessage();
         }
         GbPrint.print(out, "text_of_unknown_raises=" + message.contains("xml.text was given unknown"));

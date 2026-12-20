@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbXml;
+import org.gbasic.migration.runtime.GbXmlException;
 
 public final class XmlFindPathsTest {
     static final String SOURCE = "<a><s><x>0</x></s><s><n>1</n><n>2</n></s><t><n>t</n></t>"
@@ -27,7 +28,7 @@ public final class XmlFindPathsTest {
             GbPrint.print(out, "find " + path + ": " + GbXml.text(GbXml.find(doc, path)));
         }
         for (String path : List.of("n", "s/q")) {
-            GbPrint.print(out, "find " + path + " misses: " + (GbXml.find(doc, path) == null));
+            GbPrint.print(out, "find " + path + " misses: " + GbXml.isUnknown(GbXml.find(doc, path)));
             GbPrint.print(out, "find_all " + path + ": " + GbXml.findAll(doc, path).size());
         }
         GbPrint.print(out, "//s//n//: " + texts(GbXml.findAll(doc, "//s//n//")));
@@ -35,7 +36,7 @@ public final class XmlFindPathsTest {
         printLimits(out, doc);
     }
 
-    static String texts(List<Object> matches) {
+    static String texts(List<?> matches) {
         var result = new StringBuilder();
         for (Object element : matches) {
             result.append('[').append(GbXml.text(element)).append(']');
@@ -58,7 +59,7 @@ public final class XmlFindPathsTest {
     static void printLimits(PrintStream out, Object doc) {
         GbPrint.print(out, "65 steps: " + errorMessage(() -> GbXml.find(doc, "s/".repeat(64) + "n")));
         GbPrint.print(out, "1024 bytes: " + errorMessage(() -> GbXml.findAll(doc, "x".repeat(1024))));
-        GbPrint.print(out, "64 steps: " + (GbXml.find(doc, "s/".repeat(63) + "n") == null));
+        GbPrint.print(out, "64 steps: " + GbXml.isUnknown(GbXml.find(doc, "s/".repeat(63) + "n")));
         GbPrint.print(out, "1023 bytes: " + GbXml.findAll(doc, "x".repeat(1023)).size());
     }
 
@@ -66,7 +67,7 @@ public final class XmlFindPathsTest {
         try {
             operation.run();
             return "";
-        } catch (GbXml.XmlException error) {
+        } catch (GbXmlException error) {
             return error.getMessage();
         }
     }

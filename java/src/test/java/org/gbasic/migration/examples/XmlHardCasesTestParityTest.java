@@ -9,6 +9,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 
 import org.gbasic.migration.runtime.GbXml;
+import org.gbasic.migration.runtime.GbXmlException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -66,7 +67,7 @@ class XmlHardCasesTestParityTest {
         Path invalid = Files.writeString(temp.resolve("invalid.xml"), "<r>");
         try (var out = new PrintStream(bytes, true, StandardCharsets.UTF_8)) {
             assertThrows(NoSuchFileException.class, () -> XmlHardCasesTest.run(out, temp.resolve("missing.xml")));
-            assertThrows(GbXml.XmlException.class, () -> XmlHardCasesTest.run(out, invalid));
+            assertThrows(GbXmlException.class, () -> XmlHardCasesTest.run(out, invalid));
         }
         assertEquals(0, bytes.size());
     }

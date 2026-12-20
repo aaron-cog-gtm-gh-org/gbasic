@@ -27,8 +27,8 @@ class GbXmlTest {
         assertEquals("urn:p", first.get("ns"));
         assertEquals(List.of("first", "second"), GbXml.findAll(root, "n").stream()
                 .map(n -> GbXml.attr(n, "id")).toList());
-        assertNull(GbXml.find(root, "p:n"));
-        assertNull(GbXml.find(root, "N"));
+        assertTrue(GbXml.isUnknown(GbXml.find(root, "p:n")));
+        assertTrue(GbXml.isUnknown(GbXml.find(root, "N")));
         assertEquals(root, GbXml.parse(GbXml.encode(root)));
     }
 
@@ -51,11 +51,11 @@ class GbXmlTest {
 
     @Test
     void strictXmlRefusesMalformedInputAndDoesNotExpandDeclaredEntities() {
-        assertEquals(5001, assertThrows(GbXml.XmlException.class, () -> GbXml.parse("<r>")).code());
+        assertEquals(5001, assertThrows(GbXmlException.class, () -> GbXml.parse("<r>")).errorCode());
         assertEquals("xml: the document contains an interior NUL, which XML forbids",
                 error(() -> GbXml.parse("<r>\0</r>")));
         assertEquals("<r/>", GbXml.encode(GbXml.parse("<!DOCTYPE r [<!ELEMENT r EMPTY>]><r/>")));
-        assertThrows(GbXml.XmlException.class,
+        assertThrows(GbXmlException.class,
                 () -> GbXml.parse("<!DOCTYPE r [<!ENTITY phrase 'sample'>]><r>&phrase;</r>"));
     }
 
@@ -69,10 +69,10 @@ class GbXmlTest {
         assertEquals("deep", GbXml.text(GbXml.find(root, "s/g/n")));
         assertEquals("1", GbXml.text(GbXml.find(root, "s/n")));
         for (String miss : List.of("", "///", "n", "s/q")) {
-            assertNull(GbXml.find(root, miss));
+            assertTrue(GbXml.isUnknown(GbXml.find(root, miss)));
             assertEquals(List.of(), GbXml.findAll(root, miss));
         }
-        assertNull(GbXml.find(GbPrint.Missing.UNKNOWN, "x".repeat(1024)));
+        assertTrue(GbXml.isUnknown(GbXml.find(GbPrint.Missing.UNKNOWN, "x".repeat(1024))));
         assertEquals(List.of(), GbXml.findAll(null, "x"));
     }
 
@@ -87,7 +87,7 @@ class GbXmlTest {
                 error(() -> GbXml.findAll(root, "é".repeat(512))));
         assertEquals("xml.find: the path is 1096 bytes, and a path may be at most 1023",
                 error(() -> GbXml.find(root, "s/".repeat(64) + "é".repeat(484))));
-        assertNull(GbXml.find(root, "s/".repeat(63) + "n"));
+        assertTrue(GbXml.isUnknown(GbXml.find(root, "s/".repeat(63) + "n")));
         assertEquals(List.of(), GbXml.findAll(root, "x".repeat(1023)));
     }
 
@@ -98,7 +98,7 @@ class GbXmlTest {
         var txns = GbXml.findAll(root, "nonDerivativeTable/nonDerivativeTransaction");
         assertEquals(2, txns.size());
         String price = "transactionAmounts/transactionPricePerShare/value";
-        assertNull(GbXml.find(txns.get(0), price));
+        assertTrue(GbXml.isUnknown(GbXml.find(txns.get(0), price)));
         assertEquals("296.42", GbXml.text(GbXml.find(txns.get(1), price)));
         assertEquals("\u00a0x\u00a0", GbXml.text(" \u00a0x\u00a0\t"));
         assertTrue(error(() -> GbXml.text(null)).startsWith("xml.text was given unknown"));
@@ -108,7 +108,7 @@ class GbXmlTest {
         var rec = GbXml.parse("<rec id='42' empty=''/>");
         assertEquals("42", GbXml.attr(rec, "id", "ignored"));
         assertEquals("", GbXml.attr(rec, "empty", "ignored"));
-        assertNull(GbXml.attr(rec, "ID"));
+        assertTrue(GbXml.isUnknown(GbXml.attr(rec, "ID")));
         assertEquals("none", GbXml.attr(rec, "missing", "none"));
         assertEquals(0, GbXml.attr(null, "absent", 0));
     }
@@ -165,12 +165,12 @@ class GbXmlTest {
     }
 
     private static String error(Runnable action) {
-        var error = assertThrows(GbXml.XmlException.class, action::run);
-        assertEquals(5001, error.code());
+        var error = assertThrows(GbXmlException.class, action::run);
+        assertEquals(5001, error.errorCode());
         return error.getMessage();
     }
 
-    private static List<String> texts(List<Object> nodes) {
+    private static List<String> texts(List<?> nodes) {
         return nodes.stream().map(GbXml::text).toList();
     }
 

@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.List;
 
 import org.gbasic.migration.runtime.GbXml;
+import org.gbasic.migration.runtime.GbXmlException;
 import org.junit.jupiter.api.Test;
 
 import static org.gbasic.migration.runtime.GoldenTestSupport.assertStdout;
@@ -49,6 +50,6 @@ class XmlEncodeTestParityTest {
     // examples/xml_encode_test.bas:4-7
     @Test
     void encV05InvalidInputDoesNotProduceAComparison() {
-        assertThrows(GbXml.XmlException.class, () -> XmlEncodeTest.roundtrips("<e>"));
+        assertThrows(GbXmlException.class, () -> XmlEncodeTest.roundtrips("<e>"));
     }
 }

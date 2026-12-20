@@ -42,12 +42,12 @@ final class GbHtml {
 
     static LinkedHashMap<String, Object> parse(String html) {
         if (html == null) {
-            throw new GbXml.XmlException("xml.parse_html expects a string");
+            throw new GbXmlException("xml.parse_html expects a string");
         }
         int nul = html.indexOf(0);
         String source = nul < 0 ? html : html.substring(0, nul);
         if (source.isEmpty()) {
-            throw new GbXml.XmlException("xml: could not parse HTML");
+            throw new GbXmlException("xml: could not parse HTML");
         }
         return new GbHtml(source).parse();
     }
@@ -91,7 +91,7 @@ final class GbHtml {
             }
         }
         if (root == null) {
-            throw new GbXml.XmlException("xml: HTML document has no root element");
+            throw new GbXmlException("xml: HTML document has no root element");
         }
         return root.record;
     }
@@ -279,12 +279,12 @@ final class GbHtml {
 
     private void text(String text) {
         if (root == null) {
-            if (GbXml.isWhitespace(text)) {
+            if (GbXml.isAllWhitespace(text)) {
                 return;
             }
             openRoot(new LinkedHashMap<>());
         }
-        if (top() == root && !hasBody && !GbXml.isWhitespace(text)) {
+        if (top() == root && !hasBody && !GbXml.isAllWhitespace(text)) {
             openBody();
             add("p", new LinkedHashMap<>(), false);
         }
@@ -313,7 +313,7 @@ final class GbHtml {
 
     private void add(String name, LinkedHashMap<String, Object> attrs, boolean closed) {
         if (open.size() >= GbXml.MAX_DEPTH) {
-            throw new GbXml.XmlException("xml: maximum nesting depth (" + GbXml.MAX_DEPTH + ") exceeded");
+            throw new GbXmlException("xml: maximum nesting depth (" + GbXml.MAX_DEPTH + ") exceeded");
         }
         Frame frame = new Frame(name, attrs);
         top().children.add(frame.record);

@@ -1,273 +1,742 @@
 package org.gbasic.migration.runtime;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.StringReader;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.parsers.ParserConfigurationException;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import javax.xml.stream.Location;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
-
-import org.w3c.dom.Element;
-import org.w3c.dom.Node;
-import org.xml.sax.InputSource;
-import org.xml.sax.SAXException;
-import org.xml.sax.SAXParseException;
-import org.xml.sax.helpers.DefaultHandler;
+import javax.xml.stream.events.EntityDeclaration;
 
 public final class GbXml {
     static final int MAX_DEPTH = 256;
+    private static final int MAX_PATH_BYTES = 1023;
+    private static final int MAX_PATH_STEPS = 64;
+    private static final Pattern UNDECLARED_ENTITY =
+            Pattern.compile("The entity \"([^\"]+)\" was referenced, but not declared\\.");
 
     private GbXml() {}
-
-    public static final class XmlException extends RuntimeException {
-        XmlException(String message) {
-            super(message);
-        }
-
-        private XmlException(String message, Throwable cause) {
-            super(message, cause);
-        }
-
-        public int code() {
-            return 5001;
-        }
-    }
-
-    public static LinkedHashMap<String, Object> parse(String xml) {
-        if (xml == null) {
-            throw new XmlException("xml.parse expects a string");
-        }
-        if (xml.indexOf(0) >= 0) {
-            throw new XmlException("xml: the document contains an interior NUL, which XML forbids");
-        }
-        try {
-            DocumentBuilderFactory factory = DocumentBuilderFactory.newDefaultInstance();
-            factory.setNamespaceAware(true);
-            factory.setCoalescing(true);
-            factory.setIgnoringComments(true);
-            factory.setXIncludeAware(false);
-            factory.setExpandEntityReferences(false);
-            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-            factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
-            factory.setAttribute("http://www.oracle.com/xml/jaxp/properties/maxElementDepth", MAX_DEPTH);
-            var builder = factory.newDocumentBuilder();
-            builder.setErrorHandler(new DefaultHandler() {
-                @Override
-                public void error(SAXParseException error) throws SAXException {
-                    throw error;
-                }
-
-                @Override
-                public void fatalError(SAXParseException error) throws SAXException {
-                    throw error;
-                }
-            });
-            Element element = builder.parse(new InputSource(new StringReader(xml))).getDocumentElement();
-            return fromDom(element, attributeOrder(xml));
-        } catch (SAXParseException error) {
-            throw new XmlException("xml: " + error.getMessage() + " (line " + error.getLineNumber()
-                    + ", column " + error.getColumnNumber() + ")", error);
-        } catch (SAXException | IOException | ParserConfigurationException | XMLStreamException error) {
-            throw new XmlException("xml: " + error.getMessage(), error);
-        }
-    }
-
-    // DOM's NamedNodeMap has no source-order contract.
-    private static Deque<List<String>> attributeOrder(String xml) throws XMLStreamException {
-        XMLInputFactory factory = XMLInputFactory.newDefaultFactory();
-        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
-        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        factory.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        Deque<List<String>> order = new ArrayDeque<>();
-        XMLStreamReader reader = factory.createXMLStreamReader(new StringReader(xml));
-        try {
-            while (reader.hasNext()) {
-                if (reader.next() != XMLStreamConstants.START_ELEMENT) {
-                    continue;
-                }
-                List<String> keys = new ArrayList<>();
-                for (int i = 0; i < reader.getNamespaceCount(); i++) {
-                    String prefix = reader.getNamespacePrefix(i);
-                    keys.add(prefix == null ? "xmlns" : "xmlns:" + prefix);
-                }
-                for (int i = 0; i < reader.getAttributeCount(); i++) {
-                    String prefix = reader.getAttributePrefix(i);
-                    String name = reader.getAttributeLocalName(i);
-                    keys.add(prefix == null || prefix.isEmpty() ? name : prefix + ":" + name);
-                }
-                order.addLast(keys);
-            }
-        } finally {
-            reader.close();
-        }
-        return order;
-    }
-
-    private static LinkedHashMap<String, Object> fromDom(Element element, Deque<List<String>> attributeOrder) {
-        LinkedHashMap<String, Object> attrs = new LinkedHashMap<>();
-        for (String key : attributeOrder.removeFirst()) {
-            attrs.put(key, element.getAttribute(key));
-        }
-        List<Object> children = new ArrayList<>();
-        boolean hasDirectText = false;
-        for (Node child = element.getFirstChild(); child != null; child = child.getNextSibling()) {
-            switch (child.getNodeType()) {
-                case Node.ELEMENT_NODE -> children.add(fromDom((Element) child, attributeOrder));
-                case Node.TEXT_NODE, Node.CDATA_SECTION_NODE -> {
-                    String value = child.getNodeValue();
-                    hasDirectText |= !isWhitespace(value);
-                    appendText(children, value);
-                }
-                case Node.ENTITY_REFERENCE_NODE -> throw new XmlException(
-                        "xml: a DTD-declared entity in text is not expanded: &" + child.getNodeName() + ";");
-                default -> { }
-            }
-        }
-        if (!hasDirectText) {
-            children.removeIf(child -> child instanceof String value && isWhitespace(value));
-        }
-        return element(element.getLocalName(), element.getTagName(), element.getNamespaceURI(), attrs, children);
-    }
-
-    static LinkedHashMap<String, Object> element(String name, String qname, String ns,
-            LinkedHashMap<String, Object> attrs, List<Object> children) {
-        LinkedHashMap<String, Object> element = new LinkedHashMap<>();
-        element.put("name", name);
-        element.put("qname", qname);
-        element.put("ns", ns == null ? GbPrint.Missing.NOTHING : ns);
-        element.put("attrs", attrs);
-        element.put("children", children);
-        return element;
-    }
 
     public static LinkedHashMap<String, Object> parseHtml(String html) {
         return GbHtml.parse(html);
     }
 
-    public static Object find(Object node, String path) {
-        List<Object> matches = findMatches(node, path, "find", true);
-        return matches.isEmpty() ? null : matches.get(0);
+    static LinkedHashMap<String, Object> element(String name, String qname, String ns,
+            Map<String, Object> attrs, List<Object> children) {
+        var record = new LinkedHashMap<String, Object>();
+        record.put("name", name);
+        record.put("qname", qname);
+        record.put("ns", (ns != null && !ns.isEmpty()) ? ns : GbPrint.Missing.NOTHING);
+        record.put("attrs", attrs);
+        record.put("children", children);
+        return record;
     }
 
-    public static List<Object> findAll(Object node, String path) {
-        return findMatches(node, path, "find_all", false);
-    }
-
-    private static List<Object> findMatches(Object node, String path, String verb, boolean firstOnly) {
-        if (path == null) {
-            throw new XmlException("xml." + verb + " path must be a string");
-        }
-        List<Object> matches = new ArrayList<>();
-        if (isElement(node)) {
-            List<String> steps = pathSteps(path, verb);
-            if (!steps.isEmpty()) {
-                walk((Map<?, ?>) node, steps, 0, firstOnly, matches);
+    static void appendText(List<Object> children, String text) {
+        if (!text.isEmpty()) {
+            int last = children.size() - 1;
+            if (last >= 0 && children.get(last) instanceof String prior) {
+                children.set(last, prior + text);
+            } else {
+                children.add(text);
             }
         }
-        return matches;
     }
 
-    private static List<String> pathSteps(String path, String verb) {
+    public static Path resolvePath(String path) {
+        Path p = Path.of(path);
+        if (p.isAbsolute() || Files.exists(p)) {
+            return p;
+        }
+        String repoRoot = System.getProperty("gbasic.repo.root");
+        if (repoRoot != null && !repoRoot.isEmpty()) {
+            return Path.of(repoRoot).resolve(p);
+        }
+        return p;
+    }
+
+    static XMLInputFactory newHardenedInputFactory() {
+        XMLInputFactory factory = XMLInputFactory.newInstance();
+        // Hardened defaults: no external entities, no network access, no DTD entity expansion in text.
+        // SUPPORT_DTD stays true so internal DTD declarations are recognized (allowing unused DTDs,
+        // internal attribute entity expansion, and explicit refusal of DTD entities in text), while
+        // IS_SUPPORTING_EXTERNAL_ENTITIES=false and a rejecting XMLResolver block all external/XXE access.
+        factory.setProperty(XMLInputFactory.IS_NAMESPACE_AWARE, Boolean.TRUE);
+        factory.setProperty(XMLInputFactory.IS_COALESCING, Boolean.FALSE);
+        factory.setProperty(XMLInputFactory.IS_REPLACING_ENTITY_REFERENCES, Boolean.FALSE);
+        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, Boolean.FALSE);
+        factory.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.TRUE);
+        factory.setXMLResolver((publicID, systemID, baseURI, namespace) -> {
+            throw new XMLStreamException("External entities are forbidden");
+        });
+        return factory;
+    }
+
+    static String dtdEntityRefusal(String prefix, int line, String entityName) {
+        if ("xml.read".equals(prefix)) {
+            return "xml.read: line " + line + " uses the entity &" + entityName
+                    + "; in text, which the document's DTD declares, and xml expands no DTD entity in text, "
+                    + "so its text would be lost; write the text in place of the entity";
+        }
+        return prefix + ": line " + line + " uses the entity &" + entityName
+                + "; in text, which the document's DTD declares, and xml expands no DTD entity in text "
+                + "(that is how XXE and billion-laughs attacks work), so its text would be lost; "
+                + "write the text in place of the entity";
+    }
+
+    static GbXmlException entityRefException(
+            String prefix, Set<String> declaredEntities, String entityName, Location loc) {
+        int line = loc != null ? loc.getLineNumber() : -1;
+        int col = loc != null ? loc.getColumnNumber() : -1;
+        if (declaredEntities.contains(entityName)) {
+            return new GbXmlException(dtdEntityRefusal(prefix, line, entityName));
+        }
+        if (line > 0) {
+            return new GbXmlException(
+                    "xml: Entity '" + entityName + "' not defined (line " + line + ", column " + col + ")");
+        }
+        return new GbXmlException("xml: Entity '" + entityName + "' not defined");
+    }
+
+    @SuppressWarnings("unchecked")
+    static void collectDeclaredEntities(XMLStreamReader sr, Set<String> declaredEntities) {
+        Object prop = sr.getProperty("javax.xml.stream.entities");
+        if (prop instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof EntityDeclaration decl && decl.getName() != null) {
+                    declaredEntities.add(decl.getName());
+                }
+            }
+        }
+    }
+
+    /**
+     * Reproduces libxml2's XML_PARSE_BIG_LINES line number reporting: libxml2 uses 65535 as a
+     * sentinel in its 16-bit node->line field and stores a 1-based offset in node->psvi, which
+     * shifts reported lines >= 65535 by +1 (see examples/xml_positions_test.bas:46 and .out:12).
+     */
+    static long libxml2Line(int line) {
+        return line >= 65535 ? (long) line + 1L : (long) line;
+    }
+
+    static GbXmlException translateStreamException(XMLStreamException e, String fallback) {
+        String raw = e.getMessage();
+        Location loc = e.getLocation();
+        int line = loc != null ? loc.getLineNumber() : -1;
+        int col = loc != null ? loc.getColumnNumber() : -1;
+        if (raw != null) {
+            Matcher m = UNDECLARED_ENTITY.matcher(raw);
+            if (m.find()) {
+                String entity = m.group(1);
+                if (line > 0) {
+                    return new GbXmlException(
+                            "xml: Entity '" + entity + "' not defined (line " + line + ", column " + col + ")", e);
+                }
+                return new GbXmlException("xml: Entity '" + entity + "' not defined", e);
+            }
+            if (line > 0) {
+                return new GbXmlException("xml: " + raw + " (line " + line + ", column " + col + ")", e);
+            }
+            return new GbXmlException("xml: " + raw, e);
+        }
+        return new GbXmlException(fallback, e);
+    }
+
+    static boolean isAllWhitespace(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (!isWhitespace(c)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean isWhitespace(char ch) {
+        return ch == ' ' || ch >= '\t' && ch <= '\r';
+    }
+
+    public static Map<String, Object> parse(String text) {
+        return parse(text, false, false);
+    }
+
+    public static Map<String, Object> parse(String text, boolean keepSpace) {
+        return parse(text, keepSpace, false);
+    }
+
+    public static Map<String, Object> parse(String text, Map<String, Object> options) {
+        boolean[] flags = parseOptions(options);
+        return parse(text, flags[0], flags[1]);
+    }
+
+    public static Map<String, Object> parseFile(String path) {
+        return parseFile(resolvePath(path), false, false);
+    }
+
+    public static Map<String, Object> parseFile(Path path) {
+        return parseFile(path, false, false);
+    }
+
+    public static Map<String, Object> parseFile(Path path, Map<String, Object> options) {
+        boolean[] flags = parseOptions(options);
+        return parseFile(path, flags[0], flags[1]);
+    }
+
+    private static boolean[] parseOptions(Map<String, Object> options) {
+        boolean keepSpace = false;
+        boolean wantPos = false;
+        if (options != null) {
+            for (Map.Entry<String, Object> entry : options.entrySet()) {
+                String k = entry.getKey();
+                if ("keep_space".equals(k)) {
+                    keepSpace = isTruthy(entry.getValue());
+                } else if ("positions".equals(k)) {
+                    wantPos = isTruthy(entry.getValue());
+                } else {
+                    throw new GbXmlException(
+                            "xml.parse: unknown option '" + k + "' (known: keep_space, positions)");
+                }
+            }
+        }
+        return new boolean[] {keepSpace, wantPos};
+    }
+
+    private static boolean isTruthy(Object value) {
+        if (value instanceof Boolean b) {
+            return b;
+        }
+        if (value == null || value == GbPrint.Missing.NOTHING || value == GbPrint.Missing.UNKNOWN) {
+            return false;
+        }
+        if (value instanceof Number n) {
+            return n.doubleValue() != 0.0;
+        }
+        if (value instanceof String s) {
+            return !s.isEmpty();
+        }
+        return true;
+    }
+
+    private static Map<String, Object> parseFile(Path path, boolean keepSpace, boolean wantPos) {
+        byte[] bytes;
+        try {
+            bytes = Files.readAllBytes(path);
+        } catch (IOException e) {
+            throw new GbXmlException("xml: could not read file as XML", e);
+        }
+        return parseBytes(bytes, keepSpace, wantPos);
+    }
+
+    private static Map<String, Object> parse(String text, boolean keepSpace, boolean wantPos) {
+        if (text == null) {
+            throw new GbXmlException("xml.parse expects a string");
+        }
+        if (text.indexOf(0) >= 0) {
+            throw new GbXmlException("xml: the document contains an interior NUL, which XML forbids");
+        }
+        return parseBytes(text.getBytes(StandardCharsets.UTF_8), keepSpace, wantPos);
+    }
+
+    private static Map<String, Object> parseBytes(byte[] bytes, boolean keepSpace, boolean wantPos) {
+        XMLInputFactory factory = newHardenedInputFactory();
+        XMLStreamReader sr = null;
+        Set<String> declaredEntities = new HashSet<>();
+        try {
+            sr = factory.createXMLStreamReader(new ByteArrayInputStream(bytes), "UTF-8");
+            while (sr.hasNext()) {
+                int type = sr.next();
+                if (type == XMLStreamConstants.DTD) {
+                    collectDeclaredEntities(sr, declaredEntities);
+                } else if (type == XMLStreamConstants.START_ELEMENT) {
+                    List<ByteRange> ranges = wantPos ? scanByteRanges(bytes) : null;
+                    int[] rangeIdx = new int[] {0};
+                    Map<String, Object> root = readElement(
+                            sr, 1, keepSpace, wantPos, bytes, ranges, rangeIdx, declaredEntities);
+                    // Drain trailing tokens to ensure document well-formedness past root
+                    while (sr.hasNext()) {
+                        sr.next();
+                    }
+                    return root;
+                }
+            }
+            throw new GbXmlException("xml: document has no root element");
+        } catch (XMLStreamException e) {
+            throw translateStreamException(e, "xml: document is not well-formed");
+        } finally {
+            if (sr != null) {
+                try {
+                    sr.close();
+                } catch (XMLStreamException ignored) {
+                    // ignore
+                }
+            }
+        }
+    }
+
+    private static Map<String, Object> readElement(
+            XMLStreamReader sr,
+            int depth,
+            boolean keepSpace,
+            boolean wantPos,
+            byte[] bytes,
+            List<ByteRange> ranges,
+            int[] rangeIdx,
+            Set<String> declaredEntities)
+            throws XMLStreamException {
+        if (depth > MAX_DEPTH) {
+            throw new GbXmlException("xml: maximum nesting depth (" + MAX_DEPTH + ") exceeded");
+        }
+        int myIdx = wantPos ? rangeIdx[0]++ : -1;
+        int line = sr.getLocation().getLineNumber();
+        String local = sr.getLocalName();
+        String prefix = sr.getPrefix();
+        String qname = (prefix != null && !prefix.isEmpty()) ? prefix + ":" + local : local;
+        String nsUri = sr.getNamespaceURI();
+        Map<String, Object> attrs = GbXmlReader.extractAttributes(sr);
+
+        List<Object> rawChildren = new ArrayList<>();
+        StringBuilder textBuf = null;
+        boolean hasNonWsText = false;
+
+        while (sr.hasNext()) {
+            int type = sr.next();
+            if (type == XMLStreamConstants.END_ELEMENT) {
+                if (textBuf != null) {
+                    rawChildren.add(textBuf.toString());
+                }
+                break;
+            }
+            if (type == XMLStreamConstants.START_ELEMENT) {
+                if (textBuf != null) {
+                    rawChildren.add(textBuf.toString());
+                    textBuf = null;
+                }
+                rawChildren.add(readElement(
+                        sr, depth + 1, keepSpace, wantPos, bytes, ranges, rangeIdx, declaredEntities));
+            } else if (type == XMLStreamConstants.CHARACTERS || type == XMLStreamConstants.CDATA) {
+                String chunk = sr.getText();
+                if (chunk != null && !chunk.isEmpty()) {
+                    if (!isAllWhitespace(chunk)) {
+                        hasNonWsText = true;
+                    }
+                    if (textBuf == null) {
+                        textBuf = new StringBuilder();
+                    }
+                    textBuf.append(chunk);
+                }
+            } else if (type == XMLStreamConstants.ENTITY_REFERENCE) {
+                String entName = sr.getLocalName() != null ? sr.getLocalName() : "";
+                throw entityRefException("xml", declaredEntities, entName, sr.getLocation());
+            }
+        }
+
+        boolean keepHere = keepSpace || hasNonWsText;
+        List<Object> children = new ArrayList<>();
+        for (Object item : rawChildren) {
+            if (item instanceof String s) {
+                if (keepHere || !isAllWhitespace(s)) {
+                    children.add(s);
+                }
+            } else {
+                children.add(item);
+            }
+        }
+
+        Map<String, Object> rec = element(local, qname, nsUri, attrs, children);
+
+        if (wantPos) {
+            rec.put("line", GbNumber.integer(libxml2Line(line)));
+            if (ranges != null && myIdx >= 0 && myIdx < ranges.size()) {
+                ByteRange r = ranges.get(myIdx);
+                if (r.start >= 0 && r.end > r.start) {
+                    rec.put("byte_start", GbNumber.integer(r.start));
+                    rec.put("byte_end", GbNumber.integer(r.end));
+                    if (r.contentStart >= r.start && r.contentEnd >= r.contentStart) {
+                        rec.put("content_start", GbNumber.integer(r.contentStart));
+                        rec.put("content_end", GbNumber.integer(r.contentEnd));
+                    }
+                    rec.put("attribute_bytes", scanAttributeBytes(bytes, r.start, r.tagEnd));
+                }
+            }
+        }
+        return rec;
+    }
+
+    private static final class ByteRange {
+        final int start;
+        final int tagEnd;
+        int end = -1;
+        int contentStart;
+        int contentEnd = -1;
+
+        ByteRange(int start, int tagEnd, int contentStart) {
+            this.start = start;
+            this.tagEnd = tagEnd;
+            this.contentStart = contentStart;
+        }
+    }
+
+    private static List<ByteRange> scanByteRanges(byte[] buf) {
+        List<ByteRange> items = new ArrayList<>();
+        Deque<ByteRange> open = new ArrayDeque<>();
+        int n = buf.length;
+        int i = 0;
+        while (i < n) {
+            if (buf[i] != '<') {
+                i++;
+                continue;
+            }
+            if (i + 3 < n && buf[i + 1] == '!' && buf[i + 2] == '-' && buf[i + 3] == '-') {
+                // Comment <!-- ... -->
+                i += 4;
+                while (i + 2 < n && !(buf[i] == '-' && buf[i + 1] == '-' && buf[i + 2] == '>')) {
+                    i++;
+                }
+                i = Math.min(n, i + 3);
+            } else if (i + 8 < n && matchesAscii(buf, i, "<![CDATA[")) {
+                i += 9;
+                while (i + 2 < n && !(buf[i] == ']' && buf[i + 1] == ']' && buf[i + 2] == '>')) {
+                    i++;
+                }
+                i = Math.min(n, i + 3);
+            } else if (i + 1 < n && buf[i + 1] == '?') {
+                i += 2;
+                while (i + 1 < n && !(buf[i] == '?' && buf[i + 1] == '>')) {
+                    i++;
+                }
+                i = Math.min(n, i + 2);
+            } else if (i + 1 < n && buf[i + 1] == '!') {
+                // DOCTYPE or markup declaration (may contain [...] internal subset)
+                i += 2;
+                int bracketDepth = 0;
+                byte quote = 0;
+                while (i < n) {
+                    byte b = buf[i++];
+                    if (quote != 0) {
+                        if (b == quote) {
+                            quote = 0;
+                        }
+                    } else if (b == '"' || b == '\'') {
+                        quote = b;
+                    } else if (b == '[') {
+                        bracketDepth++;
+                    } else if (b == ']' && bracketDepth > 0) {
+                        bracketDepth--;
+                    } else if (b == '>' && bracketDepth == 0) {
+                        break;
+                    }
+                }
+            } else if (i + 1 < n && buf[i + 1] == '/') {
+                // End tag </...>
+                int tagStart = i;
+                i += 2;
+                while (i < n && buf[i] != '>') {
+                    i++;
+                }
+                int tagEnd = Math.min(n, i + 1);
+                i = tagEnd;
+                if (!open.isEmpty()) {
+                    ByteRange r = open.pop();
+                    r.contentEnd = tagStart;
+                    r.end = tagEnd;
+                }
+            } else {
+                // Start tag <name ...> or <name .../>
+                int tagStart = i;
+                int gt = i + 1;
+                byte quote = 0;
+                while (gt < n && (quote != 0 || buf[gt] != '>')) {
+                    byte b = buf[gt];
+                    if (quote != 0) {
+                        if (b == quote) {
+                            quote = 0;
+                        }
+                    } else if (b == '"' || b == '\'') {
+                        quote = b;
+                    }
+                    gt++;
+                }
+                int tagEnd = Math.min(n, gt + 1);
+                boolean selfClosing = gt > tagStart && buf[gt - 1] == '/';
+                ByteRange r = new ByteRange(tagStart, tagEnd, selfClosing ? tagEnd : tagEnd);
+                if (selfClosing) {
+                    r.end = tagEnd;
+                    r.contentStart = tagEnd;
+                    r.contentEnd = tagEnd;
+                } else {
+                    open.push(r);
+                }
+                items.add(r);
+                i = tagEnd;
+            }
+        }
+        return items;
+    }
+
+    private static boolean matchesAscii(byte[] buf, int offset, String ascii) {
+        if (offset + ascii.length() > buf.length) {
+            return false;
+        }
+        for (int j = 0; j < ascii.length(); j++) {
+            if (buf[offset + j] != (byte) ascii.charAt(j)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isAsciiSpace(byte b) {
+        return b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == '\f' || b == 0x0B;
+    }
+
+    private static Map<String, Object> scanAttributeBytes(byte[] buf, int start, int tagEnd) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        int i = start + 1;
+        while (i < tagEnd && !isAsciiSpace(buf[i]) && buf[i] != '>' && buf[i] != '/') {
+            i++;
+        }
+        while (true) {
+            while (i < tagEnd && isAsciiSpace(buf[i])) {
+                i++;
+            }
+            if (i >= tagEnd || buf[i] == '>' || buf[i] == '/') {
+                break;
+            }
+            int nameStart = i;
+            while (i < tagEnd && buf[i] != '=' && !isAsciiSpace(buf[i])) {
+                i++;
+            }
+            int nameEnd = i;
+            while (i < tagEnd && (isAsciiSpace(buf[i]) || buf[i] == '=')) {
+                i++;
+            }
+            if (i >= tagEnd || (buf[i] != '"' && buf[i] != '\'')) {
+                break;
+            }
+            byte quote = buf[i++];
+            int valueStart = i;
+            while (i < tagEnd && buf[i] != quote) {
+                i++;
+            }
+            String attrName = new String(buf, nameStart, nameEnd - nameStart, StandardCharsets.UTF_8);
+            Map<String, Object> range = new LinkedHashMap<>();
+            range.put("byte_start", GbNumber.integer(valueStart));
+            range.put("byte_end", GbNumber.integer(i));
+            out.put(attrName, range);
+            i++;
+        }
+        return out;
+    }
+
+    // ===== Navigation helpers =================================================
+
+    @SuppressWarnings("unchecked")
+    private static boolean isElement(Object value) {
+        return value instanceof Map<?, ?> map && map.containsKey("name");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> asElement(Object value) {
+        return (Map<String, Object>) value;
+    }
+
+    private static List<String> splitPath(String verb, String path) {
         int nul = path.indexOf(0);
-        String effectivePath = nul < 0 ? path : path.substring(0, nul);
-        int bytes = effectivePath.getBytes(StandardCharsets.UTF_8).length;
-        if (bytes > 1023) {
-            throw new XmlException("xml." + verb + ": the path is " + bytes
-                    + " bytes, and a path may be at most 1023");
+        if (nul >= 0) {
+            path = path.substring(0, nul);
+        }
+        int byteLen = path.getBytes(StandardCharsets.UTF_8).length;
+        if (byteLen > MAX_PATH_BYTES) {
+            throw new GbXmlException(
+                    "xml." + verb + ": the path is " + byteLen + " bytes, and a path may be at most " + MAX_PATH_BYTES);
         }
         List<String> steps = new ArrayList<>();
-        for (String part : effectivePath.split("/")) {
-            if (!part.isEmpty()) {
-                if (steps.size() == 64) {
-                    throw new XmlException("xml." + verb + ": the path has more than 64 steps");
-                }
-                steps.add(part);
+        int i = 0;
+        int n = path.length();
+        while (i < n) {
+            while (i < n && path.charAt(i) == '/') {
+                i++;
             }
+            if (i >= n) {
+                break;
+            }
+            if (steps.size() == MAX_PATH_STEPS) {
+                throw new GbXmlException("xml." + verb + ": the path has more than " + MAX_PATH_STEPS + " steps");
+            }
+            int start = i;
+            while (i < n && path.charAt(i) != '/') {
+                i++;
+            }
+            steps.add(path.substring(start, i));
         }
         return steps;
     }
 
-    private static boolean walk(Map<?, ?> node, List<String> steps, int offset, boolean firstOnly,
-            List<Object> matches) {
-        String step = steps.get(offset);
-        for (Object child : children(node)) {
-            if (child instanceof Map<?, ?> element && element.get("name") instanceof String name
-                    && (step.equals("*") || step.equals(name))) {
-                if (offset + 1 == steps.size()) {
-                    matches.add(child);
-                    if (firstOnly) {
-                        return true;
-                    }
-                } else if (walk(element, steps, offset + 1, firstOnly, matches)) {
+    private static boolean pathWalk(
+            Map<String, Object> elem,
+            List<String> steps,
+            int idx,
+            boolean firstOnly,
+            List<Map<String, Object>> results) {
+        Object chObj = elem.get("children");
+        if (!(chObj instanceof List<?> children)) {
+            return false;
+        }
+        String wanted = steps.get(idx);
+        for (Object item : children) {
+            if (!isElement(item)) {
+                continue;
+            }
+            Map<String, Object> child = asElement(item);
+            Object nmObj = child.get("name");
+            if (!(nmObj instanceof String nm)) {
+                continue;
+            }
+            if (!"*".equals(wanted) && !wanted.equals(nm)) {
+                continue;
+            }
+            if (idx + 1 == steps.size()) {
+                results.add(child);
+                if (firstOnly) {
                     return true;
                 }
+            } else if (pathWalk(child, steps, idx + 1, firstOnly, results)) {
+                return true;
             }
         }
         return false;
     }
 
-    public static String text(Object node) {
-        if (node == null || node == GbPrint.Missing.UNKNOWN) {
-            throw new XmlException("xml.text was given unknown, which is what xml.find answers when nothing "
-                    + "matched (a path is a chain of child names from the element it starts at); "
-                    + "check the find with is_unknown first if a miss is expected");
+    public static Object find(Object node, String path) {
+        if (path == null) {
+            throw new GbXmlException("xml.find path must be a string");
         }
-        if (!(node instanceof String) && !isElement(node)) {
-            throw new XmlException("xml.text expects an element or a text child, not " + valueKind(node));
+        if (!isElement(node)) {
+            return GbPrint.Missing.UNKNOWN;
         }
-        StringBuilder result = new StringBuilder();
-        gatherText(node, result);
-        int start = 0;
-        int end = result.length();
-        while (start < end && isWhitespace(result.charAt(start))) {
-            start++;
+        List<String> steps = splitPath("find", path);
+        if (steps.isEmpty()) {
+            return GbPrint.Missing.UNKNOWN;
         }
-        while (end > start && isWhitespace(result.charAt(end - 1))) {
-            end--;
+        List<Map<String, Object>> results = new ArrayList<>(1);
+        if (!pathWalk(asElement(node), steps, 0, true, results)) {
+            return GbPrint.Missing.UNKNOWN;
         }
-        return result.substring(start, end);
+        return results.get(0);
     }
 
-    private static void gatherText(Object node, StringBuilder out) {
-        if (node instanceof String value) {
-            out.append(value);
-        } else if (isElement(node)) {
-            for (Object child : children((Map<?, ?>) node)) {
-                gatherText(child, out);
+    public static List<Map<String, Object>> findAll(Object node, String path) {
+        if (path == null) {
+            throw new GbXmlException("xml.find_all path must be a string");
+        }
+        if (!isElement(node)) {
+            return new ArrayList<>();
+        }
+        List<String> steps = splitPath("find_all", path);
+        if (steps.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<Map<String, Object>> results = new ArrayList<>();
+        pathWalk(asElement(node), steps, 0, false, results);
+        return results;
+    }
+
+    public static String text(Object node) {
+        if (node == null || isUnknown(node)) {
+            throw new GbXmlException(
+                    "xml.text was given unknown, which is what xml.find answers when nothing matched "
+                            + "(a path is a chain of child names from the element it starts at); "
+                            + "check the find with is_unknown first if a miss is expected");
+        }
+        if (!(node instanceof String) && !isElement(node)) {
+            throw new GbXmlException("xml.text expects an element or a text child, not " + gbasicTypeName(node));
+        }
+        StringBuilder sb = new StringBuilder();
+        gatherText(node, sb);
+        int start = 0;
+        int end = sb.length();
+        while (start < end && isWhitespace(sb.charAt(start))) {
+            start++;
+        }
+        while (end > start && isWhitespace(sb.charAt(end - 1))) {
+            end--;
+        }
+        return sb.substring(start, end);
+    }
+
+    private static void gatherText(Object node, StringBuilder sb) {
+        if (node instanceof String s) {
+            sb.append(s);
+            return;
+        }
+        if (isElement(node)) {
+            Object chObj = asElement(node).get("children");
+            if (chObj instanceof List<?> children) {
+                for (Object c : children) {
+                    gatherText(c, sb);
+                }
             }
         }
     }
 
-    public static Object attr(Object node, String key) {
-        return attr(node, key, null);
+    private static String gbasicTypeName(Object value) {
+        if (value == null || value == GbPrint.Missing.NOTHING) {
+            return "nothing";
+        }
+        if (value == GbPrint.Missing.UNKNOWN) {
+            return "unknown";
+        }
+        if (value instanceof GbNumber || value instanceof Number) {
+            return "number";
+        }
+        if (value instanceof Boolean) {
+            return "boolean";
+        }
+        if (value instanceof String) {
+            return "string";
+        }
+        if (value instanceof List<?>) {
+            return "array";
+        }
+        if (value instanceof Map<?, ?>) {
+            return "record";
+        }
+        return value.getClass().getSimpleName();
     }
 
-    public static Object attr(Object node, String key, Object defaultVal) {
-        if (key == null) {
-            throw new XmlException("xml.attr name must be a string");
-        }
-        if (isElement(node) && ((Map<?, ?>) node).get("attrs") instanceof Map<?, ?> attrs
-                && attrs.containsKey(key)) {
-            return attrs.get(key);
-        }
-        return defaultVal;
+    public static Object attr(Object node, String name) {
+        return attr(node, name, GbPrint.Missing.UNKNOWN);
     }
+
+    public static Object attr(Object node, String name, Object defaultValue) {
+        if (name == null) {
+            throw new GbXmlException("xml.attr name must be a string");
+        }
+        if (isElement(node)) {
+            Object attrsObj = asElement(node).get("attrs");
+            if (attrsObj instanceof Map<?, ?> attrs && attrs.containsKey(name)) {
+                return attrs.get(name);
+            }
+        }
+        return defaultValue;
+    }
+
+    // ===== Encoding ===========================================================
 
     public static String encode(Object node) {
         return encode(node, false);
@@ -275,50 +744,67 @@ public final class GbXml {
 
     public static String encode(Object node, boolean pretty) {
         if (!isElement(node)) {
-            throw new XmlException("xml.encode: node must be an element record");
+            throw new GbXmlException("xml.encode: node must be an element record");
         }
-        StringBuilder out = new StringBuilder();
-        writeElement((Map<?, ?>) node, out, pretty, 0);
-        return out.toString();
+        StringBuilder sb = new StringBuilder();
+        writeElement(sb, asElement(node), 0, pretty);
+        return sb.toString();
     }
 
-    private static void writeElement(Map<?, ?> element, StringBuilder out, boolean pretty, int depth) {
-        if (!(element.get("name") instanceof String name)
-                || !(element.get("children") instanceof List<?> children)) {
-            throw new XmlException("xml.encode: an element record needs a string name and a children list");
+    private static void writeElement(StringBuilder sb, Map<String, Object> elem, int depth, boolean pretty) {
+        Object nameObj = elem.get("name");
+        Object chObj = elem.get("children");
+        if (!(nameObj instanceof String local) || !(chObj instanceof List<?> children)) {
+            throw new GbXmlException("xml.encode: an element record needs a string name and a children list");
         }
-        String tag = element.get("qname") instanceof String qname ? qname : name;
-        out.append('<').append(tag);
-        if (element.get("attrs") instanceof Map<?, ?> attrs) {
-            attrs.forEach((key, value) -> {
-                out.append(' ').append(key).append("=\"");
-                escape(attributeText(value), out, true);
-                out.append('"');
-            });
-        }
-        if (children.isEmpty()) {
-            out.append("/>");
-            return;
-        }
-        boolean indent = pretty && children.stream().anyMatch(GbXml::isElement);
-        out.append('>');
-        for (Object child : children) {
-            if (isElement(child)) {
-                if (indent) {
-                    indent(out, depth + 1);
-                }
-                writeElement((Map<?, ?>) child, out, pretty, depth + 1);
-            } else if (child instanceof String value && (!indent || !isWhitespace(value))) {
-                if (indent) {
-                    indent(out, depth + 1);
-                }
-                escape(value, out, false);
+        Object qnObj = elem.get("qname");
+        String tag = (qnObj instanceof String qn) ? qn : local;
+
+        sb.append('<').append(tag);
+        Object attrsObj = elem.get("attrs");
+        if (attrsObj instanceof Map<?, ?> attrs) {
+            for (Map.Entry<?, ?> entry : attrs.entrySet()) {
+                sb.append(' ').append(entry.getKey()).append("=\"");
+                appendEscaped(sb, attributeText(entry.getValue()), true);
+                sb.append('"');
             }
         }
-        if (indent) {
-            indent(out, depth);
+        if (children.isEmpty()) {
+            sb.append("/>");
+            return;
         }
-        out.append("</").append(tag).append('>');
+        boolean hasElem = false;
+        for (Object c : children) {
+            if (isElement(c)) {
+                hasElem = true;
+                break;
+            }
+        }
+        sb.append('>');
+        if (pretty && hasElem) {
+            for (Object c : children) {
+                if (isElement(c)) {
+                    sb.append('\n');
+                    indent(sb, depth + 1);
+                    writeElement(sb, asElement(c), depth + 1, true);
+                } else if (c instanceof String s && !isAllWhitespace(s)) {
+                    sb.append('\n');
+                    indent(sb, depth + 1);
+                    appendEscaped(sb, s, false);
+                }
+            }
+            sb.append('\n');
+            indent(sb, depth);
+        } else {
+            for (Object c : children) {
+                if (isElement(c)) {
+                    writeElement(sb, asElement(c), depth + 1, pretty);
+                } else if (c instanceof String s) {
+                    appendEscaped(sb, s, false);
+                }
+            }
+        }
+        sb.append("</").append(tag).append('>');
     }
 
     private static String attributeText(Object value) {
@@ -337,71 +823,68 @@ public final class GbXml {
         return GbPrint.format(value);
     }
 
-    private static void indent(StringBuilder out, int depth) {
-        out.append('\n').append("  ".repeat(depth));
+    private static void indent(StringBuilder sb, int depth) {
+        for (int i = 0; i < depth; i++) {
+            sb.append("  ");
+        }
     }
 
-    private static void escape(String text, StringBuilder out, boolean attribute) {
-        for (int i = 0; i < text.length(); i++) {
-            char ch = text.charAt(i);
-            switch (ch) {
-                case '&' -> out.append("&amp;");
-                case '<' -> out.append("&lt;");
-                case '>' -> out.append("&gt;");
-                case '"' -> out.append(attribute ? "&quot;" : "\"");
-                default -> out.append(ch);
+    private static void appendEscaped(StringBuilder sb, String s, boolean isAttr) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '&' -> sb.append("&amp;");
+                case '<' -> sb.append("&lt;");
+                case '>' -> sb.append("&gt;");
+                case '"' -> sb.append(isAttr ? "&quot;" : "\"");
+                default -> sb.append(c);
             }
         }
     }
 
-    private static boolean isElement(Object node) {
-        return node instanceof Map<?, ?> record && record.containsKey("name");
+    // ===== Streaming reader facade ============================================
+
+    public static GbXmlReader reader(String path) {
+        return GbXmlReader.open(resolvePath(path));
     }
 
-    private static List<?> children(Map<?, ?> node) {
-        return node.get("children") instanceof List<?> children ? children : List.of();
+    public static GbXmlReader reader(Path path) {
+        return GbXmlReader.open(path);
     }
 
-    static boolean isWhitespace(char ch) {
-        return ch == ' ' || ch >= '\t' && ch <= '\r';
+    public static Map<String, Object> read(GbXmlReader reader) {
+        if (reader == null) {
+            throw new GbXmlException("xml.read expects an xml reader");
+        }
+        return reader.read();
     }
 
-    static boolean isWhitespace(String text) {
-        for (int i = 0; i < text.length(); i++) {
-            if (!isWhitespace(text.charAt(i))) {
-                return false;
-            }
+    public static boolean skipTo(GbXmlReader reader, String localName) {
+        if (reader == null) {
+            throw new GbXmlException("xml.skip_to expects an xml reader");
         }
-        return true;
+        return reader.skipTo(localName);
     }
 
-    static void appendText(List<Object> children, String text) {
-        if (!text.isEmpty()) {
-            int last = children.size() - 1;
-            if (last >= 0 && children.get(last) instanceof String prior) {
-                children.set(last, prior + text);
-            } else {
-                children.add(text);
-            }
+    public static Map<String, Object> subtree(GbXmlReader reader) {
+        if (reader == null) {
+            throw new GbXmlException("xml.subtree expects an xml reader");
         }
+        return reader.subtree();
     }
 
-    private static String valueKind(Object value) {
-        if (value == GbPrint.Missing.NOTHING) {
-            return "nothing";
+    public static void close(GbXmlReader reader) {
+        if (reader == null) {
+            throw new GbXmlException("xml.close expects an xml reader");
         }
-        if (value instanceof Number || value instanceof GbNumber) {
-            return "number";
-        }
-        if (value instanceof Boolean) {
-            return "boolean";
-        }
-        if (value instanceof List<?>) {
-            return "array";
-        }
-        if (value instanceof Map<?, ?>) {
-            return "record";
-        }
-        return value.getClass().getSimpleName();
+        reader.close();
+    }
+
+    public static boolean isNothing(Object value) {
+        return value == null || value == GbPrint.Missing.NOTHING;
+    }
+
+    public static boolean isUnknown(Object value) {
+        return value == GbPrint.Missing.UNKNOWN;
     }
 }
