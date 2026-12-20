@@ -127,7 +127,8 @@ def checked_run(cwd, source):
     if captured[2]:
         structured = native(cwd, source, "native-json", True)
         assert captured[0] == structured[0] and captured[2] == structured[2], (source, structured)
-        diagnostic = json.loads(structured[1])
+        errors = [item for item in map(json.loads, structured[1].splitlines()) if item["severity"] == "error"]
+        diagnostic, = errors
     return captured, diagnostic
 
 
@@ -157,11 +158,111 @@ REGISTRY_CASES = {
     "adapter-clash": "concat(finio_all.adapters(), [finio_all.adapters()[0]])",
 }
 
+READ_POSITIONS = ("reg", "reg.adapters", "reg.adapters.row", "reg.adapters.id", "reg.ids", "options", "options.adapter",
+                  "options.revision", "options.asof", "options.framing", "options.record_length",
+                  "options.record_terminator", "options.origin", "options.framing+options.revision")
+WRITE_CONCEPTS = ("message_id", "payment_info_id", "debtor", "creditor", "remittance",
+                  "end_to_end_id", "instruction_id")
+WRITE_POSITIONS = ("reg", "reg.adapters", "reg.adapters.row", "reg.adapters.id", "reg.ids", "doc",
+                   "doc.adapter", "doc.records", "doc.records.row", "doc.records.fields", "doc.entities",
+                   "doc.entities.header", "doc.entities.blocks", "doc.entities.blocks.row",
+                   "doc.entities.blocks.payment_info", "doc.entities.blocks.transactions",
+                   "doc.entities.blocks.transactions.row", "doc.records.fields.amount",
+                   "doc.records.fields.amount.status", "doc.records.fields.amount.currency",
+                   *(f"doc.records.fields.{concept}{suffix}" for concept in WRITE_CONCEPTS
+                     for suffix in ("", ".status", ".value")), "doc.records+doc.entities")
+
+
+def io_source(function, position, value):
+    def field(path, default):
+        return value if path == position else default
+
+    src = str(PAIN / "payments.xml")
+    original = f'finio.read_file(finio_all.registry(), "{src}", {{}})'
+    adapters = field("reg.adapters", "[{}]" if position == "reg.adapters.id"
+                     else f"[{value}]" if position == "reg.adapters.row" and value is not None else "[]")
+    if position == "reg.adapters.id":
+        adapters = "[" + record({"id": value}, {}) + "]"
+    ids = field("reg.ids", "[]")
+    reg = field("reg", record({"adapters": adapters, "ids": ids}, {}) if position.startswith("reg.")
+                else "finio_all.registry()")
+    prefix = "load finio\nload finio_all\nusd {USD}= \"1\"\neur {EUR}= \"1\"\n"
+    if function in ("read_file", "read_text"):
+        opts = {"adapter": '"iso20022.pain001"', "framing": '"lines"'}
+        if position == "options.record_length":
+            opts["framing"] = '"fixed"'
+        if position == "options.record_terminator":
+            opts["framing"] = '"terminated"'
+        if position == "options.framing+options.revision":
+            opts.update(framing=value, revision='"does-not-exist"')
+        elif position.startswith("options."):
+            opts[position[8:]] = value
+        options = field("options", record(opts, {}))
+        text = field("text", "read(f)")
+        path = field("path", f'"{src}"')
+        prefix += f'f {{file}}= "{src}"\n'
+        expr = f"finio.{function}({reg}, {path if function == 'read_file' else text}, {options})"
+        return prefix + f"doc = {expr}\nprint string(doc.adapter)\nprint string(doc.revision)\n"
+    prefix += "doc = " + original + "\n"
+    paths = {"doc.records.row": "doc.records[2]", "doc.records.fields": "doc.records[2].fields",
+             "doc.entities.blocks.row": "doc.entities.blocks[0]",
+             "doc.entities.blocks.payment_info": "doc.entities.blocks[0].payment_info",
+             "doc.entities.blocks.transactions": "doc.entities.blocks[0].transactions",
+             "doc.entities.blocks.transactions.row": "doc.entities.blocks[0].transactions[0]"}
+    if position.startswith("doc.records.fields."):
+        concept = position.split(".")[3]
+        index = 0 if concept == "message_id" else 1 if concept in ("payment_info_id", "debtor") else 2
+        paths[position] = position.replace("doc.records.", f"doc.records[{index}].")
+    if position == "doc.records+doc.entities":
+        prefix += f'doc = {{adapter: "iso20022.pain001", entities: {value or "{}"}}}\n'
+    elif position.startswith("doc."):
+        leaf = paths.get(position, position)
+        if value is None:
+            if leaf.endswith("]"):
+                prefix += f"{leaf[:leaf.rindex('[')]} = []\n"
+            else:
+                parent, key = leaf.rsplit(".", 1)
+                prefix += f'{parent} = remove_key({parent}, "{key}")\n'
+        else:
+            prefix += f"{leaf} = {value}\n"
+    arg = field("doc", "doc")
+    if function == "classify_write":
+        return prefix + f"print string(finio.classify_write({reg}, {arg}))\n"
+    allow = field("allow_lossy", "true")
+    if position == "allow_lossy":
+        prefix += f'doc = finio.read_file(finio_all.registry(), "{PAIN / "long_name.xml"}", {{}})\n'
+    args = f"{reg}, {arg}" + (f", {allow}" if allow is not None else "")
+    return prefix + f'out = finio.write_text({args})\nf {{file}}= "artifact.xml"\nwrite(f, out.text)\n'
+
 
 def registry_source(cwd, adapters):
     original = (ROOT / "examples/finio_cookbook/09_the_acquisition_queue.bas").read_text()
     (cwd / "probe.bas").write_text(
         original.replace("finio_registry.all(finio_all.adapters())", f"finio_registry.all({adapters})"), encoding="utf-8")
+
+
+def registry_audit_source(cwd):
+    source = (ROOT / "tests/finio/registry_test.bas").read_text()
+    original = "adapters = finio_all.adapters()\n"
+    assert source.count(original) == 1
+    custom = '''custom = finio.adapter({ id: "sample.format", revisions: ["1"],
+        recognise: stub_recognise, read: stub_read, byte_fidelity: false,
+        registry_entry: { id: "sample.format", family: "sample",
+            state: "researched", acquisition_class: "OPEN", implementation_allowed: true,
+            specification_sources: [{source_type: "standards_body",
+                source_url_or_reference: "https://example.invalid/spec", date_retrieved: "2026-09-15"}] } })
+adapters = concat(finio_all.adapters(), [custom])
+'''
+    source = source.replace(original, custom)
+    source = source.replace("concat(finio_all.adapters(), [ clash ])", "concat(adapters, [ clash ])")
+    suite = (ROOT / "tests/run_finio_registry.sh").read_text()
+    citations = suite.split('cat > "$scratch/cite.bas" <<\'BEOF\'\n', 1)[1].split("\nBEOF", 1)[0]
+    citations = citations.split("    urls = 0\n", 1)[1].split("\nend program", 1)[0]
+    source += "\nurls = 0\n" + "\n".join(line[4:] for line in citations.splitlines()) + "\n"
+    report = suite.split('cat > "$scratch/rep.bas" <<\'BEOF\'\n', 1)[1].split("\nBEOF", 1)[0]
+    report = report.split("    byc = ", 1)[1].split("\nend program", 1)[0]
+    source += "\n" + "\n".join(line[4:] for line in ("    byc = " + report).splitlines()) + "\n"
+    (cwd / "probe.bas").write_text(source, encoding="utf-8")
 
 
 CALLS = {
@@ -171,10 +272,18 @@ CALLS = {
                      "lay.length", "lay.offset+lay.length", "src.records", "src.records.row", "src.offsets",
                      "src.offsets.row", "src.format", "src.revision"),
     "layout": ("fields", "row", "concept", "offset", "length", "offset+length"),
+    "coverage": ("layout", "layout.row", "layout.offset", "layout.length", "record_length",
+                 "layout.offset+layout.length"),
     "watch_source": ("kind", "detail", "reference", "watching", "last_seen", "last_checked", "reference+watching"),
     "watch_check": ("src", "observed", "today", "reference", "watching", "last_seen",
                     "ok", "content", "message", "ok+content"),
     "watch_observations_for": ("log", "log.row", "log.adapter", "adapter"),
+    "watch_observe": ("log", "input", "input.adapter", "input.revision", "input.kind", "input.detail",
+                      "input.seen", "input.where", "log.row", "log.occurrences", "log.first_seen",
+                      "log.last_seen", "log.where", "log.where.row", "log.occurrences+log.last_seen"),
+    "watch_review_queue": ("entries", "entries.row", "entries.id", "entries.maintenance_priority",
+                           "entries.next_review_due", "log", "log.row", "log.adapter", "log.occurrences",
+                           "today", "entries.id+log.occurrences"),
     "registry_all": ("entries", "row", "registry_entry", "id"),
     "registry_coverage": ("entries", "row", "family"),
     "registry_group": ("entries", "row", "acquisition_class", "id", "acquisition_class+id"),
@@ -195,6 +304,13 @@ def record(fields, changes):
 def call_source(function, position, value):
     if function == "layout_for":
         expr = f"finio_nacha.layout_for({value})"
+    elif function == "coverage":
+        changes = {"offset": value, "length": None} if position == "layout.offset+layout.length" else (
+            {position[7:]: value} if position in ("layout.offset", "layout.length") else {})
+        field = value if position == "layout.row" else record({"offset": "0", "length": "2"}, changes)
+        layout = value if position == "layout" else f"[{field}]" if field is not None else "[]"
+        length = value if position == "record_length" else "4"
+        expr = f"finio.coverage({layout}, {length})"
     elif function == "source_text":
         source = value if position == "source" else record({}, {"text": value})
         expr = f"finio.source_text({source})"
@@ -246,6 +362,32 @@ def call_source(function, position, value):
         log = value if position == "log" else record({"sample": item}, {})
         adapter = value if position == "adapter" else '"sample"'
         expr = f"finio_watch.observations_for({log}, {adapter})"
+    elif function == "watch_observe":
+        fields = {"adapter": '"sample"', "revision": '"1"', "kind": '"unknown_field"',
+                  "detail": '"token"', "seen": '"2026-09-16"', "where": '"row 1"'}
+        incoming = value if position == "input" else record(
+            fields, {position[6:]: value} if position.startswith("input.") else {})
+        changes = {"occurrences": value, "last_seen": None} if position == "log.occurrences+log.last_seen" else (
+            {"where": "[]" if value is None else f"[{value}]"} if position == "log.where.row" else
+            {position[4:]: value} if position.startswith("log.") and position != "log.row" else {})
+        existing = value if position == "log.row" else record(
+            {"first_seen": '"2026-09-15"', "last_seen": '"2026-09-17"', "occurrences": "1", "where": '["row 0"]'},
+            changes)
+        log = value if position == "log" else ('{"sample/1/unknown_field/token": ' + existing + "}"
+                                               if existing is not None else "{}")
+        expr = f"finio_watch.observe({log}, {incoming})"
+    elif function == "watch_review_queue":
+        changes = {"id": value} if position == "entries.id+log.occurrences" else (
+            {position[8:]: value} if position.startswith("entries.") and position != "entries.row" else {})
+        entry = value if position == "entries.row" else record(
+            {"id": '"sample"', "maintenance_priority": '"periodic"', "next_review_due": '"2026-09-15"'}, changes)
+        entries = value if position == "entries" else f"[{entry}]" if entry is not None else "[]"
+        changes = {"occurrences": None} if position == "entries.id+log.occurrences" else (
+            {position[4:]: value} if position.startswith("log.") and position != "log.row" else {})
+        item = value if position == "log.row" else record({"adapter": '"sample"', "occurrences": "1"}, changes)
+        log = value if position == "log" else record({"sample": item}, {})
+        today = value if position == "today" else '"2026-09-16"'
+        expr = f"finio_watch.review_queue({entries}, {log}, {today})"
     elif function.startswith("registry_"):
         operation = {"all": "all", "coverage": "coverage", "group": "by_acquisition_class",
                      "implementable": "implementable", "blocked": "blocked"}[function.removeprefix("registry_")]
@@ -329,12 +471,25 @@ def main():
         captured, diagnostic = checked_run(cwd, "probe.bas")
         rows.append(row("registry", name, "example09", captured, diagnostic))
 
+    cwd = work / "registry-audit"
+    cwd.mkdir()
+    (cwd / "stdlib").symlink_to(ROOT / "stdlib", target_is_directory=True)
+    registry_audit_source(cwd)
+    captured, diagnostic = checked_run(cwd, "probe.bas")
+    assert captured[2] == 0 and b"checks: 28\nmismatches: 0\n" in captured[0], captured
+    rows.append(row("registry-audit", "custom-adapter", "28-assertions-and-citations", captured, diagnostic))
+
     for function, positions in CALLS.items():
         for position in positions:
             for name, value in CALL_VALUES.items():
+                if function == "coverage" and (
+                        value is None and position in ("layout", "record_length")
+                        or position in ("record_length", "layout.length") and
+                        name in ("i32_below", "wide_i32", "i64_below", "wide_i64", "u64", "u64_above")):
+                    continue
                 if value is None and position in ("kind", "source", "fields", "row", "location", "detail", "entries",
                                                   "src", "observed", "today", "log", "adapter",
-                                                  "lay", "lay.row", "record_index", "concept"):
+                                                  "lay", "lay.row", "record_index", "concept", "input"):
                     if not ((function == "describe_location" and position == "kind")
                             or (function == "layout" and position == "concept")):
                         continue
@@ -353,6 +508,23 @@ def main():
             (cwd / "probe.bas").write_text(watch_source(value, key), encoding="utf-8")
             captured, diagnostic = checked_run(cwd, "probe.bas")
             rows.append(row("watch", name, key, captured, diagnostic))
+
+    for function, positions in (
+            ("read_file", ("path", *READ_POSITIONS)), ("read_text", ("text", *READ_POSITIONS)),
+            ("classify_write", WRITE_POSITIONS),
+            ("write_text", (*WRITE_POSITIONS, "allow_lossy", "doc.source", "doc.source.text", "doc.revision"))):
+        for position in positions:
+            for name, value in CALL_VALUES.items():
+                if value is None and position in ("path", "text", "reg", "options", "doc"):
+                    continue
+                cwd = work / f"io-{function}-{position}-{name}"
+                cwd.mkdir()
+                fixtures(cwd)
+                (cwd / "probe.bas").write_text(io_source(function, position, value), encoding="utf-8")
+                captured, diagnostic = checked_run(cwd, "probe.bas")
+                artifact = cwd / "artifact.xml"
+                rows.append(row("io", name, f"{function}/{position}", captured, diagnostic)
+                            + [b64(artifact.read_bytes()) if artifact.exists() else ""])
 
     for name, allow in (("payments.xml", False), ("long_name.xml", False), ("long_name.xml", True),
                         ("mixed_currency.xml", False), ("mixed_currency.xml", True)):

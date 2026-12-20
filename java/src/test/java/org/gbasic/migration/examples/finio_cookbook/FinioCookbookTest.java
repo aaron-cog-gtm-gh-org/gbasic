@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.lang.management.ManagementFactory;
@@ -22,6 +24,7 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import org.gbasic.migration.runtime.GbError;
+import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
@@ -66,7 +69,9 @@ class FinioCookbookTest {
             case "cli" -> cli(cwd, row);
             case "watch" -> watch(row);
             case "write" -> write(cwd, row);
+            case "io" -> io(cwd, row);
             case "registry" -> registry(row);
+            case "registry-audit" -> assertStreams(row, GbText.encodeUtf8(FinioRegistryAudit.run()), new byte[0], 0);
             case "call" -> call(row);
             default -> throw new AssertionError(row[0]);
         }
@@ -139,7 +144,60 @@ class FinioCookbookTest {
                     yield FinioWatch.observationsFor(position.equals("log") ? value : log,
                             position.equals("adapter") ? value : "sample");
                 }
+                case "watch_observe" -> {
+                    var obs = record("adapter", "sample", "revision", "1", "kind", "unknown_field",
+                            "detail", "token", "seen", "2026-09-16", "where", "row 1");
+                    if (position.startsWith("input.")) mutate(obs, position.substring(6), value);
+                    var item = record("first_seen", "2026-09-15", "last_seen", "2026-09-17",
+                            "occurrences", 1, "where", List.of("row 0"));
+                    if (position.equals("log.occurrences+log.last_seen")) {
+                        mutate(item, "occurrences", value);
+                        item.remove("last_seen");
+                    } else if (position.equals("log.where.row")) {
+                        item.put("where", value == null ? List.of() : List.of(value));
+                    } else if (position.startsWith("log.") && !position.equals("log.row")) {
+                        mutate(item, position.substring(4), value);
+                    }
+                    var log = record();
+                    mutate(log, "sample/1/unknown_field/token", position.equals("log.row") ? value : item);
+                    yield FinioWatch.observe(position.equals("log") ? value : log,
+                            position.equals("input") ? value : obs, warning -> stderr.writeBytes(GbText.encodeUtf8(warning + "\n")));
+                }
+                case "watch_review_queue" -> {
+                    var entry = record("id", "sample", "maintenance_priority", "periodic",
+                            "next_review_due", "2026-09-15");
+                    var item = record("adapter", "sample", "occurrences", 1);
+                    if (position.equals("entries.id+log.occurrences")) {
+                        mutate(entry, "id", value);
+                        item.remove("occurrences");
+                    } else if (position.startsWith("entries.") && !position.equals("entries.row")) {
+                        mutate(entry, position.substring(8), value);
+                    } else if (position.startsWith("log.") && !position.equals("log.row")) {
+                        mutate(item, position.substring(4), value);
+                    }
+                    var log = record();
+                    mutate(log, "sample", position.equals("log.row") ? value : item);
+                    yield FinioWatch.reviewQueue(position.equals("entries") ? value :
+                                    position.equals("entries.row") ? value == null ? List.of() : List.of(value) : List.of(entry),
+                            position.equals("log") ? value : log, position.equals("today") ? value : "2026-09-16",
+                            warning -> stderr.writeBytes(GbText.encodeUtf8(warning + "\n")));
+                }
                 case "registry_all" -> FinioRegistry.all(registryInput(target[0], position, value));
+                case "coverage" -> {
+                    var field = record("offset", 0, "length", 2);
+                    if (position.equals("layout.offset+layout.length")) {
+                        mutate(field, "offset", value);
+                        field.remove("length");
+                    } else if (position.equals("layout.offset") || position.equals("layout.length")) {
+                        mutate(field, position.substring(7), value);
+                    }
+                    var layout = position.equals("layout") ? value : position.equals("layout.row")
+                            ? value == null ? List.of() : List.of(value) : List.of(field);
+                    var coverage = Finio.coverage(layout, position.equals("record_length") ? value : 4);
+                    yield record("gaps", coverage.gaps().stream().map(s -> record("offset", s.offset(), "length", s.length())).toList(),
+                            "overlaps", coverage.overlaps().stream().map(s -> record("offset", s.offset(), "length", s.length())).toList(),
+                            "complete", coverage.complete());
+                }
                 case "registry_coverage" -> FinioRegistry.coverage(registryInput(target[0], position, value));
                 case "registry_group" -> FinioRegistry.byAcquisitionClass(registryInput(target[0], position, value));
                 case "registry_implementable" -> FinioRegistry.implementable(registryInput(target[0], position, value));
@@ -309,6 +367,7 @@ class FinioCookbookTest {
         try {
             assertTrue(process.waitFor(20, TimeUnit.SECONDS));
             assertStreams(row, Files.readAllBytes(out), Files.readAllBytes(err), process.exitValue());
+            if (process.exitValue() != 0) assertCliDiagnostic(cwd, row);
             if ("tracked".equals(mode)) {
                 assertArrayEquals(Files.readAllBytes(REPO.resolve("examples/finio_cookbook/" + name + ".out")),
                         Files.readAllBytes(out));
@@ -316,6 +375,60 @@ class FinioCookbookTest {
             assertFalse(Files.exists(cwd.resolve("artifact.xml")));
         } finally {
             if (process.isAlive()) process.destroyForcibly();
+        }
+    }
+
+    private static void assertCliDiagnostic(Path cwd, String[] row) throws Exception {
+        Path report = cwd.resolve("diagnostic");
+        String classes = REPO.resolve("java/target/classes") + java.io.File.pathSeparator
+                + REPO.resolve("java/target/test-classes");
+        var command = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", classes, DiagnosticProbe.class.getName(), row[2], report.toString())
+                .directory(cwd.toFile())
+                .redirectOutput(cwd.resolve("probe.stdout").toFile())
+                .redirectError(cwd.resolve("probe.stderr").toFile());
+        command.environment().remove("JDK_JAVA_OPTIONS");
+        Process probe = command.start();
+        try {
+            assertTrue(probe.waitFor(20, TimeUnit.SECONDS));
+            assertEquals(0, probe.exitValue(), () -> {
+                try {
+                    return Files.readString(cwd.resolve("probe.stderr"));
+                } catch (IOException error) {
+                    throw new java.io.UncheckedIOException(error);
+                }
+            });
+            try (var diagnostic = new DataInputStream(Files.newInputStream(report))) {
+                assertDiagnostic(row, diagnostic.readInt(), diagnostic.readUTF(), diagnostic.readInt(),
+                        diagnostic.readInt(), diagnostic.readUTF());
+            }
+        } finally {
+            if (probe.isAlive()) probe.destroyForcibly();
+        }
+    }
+
+    public static final class DiagnosticProbe {
+        public static void main(String[] args) throws IOException {
+            try {
+                switch (args[0]) {
+                    case "02_where_a_value_came_from" -> Example02WhereAValueCameFrom.run();
+                    case "07_what_was_not_claimed" -> Example07WhatWasNotClaimed.run();
+                    case "08_writing_and_refusing" -> Example08WritingAndRefusing.run();
+                    case "09_the_acquisition_queue" -> Example09TheAcquisitionQueue.run(FinioAll.adapters());
+                    case "10_keeping_them_current" -> Example10KeepingThemCurrent.main(new String[0]);
+                    default -> throw new AssertionError(args[0]);
+                }
+            } catch (GbRuntimeException error) {
+                try (var diagnostic = new DataOutputStream(Files.newOutputStream(Path.of(args[1])))) {
+                    diagnostic.writeInt(error.code());
+                    diagnostic.writeUTF(error.source());
+                    diagnostic.writeInt(error.line());
+                    diagnostic.writeInt(error.column());
+                    diagnostic.writeUTF(error.getMessage());
+                }
+                return;
+            }
+            throw new AssertionError("Expected a CLI refusal");
         }
     }
 
@@ -391,6 +504,112 @@ class FinioCookbookTest {
         }
     }
 
+    @SuppressWarnings("unchecked")
+    private static void io(Path cwd, String[] row) throws IOException {
+        String[] target = row[2].split("/");
+        String function = target[0], position = target[1];
+        Object value = "missing".equals(row[1]) ? null : value(row[1]);
+        var registry = FinioAll.registry();
+        var reg = record("adapters", List.of(), "ids", List.of());
+        if (position.equals("reg.adapters.row")) reg.put("adapters", value == null ? List.of() : List.of(value));
+        else if (position.equals("reg.adapters.id")) {
+            var adapter = record();
+            mutate(adapter, "id", value);
+            reg.put("adapters", List.of(adapter));
+        }
+        else if (position.startsWith("reg.")) mutate(reg, position.substring(4), value);
+        Object registryArg = position.equals("reg") ? value : position.startsWith("reg.") ? reg : registry;
+        Path fixture = PAIN.resolve("payments.xml");
+        Path artifact = cwd.resolve("artifact.xml");
+        try {
+            switch (function) {
+                case "read_text", "read_file" -> {
+                    var options = record("adapter", "iso20022.pain001", "framing", "lines");
+                    if (position.equals("options.record_length")) options.put("framing", "fixed");
+                    if (position.equals("options.record_terminator")) options.put("framing", "terminated");
+                    if (position.equals("options.framing+options.revision")) {
+                        mutate(options, "framing", value);
+                        options.put("revision", "does-not-exist");
+                    } else if (position.startsWith("options.")) mutate(options, position.substring(8), value);
+                    Object opts = position.equals("options") ? value : options;
+                    var doc = function.equals("read_text")
+                            ? Finio.readText(registryArg, position.equals("text") ? value :
+                                    new Finio.Raw(Files.readAllBytes(REPO.resolve(fixture))), opts)
+                            : Finio.readFile(registryArg, position.equals("path") ? value : REPO.resolve(fixture), opts);
+                    assertStreams(row, GbText.encodeUtf8(doc.adapter() + "\n" + GbPrint.format(doc.revision()) + "\n"), new byte[0], 0);
+                }
+                case "classify_write", "write_text" -> {
+                    if (position.equals("allow_lossy")) fixture = PAIN.resolve("long_name.xml");
+                    var doc = Finio.readFile(registry, REPO.resolve(fixture), Map.of());
+                    var input = (Map<String, Object>) mutable(record("adapter", doc.adapter(), "revision", doc.revision(),
+                            "records", doc.records(), "entities", doc.entities(), "source", record("text", doc.source().text())));
+                    if (position.equals("doc.records+doc.entities")) {
+                        input.remove("records");
+                        input.put("entities", value == null ? record() : value);
+                    } else if (position.startsWith("doc.")) {
+                        var path = new ArrayList<>(List.of(position.substring(4).split("\\.")));
+                        if (path.size() > 1 && path.get(0).equals("records")) {
+                            String concept = path.size() > 2 ? path.get(2) : "";
+                            path.add(1, switch (concept) {
+                                case "message_id" -> "0";
+                                case "payment_info_id", "debtor" -> "1";
+                                default -> "2";
+                            });
+                        }
+                        if (path.size() > 2 && path.get(1).equals("blocks")) path.add(2, "0");
+                        if (path.get(path.size() - 1).equals("row")) {
+                            path.remove(path.size() - 1);
+                            if (!(path.get(path.size() - 1).equals("2") || path.get(path.size() - 1).equals("0"))) path.add("0");
+                        }
+                        Object parent = input;
+                        for (String segment : path.subList(0, path.size() - 1))
+                            parent = parent instanceof List<?> list ? list.get(Integer.parseInt(segment)) : ((Map<?, ?>) parent).get(segment);
+                        String leaf = path.get(path.size() - 1);
+                        if (parent instanceof List<?> list) {
+                            if (value == null) list.clear();
+                            else ((List<Object>) list).set(Integer.parseInt(leaf), value);
+                        } else mutate((Map<String, Object>) parent, leaf, value);
+                    }
+                    Object arg = position.equals("doc") ? value : input;
+                    if (function.equals("classify_write")) {
+                        assertStreams(row, GbText.encodeUtf8(GbPrint.format(Finio.classifyWrite(registryArg, arg)) + "\n"), new byte[0], 0);
+                    } else {
+                        var written = Finio.writeText(registryArg, arg, position.equals("allow_lossy") ?
+                                value == null ? false : value : true);
+                        byte[] bytes;
+                        if (written.text() instanceof Finio.Raw raw) bytes = raw.bytes();
+                        else if (written.text() instanceof String text) bytes = GbText.encodeUtf8(text);
+                        else throw new GbOps.Site("probe.bas", 9, 1).error(1004,
+                                "write expects a path string or file reference, and the text to write");
+                        Files.write(artifact, bytes);
+                        assertStreams(row, new byte[0], new byte[0], 0);
+                        assertArrayEquals(decode(row[11]), Files.readAllBytes(artifact), "artifact");
+                    }
+                }
+                default -> throw new AssertionError(function);
+            }
+        } catch (GbRuntimeException error) {
+            assertDiagnostic(row, error.code(), error.source(), error.line(), error.column(), error.getMessage());
+            error.addCallerFrame(new GbRuntimeException.Frame("(top level)", null, "probe.bas",
+                    function.startsWith("read_") ? 6 : position.startsWith("doc.") || position.equals("allow_lossy") ? 7 : 6, 1));
+            assertStreams(row, new byte[0], GbText.encodeUtf8(error.diagnostic() + "\n"), 1);
+            assertFalse(Files.exists(artifact));
+        } catch (Finio.ReadException error) {
+            assertDiagnostic(row, error.code(), error.source(), error.line(), error.column(), error.getMessage());
+            assertStreams(row, new byte[0], GbText.encodeUtf8(error.diagnostic() + "\n"), 1);
+        }
+    }
+
+    private static Object mutable(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            var out = record();
+            map.forEach((k, v) -> out.put((String) k, mutable(v)));
+            return out;
+        }
+        if (value instanceof List<?> list) return new ArrayList<>(list.stream().map(FinioCookbookTest::mutable).toList());
+        return value;
+    }
+
     private static void copy(Path cwd, Path source, Path destination) throws IOException {
         Path dest = cwd.resolve(destination);
         Files.createDirectories(dest.getParent());
@@ -432,6 +651,7 @@ class FinioCookbookTest {
     }
 
     private static void assertDiagnostic(String[] row, long code, String source, long line, long column, String message) {
+        assertFalse(row[6].isEmpty(), () -> "unexpected diagnostic: " + source + ":" + line + ":" + column + ": " + message);
         assertEquals(Long.parseLong(row[6]), code, "code");
         assertEquals(row[7], source, "source");
         assertEquals(Long.parseLong(row[8]), line, "line");

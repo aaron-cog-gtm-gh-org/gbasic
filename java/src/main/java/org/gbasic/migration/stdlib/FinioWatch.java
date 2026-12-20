@@ -128,14 +128,25 @@ public final class FinioWatch {
 
     public static Map<String, Map<String, Object>> observe(Map<String, ? extends Map<String, ?>> log, Object input,
                                                             Consumer<String> warning) {
+        var result = new LinkedHashMap<String, Map<String, Object>>();
+        observe((Object) log, input, warning).forEach((key, row) -> result.put(key, copyRecord((Map<?, ?>) row)));
+        return Collections.unmodifiableMap(result);
+    }
+
+    public static Map<String, Object> observe(Object log, Object input, Consumer<String> warning) {
         var o = observation(input);
         String key = text(o.get("adapter")) + "/" + text(o.get("revision")) + "/" + text(o.get("kind")) + "/" + text(o.get("detail"));
-        var out = new LinkedHashMap<String, Map<String, Object>>();
-        log.forEach((id, row) -> out.put(id, copyRecord(row)));
+        boolean existing = GbOps.has(log, key, new GbOps.Site(SOURCE, 178, 5));
+        var out = new LinkedHashMap<>(copyRecord((Map<?, ?>) log));
         Object seen = o.get("seen");
-        if (out.containsKey(key)) {
-            var row = new LinkedHashMap<>(out.get(key));
-            row.put("occurrences", add(field(row, "occurrences", 180, 26), 1, 180, 39, warning));
+        if (existing) {
+            Object item = out.get(key);
+            Object occurrences = add(field(item, "occurrences", 180, 26, 180, 39), 1, 180, 39, warning);
+            if (!(item instanceof Map<?, ?> map)) {
+                throw new GbOps.Site(SOURCE, 180, 9).error(1003, "field assignment expects a record");
+            }
+            var row = new LinkedHashMap<>(copyRecord(map));
+            row.put("occurrences", occurrences);
             Object last = field(row, "last_seen", 181, 22);
             if (ordered(seen, last, true, 181, 9, 19)) row.put("last_seen", seen);
             Object first = field(row, "first_seen", 184, 22);
@@ -179,18 +190,23 @@ public final class FinioWatch {
     }
 
     public static List<Map<String, Object>> due(List<? extends Map<String, ?>> entries, Object today) {
+        return due((Object) entries, today);
+    }
+
+    private static List<Map<String, Object>> due(Object entries, Object today) {
         var out = new ArrayList<Map<String, Object>>();
-        for (var entry : entries) {
-            Object priority = entry.containsKey("maintenance_priority") ? entry.get("maintenance_priority") : "periodic";
+        for (var entry : GbOps.iterable(entries, new GbOps.Site(SOURCE, 224, 5))) {
+            Object priority = GbOps.has(entry, "maintenance_priority", new GbOps.Site(SOURCE, 226, 9))
+                    ? field(entry, "maintenance_priority", 227, 21, 227, 13) : "periodic";
             condition(priority, 234, 9);
             if (equal(priority, "dormant", 234, 16)) continue;
-            if (entry.containsKey("next_review_due")) {
-                Object when = entry.get("next_review_due");
+            if (GbOps.has(entry, "next_review_due", new GbOps.Site(SOURCE, 235, 13))) {
+                Object when = field(entry, "next_review_due", 236, 29, 236, 17);
                 if (textOrder(text(when), text(today)) <= 0) {
-                    out.add(record("id", field(entry, "id", 237, 40), "due", when, "priority", priority));
+                    out.add(record("id", field(entry, "id", 237, 40, 237, 21), "due", when, "priority", priority));
                 }
             } else {
-                out.add(record("id", field(entry, "id", 240, 36), "due", UNKNOWN, "priority", priority,
+                out.add(record("id", field(entry, "id", 240, 36, 240, 17), "due", UNKNOWN, "priority", priority,
                         "why", "no next_review_due has ever been set"));
             }
         }
@@ -202,15 +218,14 @@ public final class FinioWatch {
         return reviewQueue(entries, log, today, System.err::println);
     }
 
-    public static List<Map<String, Object>> reviewQueue(List<? extends Map<String, ?>> entries,
-                                                         Map<String, ? extends Map<String, ?>> log, Object today,
+    public static List<Map<String, Object>> reviewQueue(Object entries, Object log, Object today,
                                                          Consumer<String> warning) {
         var out = new ArrayList<Map<String, Object>>();
         for (var row : due(entries, today)) {
             var observations = observationsFor(log, row.get("id"), warning);
             Object total = 0;
             for (var item : observations) {
-                total = add(total, field(item, "occurrences", 259, 30), 259, 27, warning);
+                total = add(total, field(item, "occurrences", 259, 30, 259, 13), 259, 27, warning);
             }
             String why = "review is due";
             int rank = 1;
@@ -221,17 +236,17 @@ public final class FinioWatch {
             }
             out.add(review(row.get("id"), row.get("due"), row.get("priority"), observations.size(), total, rank, why));
         }
-        for (var item : log.values()) {
+        for (var item : GbOps.recordValues(log, new GbOps.Site(SOURCE, 275, 5))) {
             boolean already = false;
             for (var row : out) {
-                Object adapter = field(item, "adapter", 279, 24);
+                Object adapter = field(item, "adapter", 279, 24, 279, 21);
                 condition(row.get("id"), 279, 13);
                 condition(adapter, 279, 13);
                 if (equal(row.get("id"), adapter, 279, 21, warning)) already = true;
             }
             if (!already) {
-                Object adapter = field(item, "adapter", 284, 32);
-                Object occurrences = field(item, "occurrences", 285, 63);
+                Object adapter = field(item, "adapter", 284, 32, 284, 13);
+                Object occurrences = field(item, "occurrences", 285, 63, 284, 13);
                 Object rank = add(2, occurrences, 286, 35, warning);
                 out.add(review(adapter, UNKNOWN, "unscheduled", 1, occurrences, rank,
                         "not due, but production has produced " + text(occurrences)
@@ -330,7 +345,7 @@ public final class FinioWatch {
                         + "it does not take a string as a path, so write {file}path");
             }
         } else if (saved instanceof Map<?, ?> map) {
-            if (map.size() < 5) throw runtimeError(191, 16, "contains expects an array or a string");
+            if (map.size() < 5) throw runtimeError(191, 13, "contains expects an array or a string");
         } else {
             throw runtimeError(190, 47, "count: argument must be a string, array, or record");
         }

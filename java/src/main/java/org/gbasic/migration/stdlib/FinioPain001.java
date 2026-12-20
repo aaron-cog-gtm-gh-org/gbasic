@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.IntStream;
 import javax.xml.stream.XMLStreamException;
+import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbXml;
@@ -279,29 +280,36 @@ public final class FinioPain001 {
                 "instruction_id", 35, "payment_info_id", 35, "message_id", 35);
     }
 
-    public static Map<String, Object> classifyWrite(Finio.Document doc) {
+    public static Map<String, Object> classifyWrite(Object doc) {
         List<Map<String, Object>> losses = new ArrayList<>(), impossible = new ArrayList<>();
-        List<?> records = (List<?>) doc.records();
-        Map<?, ?> entities = (Map<?, ?>) doc.entities();
-        Object h = entities.get("header");
-        if (h != UNKNOWN) tooLong(losses, records, index(h), "message_id", 35);
-        for (Object b : (List<?>) entities.get("blocks")) {
-            Map<?, ?> block = (Map<?, ?>) b;
-            int pi = index(block.get("payment_info"));
-            tooLong(losses, records, pi, "payment_info_id", 35);
-            tooLong(losses, records, pi, "debtor", 70);
-            for (Object t : (List<?>) block.get("transactions")) {
-                int ti = index(t);
-                tooLong(losses, records, ti, "creditor", 70);
-                tooLong(losses, records, ti, "remittance", 140);
-                tooLong(losses, records, ti, "end_to_end_id", 35);
-                tooLong(losses, records, ti, "instruction_id", 35);
-                var a = field(fields(records, ti), "amount");
-                Object currency = a.get("currency");
-                if (ok(a) && currency != UNKNOWN && !"EUR".equals(currency))
+        Object records = writeDocumentField(doc, "records", 339, 15, 5);
+        Object entities = writeDocumentField(doc, "entities", 341, 14, 5);
+        Object h = writeField(entities, "header", 349, 26, 5);
+        if (h != UNKNOWN) tooLong(losses, recordFields(records, h, 350, 45, 57), h, "message_id", 35);
+        for (Object block : GbOps.iterable(writeField(entities, "blocks", 352, 22, 5), writeSite(352, 5))) {
+            Object pi = writeField(block, "payment_info", 353, 20, 9);
+            Object pf = recordFields(records, pi, 353, 18, 35);
+            tooLong(losses, pf, pi, "payment_info_id", 35);
+            tooLong(losses, pf, pi, "debtor", 70);
+            for (Object ti : GbOps.iterable(writeField(block, "transactions", 356, 25, 9), writeSite(356, 9))) {
+                Object f = recordFields(records, ti, 357, 21, 25);
+                tooLong(losses, f, ti, "creditor", 70);
+                tooLong(losses, f, ti, "remittance", 140);
+                tooLong(losses, f, ti, "end_to_end_id", 35);
+                tooLong(losses, f, ti, "instruction_id", 35);
+                var amount = writeField(f, "amount", 366, 18, 13);
+                var conditionSite = writeSite(367, 13);
+                Object ok = GbOps.compare(GbOps.Comparison.EQ, writeField(amount, "status", 367, 17, 25), "ok", writeSite(367, 25));
+                Object unsupported = GbOps.and(ok, () -> {
+                    Object currency = writeField(amount, "currency", 367, 52, 13);
+                    return currency == UNKNOWN ? false : GbOps.compare(GbOps.Comparison.NE, currency, "EUR", writeSite(367, 78));
+                }, conditionSite);
+                if (GbOps.condition(unsupported, conditionSite)) {
+                    Object currency = writeField(amount, "currency", 370, 56, 17);
                     impossible.add(rec("record", ti, "concept", "amount", "why",
                             "the SEPA credit transfer scheme carries EUR and this amount is in "
                                     + GbPrint.format(currency) + "; no truncation makes it representable"));
+                }
             }
         }
         String cls = !impossible.isEmpty() ? "impossible" : !losses.isEmpty() ? "lossy" : "representable";
@@ -312,17 +320,18 @@ public final class FinioPain001 {
                 parts.isEmpty() ? "every value fits what the scheme carries" : String.join("; ", parts));
     }
 
-    private static void tooLong(List<Map<String, Object>> losses, List<?> records, int i, String concept, int limit) {
-        Map<?, ?> f = field(fields(records, i), concept);
-        if (f == null || !ok(f)) return;
-        String s = GbPrint.format(f.get("value"));
+    private static void tooLong(List<Map<String, Object>> losses, Object fields, Object i, String concept, int limit) {
+        if (!GbOps.has(fields, concept, writeSite(399, 5))) return;
+        Object f = GbOps.index(fields, concept, writeSite(402, 15));
+        if (writeCondition(GbOps.Comparison.NE, writeField(f, "status", 403, 9, 17), "ok", 403, 17, 5)) return;
+        String s = GbPrint.format(writeField(f, "value", 406, 21, 5));
         int n = s.codePointCount(0, s.length());
         if (n > limit) losses.add(rec("record", i, "concept", concept, "length", n, "limit", limit,
                 "why", concept + " is " + n + " characters and the scheme carries " + limit
                         + "; writing it would truncate " + (n - limit)));
     }
 
-    public static Map<String, Object> writeDoc(Finio.Document doc) {
+    public static Map<String, Object> writeDoc(Object doc) {
         var c = classifyWrite(doc);
         if ("impossible".equals(c.get("classification"))) throw new GbRuntimeException(2000,
                 "finio_pain001: this document cannot be written under the SEPA credit transfer scheme -- " + c.get("why"),
@@ -332,7 +341,30 @@ public final class FinioPain001 {
             Map<?, ?> l = (Map<?, ?>) obj;
             notes.add(Finio.lossNote("narrowed", rec("record", l.get("record"), "concept", l.get("concept"), "why", l.get("why"))));
         }
-        return rec("text", doc.source().text(), "loss", notes);
+        Object source = writeDocumentField(doc, "source", 453, 23, 5);
+        return rec("text", source instanceof Finio.Source typed ? typed.text()
+                : writeField(source, "text", 453, 30, 5), "loss", notes);
+    }
+
+    private static Object recordFields(Object records, Object index, int line, int indexColumn, int fieldColumn) {
+        return writeField(GbOps.index(records, index, writeSite(line, indexColumn)), "fields", line, fieldColumn, 13);
+    }
+
+    private static Object writeDocumentField(Object doc, String key, int line, int column, int statement) {
+        if (doc instanceof Finio.Document) return Finio.documentField(doc, key, line, column, statement);
+        return writeField(doc, key, line, column, statement);
+    }
+
+    private static GbOps.Site writeSite(int line, int column) {
+        return new GbOps.Site("stdlib/finio_pain001.bas", line, column);
+    }
+
+    private static Object writeField(Object record, String key, int line, int column, int statement) {
+        return GbOps.field(record, key, writeSite(line, column), writeSite(line, statement));
+    }
+
+    private static boolean writeCondition(GbOps.Comparison operator, Object left, Object right, int line, int column, int statement) {
+        return GbOps.condition(GbOps.compare(operator, left, right, writeSite(line, column)), writeSite(line, statement));
     }
 
     public static Map<String, Object> registryEntry() {
@@ -372,7 +404,8 @@ public final class FinioPain001 {
 
     public static Finio.Adapter adapter() {
         return Finio.adapter(new Finio.Adapter(ID, revisions(), FinioPain001::recognise, FinioPain001::readSource,
-                FinioPain001::validateDoc, FinioPain001::writeDoc, FinioPain001::classifyWrite, registryEntry(), true, true));
+                FinioPain001::validateDoc, (Finio.DocumentOperation) FinioPain001::writeDoc,
+                (Finio.DocumentOperation) FinioPain001::classifyWrite, registryEntry(), true, true));
     }
 
     private static int index(Object value) {

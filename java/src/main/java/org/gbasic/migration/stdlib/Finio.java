@@ -47,7 +47,7 @@ public final class Finio {
     }
 
     public record Source(Raw text, List<Raw> records, List<Integer> offsets, List<Raw> terminators,
-                         String framing, int recordLength, Raw recordTerminator, Object format, Object revision, String origin) {
+                         String framing, Object recordLength, Object recordTerminator, Object format, Object revision, Object origin) {
         public Source {
             records = List.copyOf(records);
             offsets = List.copyOf(offsets);
@@ -58,23 +58,36 @@ public final class Finio {
     public static Source openText(Raw raw, Map<String, Object> options) {
         String label = "finio.open_text";
         check(options, label, "format revision origin framing record_length record_terminator");
-        String framing = (String) options.getOrDefault("framing", "lines");
-        int len = (int) options.getOrDefault("record_length", 0);
-        Raw term = raw(options.getOrDefault("record_terminator", ""));
-        if (framing.equals("fixed") && len <= 0) throw failAt(label, "framing 'fixed' requires a record_length greater than zero", 64, 13);
-        if (framing.equals("terminated") && term.bytes.length != 1) {
+        Object mode = options.getOrDefault("framing", "lines");
+        Object length = options.getOrDefault("record_length", 0);
+        Object terminator = options.getOrDefault("record_terminator", "");
+        boolean fixed = test(GbOps.Comparison.EQ, mode, "fixed", 62, 16, 62, 5);
+        boolean terminated = !fixed && test(GbOps.Comparison.EQ, mode, "terminated", 78, 16, 78, 5);
+        if (fixed && test(GbOps.Comparison.LE, length, 0, 63, 26, 63, 9))
+            throw failAt(label, "framing 'fixed' requires a record_length greater than zero", 64, 13);
+        Raw term = terminated ? textValue(terminator, 87, 35) : null;
+        if (terminated && term.bytes.length != 1) {
             throw failAt(label, "framing 'terminated' requires a one-byte record_terminator", 88, 13);
         }
-        if (!List.of("fixed", "terminated", "lines").contains(framing)) {
-            throw failAt(label, "framing '" + framing + "' is not one of lines, fixed, terminated", 122, 13);
+        if (!fixed && !terminated && test(GbOps.Comparison.NE, mode, "lines", 121, 20, 121, 9)) {
+            throw failAt(label, "framing '" + GbPrint.format(mode) + "' is not one of lines, fixed, terminated", 122, 13);
         }
+        String framing = fixed ? "fixed" : terminated ? "terminated" : "lines";
         var records = new ArrayList<Raw>(); var offsets = new ArrayList<Integer>(); var terms = new ArrayList<Raw>();
         byte[] bytes = raw.bytes;
         for (int at = 0; at < bytes.length;) {
             int start = at, end, after;
             byte[] sep = EMPTY;
             if (framing.equals("fixed")) {
-                end = at + Math.min(len, bytes.length - at);
+                Object take = GbOps.arithmetic(GbOps.Arithmetic.ADD, at, length, site(69, 20));
+                if (test(GbOps.Comparison.GT, take, bytes.length, 69, 27, 69, 13))
+                    take = bytes.length - at;
+                else take = length;
+                var width = GbOps.number(take);
+                if (width == null) throw site(72, 13).error(1003, "byte_slice: expects a string, a number and an optional number");
+                if (width.doubleValue() != Math.rint(width.doubleValue()))
+                    throw site(72, 13).error(1003, "byte_slice: the start and count must be whole numbers");
+                end = at + (int) width.doubleValue();
                 after = end;
             } else {
                 end = at;
@@ -97,8 +110,8 @@ public final class Finio {
             }
             at = after;
         }
-        return new Source(raw, records, offsets, terms, framing, len, term, need(options, "format", label),
-                need(options, "revision", label), (String) options.getOrDefault("origin", ""));
+        return new Source(raw, records, offsets, terms, framing, length, terminator, need(options, "format", label),
+                need(options, "revision", label), options.getOrDefault("origin", ""));
     }
 
     public static Raw sourceText(Source source) { return source.text; }
@@ -187,6 +200,11 @@ public final class Finio {
     }
 
     private static Raw raw(Object value) { return value instanceof Raw bytes ? bytes : new Raw((String) value); }
+
+    private static Raw textValue(Object value, int line, int column) {
+        if (value instanceof Raw || value instanceof String) return raw(value);
+        throw site(line, column).error(1003, "byte_count: argument must be a string");
+    }
     public static List<String> locationKinds() { return List.of("fixed_width", "delimited", "spreadsheet", "xml", "json"); }
 
     public static Map<String, Object> location(String kind, Map<String, ?> detail) {
@@ -453,6 +471,19 @@ public final class Finio {
         }
     }
 
+    @FunctionalInterface
+    public interface DocumentOperation extends Function<Document, Map<String, Object>> {
+        Map<String, Object> applyValue(Object document);
+
+        @Override
+        default Map<String, Object> apply(Document document) { return applyValue(document); }
+    }
+
+    private static Map<String, Object> applyDocument(Function<Document, Map<String, Object>> operation, Object doc) {
+        if (operation instanceof DocumentOperation general) return general.applyValue(doc);
+        return operation.apply((Document) doc);
+    }
+
     public static Adapter adapter(Adapter adapter) {
         if (adapter.revisions.isEmpty()) throw failAt("finio.adapter", "'" + adapter.id + "' must name at least one revision", 700, 9);
         checkRegistryEntry(adapter.registryEntry);
@@ -476,6 +507,25 @@ public final class Finio {
     public static Adapter findAdapter(Registry registry, String id) {
         return registry.adapters.stream().filter(a -> a.id.equals(id)).findFirst().orElseThrow(
                 () -> failAt("finio", "no adapter '" + id + "' in this registry -- it holds " + String.join(", ", registry.ids()), 738, 5));
+    }
+
+    private static Adapter findAdapterValue(Object registry, Object id) {
+        if (registry instanceof Registry typed && id instanceof String name) return findAdapter(typed, name);
+        Object adapters = registry instanceof Registry typed ? typed.adapters
+                : GbOps.field(registry, "adapters", site(733, 22), site(733, 5));
+        for (Object adapter : GbOps.iterable(adapters, site(733, 5))) {
+            Object name = adapter instanceof Adapter typed ? typed.id
+                    : GbOps.field(adapter, "id", site(734, 13), site(734, 17));
+            if (test(GbOps.Comparison.EQ, name, id, 734, 17, 734, 9)) {
+                if (adapter instanceof Adapter typed) return typed;
+                throw site(817, 9).error(1003, "adapter must supply callable operations");
+            }
+        }
+        Object ids = registry instanceof Registry typed ? typed.ids()
+                : GbOps.field(registry, "ids", site(738, 93), site(738, 5));
+        if (!(ids instanceof List<?> list)) throw site(738, 83).error(1003, "join expects an array");
+        throw failAt("finio", "no adapter '" + GbPrint.format(id) + "' in this registry -- it holds "
+                + String.join(", ", list.stream().map(GbPrint::format).toList()), 738, 5);
     }
 
     public record Candidate(String adapter, Object revision, String classification, Object framing,
@@ -504,7 +554,14 @@ public final class Finio {
                            Object records, Object entities, Object loss, boolean byteFidelity) {}
 
     public static Document readText(Registry registry, Raw text, Map<String, Object> options) {
+        return readText((Object) registry, text, options);
+    }
+
+    public static Document readText(Object registry, Object text, Object inputOptions) {
         String label = "finio.read_text";
+        if (!(inputOptions instanceof Map<?, ?> map)) throw site(1183, 9).error(2000, label + " expects a record");
+        @SuppressWarnings("unchecked")
+        var options = (Map<String, Object>) map;
         check(options, label, "adapter revision asof framing record_length record_terminator origin");
         Object revision = options.getOrDefault("revision", UNKNOWN), framing = options.getOrDefault("framing", UNKNOWN);
         Object len = options.getOrDefault("record_length", UNKNOWN), term = options.getOrDefault("record_terminator", UNKNOWN);
@@ -512,23 +569,26 @@ public final class Finio {
         var reasons = new ArrayList<>();
         Adapter chosen;
         if (options.containsKey("adapter")) {
-            chosen = findAdapter(registry, (String) options.get("adapter"));
+            chosen = findAdapterValue(registry, options.get("adapter"));
             reasons.add("the caller pinned adapter '" + chosen.id + "'");
             if (framing == UNKNOWN) {
-                var r = dispatch("read_text", 819, 13, () -> chosen.recognise.apply(text));
+                var r = dispatch("read_text", 819, 13, () -> chosen.recognise.apply(textValue(text, 61, 5)));
                 framing = r.getOrDefault("framing", "lines");
                 len = r.getOrDefault("record_length", 0);
                 term = r.getOrDefault("record_terminator", "");
             }
         } else {
-            var ident = identify(registry, text);
+            if (!(registry instanceof Registry))
+                GbOps.iterable(GbOps.field(registry, "adapters", site(755, 24), site(755, 5)), site(755, 5));
+            var typedRegistry = (Registry) registry;
+            var ident = identify(typedRegistry, textValue(text, 61, 5));
             if (ident.classification.equals("unknown")) throw new GbRuntimeException(2000,
                     label + ": no registered adapter recognised this source -- the registry holds "
-                            + String.join(", ", registry.ids()) + ". Pin one with { adapter: ... } if you know what it is.",
+                            + String.join(", ", typedRegistry.ids()) + ". Pin one with { adapter: ... } if you know what it is.",
                     "stdlib/finio.bas", 827, 13);
             if (ident.classification.equals("ambiguous")) throw fail(label, ident.why + ". Pin one with { adapter: ... } -- a plausible reading is not chosen silently (Axiom 6).");
             var c = ident.candidates.get(0);
-            chosen = findAdapter(registry, c.adapter);
+            chosen = findAdapter(typedRegistry, c.adapter);
             classification = c.classification;
             reasons.add("recognised as " + c.adapter + " (" + c.classification + ")");
             reasons.addAll(c.reasons);
@@ -540,10 +600,10 @@ public final class Finio {
             reasons.add("the source carries no revision evidence; read under '" + revision + "', the adapter's default");
         }
         if (!chosen.revisions.contains(revision)) throw new GbRuntimeException(2000,
-                label + ": adapter '" + chosen.id + "' does not implement revision '" + revision + "' -- it has "
+                label + ": adapter '" + chosen.id + "' does not implement revision '" + GbPrint.format(revision) + "' -- it has "
                         + String.join(", ", chosen.revisions.stream().map(Object::toString).toList()),
                 "stdlib/finio.bas", 859, 9);
-        Source source = openText(text, Map.of("format", chosen.id, "revision", revision, "framing", framing == UNKNOWN ? "lines" : framing,
+        Source source = openText(textValue(text, 61, 5), Map.of("format", chosen.id, "revision", revision, "framing", framing == UNKNOWN ? "lines" : framing,
                 "record_length", len == UNKNOWN ? 0 : len, "record_terminator", term == UNKNOWN ? "" : term,
                 "origin", options.getOrDefault("origin", "")));
         Object resolvedRevision = revision;
@@ -553,9 +613,17 @@ public final class Finio {
     }
 
     public static Document readFile(Registry registry, Path path, Map<String, Object> options) throws ReadException {
-        var merged = new LinkedHashMap<>(options);
-        merged.putIfAbsent("origin", path.toString());
-        Raw raw = new Raw(readBytes(path));
+        return readFile((Object) registry, path, options);
+    }
+
+    public static Document readFile(Object registry, Object path, Object options) throws ReadException {
+        Path file = path instanceof Path typed ? typed : path instanceof String name ? Path.of(name) : null;
+        if (file == null) throw site(895, 5).error(1003, "file modifier expects a path string");
+        Raw raw = new Raw(readBytes(file));
+        boolean hasOrigin = GbOps.has(options, "origin", site(901, 5));
+        var merged = new LinkedHashMap<String, Object>();
+        ((Map<?, ?>) options).forEach((key, value) -> merged.put((String) key, value));
+        if (!hasOrigin) merged.put("origin", file.toString());
         return dispatch("read_file", 897, 5, () -> readText(registry, raw, merged));
     }
 
@@ -625,31 +693,59 @@ public final class Finio {
     public static List<String> writeClassifications() { return List.of("representable", "lossy", "impossible"); }
 
     public static Map<String, Object> classifyWrite(Registry registry, Document doc) {
-        var a = findAdapter(registry, doc.adapter);
+        return classifyWrite((Object) registry, doc);
+    }
+
+    public static Map<String, Object> classifyWrite(Object registry, Object doc) {
+        Object id = documentField(doc, "adapter", 968, 30, 5);
+        var a = findAdapterValue(registry, id);
         if (a.classifyWrite == null) return Map.of("classification", "representable", "losses", List.of(), "impossible", List.of(),
-                "why", "adapter '" + doc.adapter + "' does not classify writes, so nothing is known to be lost");
-        var c = dispatch("classify_write", 974, 5, () -> a.classifyWrite.apply(doc));
-        if (!writeClassifications().contains(c.get("classification"))) throw fail("finio.classify_write", "adapter '" + doc.adapter
+                "why", "adapter '" + id + "' does not classify writes, so nothing is known to be lost");
+        var c = dispatch("classify_write", 974, 5, () -> applyDocument(a.classifyWrite, doc));
+        if (!writeClassifications().contains(c.get("classification"))) throw fail("finio.classify_write", "adapter '" + id
                 + "' answered '" + c.get("classification") + "', which is not one of " + String.join(", ", writeClassifications()));
         return c;
     }
 
     public record Written(Raw text, Object loss, String classification, String adapter, Object revision, boolean byteFidelity) {}
+    public record WrittenValue(Object text, Object loss, String classification, String adapter, Object revision, boolean byteFidelity) {}
 
     public static Written writeText(Registry registry, Document doc) { return writeText(registry, doc, false); }
     public static Written writeText(Registry registry, Document doc, boolean allowLossy) {
+        var result = writeText((Object) registry, doc, allowLossy);
+        return new Written(raw(result.text), result.loss, result.classification, result.adapter, result.revision, result.byteFidelity);
+    }
+
+    public static WrittenValue writeText(Object registry, Object doc, Object allowLossy) {
         String label = "finio.write_text";
-        var a = findAdapter(registry, doc.adapter);
-        if (a.write == null) throw fail(label, "adapter '" + doc.adapter + "' declares no writer");
+        Object id = documentField(doc, "adapter", 992, 30, 5);
+        var a = findAdapterValue(registry, id);
+        if (a.write == null) throw failAt(label, "adapter '" + id + "' declares no writer", 994, 9);
         var c = dispatch("write_text", 996, 5, () -> classifyWrite(registry, doc));
         String classification = (String) c.get("classification");
-        if (classification.equals("impossible")) throw failAt(label, "this document CANNOT be written as " + doc.adapter + " -- "
+        if (classification.equals("impossible")) throw failAt(label, "this document CANNOT be written as " + id + " -- "
                 + c.get("why") + ". There is no override: the target format does not carry it.", 998, 9);
-        if (classification.equals("lossy") && !allowLossy) throw failAt(label, "writing this document as " + doc.adapter
+        if (classification.equals("lossy") && test(GbOps.Comparison.NE, allowLossy, true, 1001, 51, 1001, 5))
+            throw failAt(label, "writing this document as " + id
                 + " would LOSE information -- " + c.get("why") + ". Pass allow_lossy to write it anyway; the loss is reported either way.", 1002, 9);
-        var out = dispatch("write_text", 1007, 5, () -> a.write.apply(doc));
-        if (!out.containsKey("text")) throw fail(label, "adapter '" + doc.adapter + "' returned no text");
-        return new Written(raw(out.get("text")), out.getOrDefault("loss", List.of()), classification, doc.adapter, doc.revision, a.byteFidelity);
+        var out = dispatch("write_text", 1007, 5, () -> applyDocument(a.write, doc));
+        if (!out.containsKey("text")) throw failAt(label, "adapter '" + id + "' returned no text", 1009, 9);
+        return new WrittenValue(out.get("text"), out.getOrDefault("loss", List.of()), classification, (String) id,
+                documentField(doc, "revision", 1015, 27, 5), a.byteFidelity);
+    }
+
+    static Object documentField(Object doc, String key, int line, int column, int statement) {
+        if (doc instanceof Document typed) {
+            return switch (key) {
+                case "adapter" -> typed.adapter;
+                case "revision" -> typed.revision;
+                case "records" -> typed.records;
+                case "entities" -> typed.entities;
+                case "source" -> typed.source;
+                default -> throw new AssertionError(key);
+            };
+        }
+        return GbOps.field(doc, key, site(line, column), site(line, statement));
     }
 
     public static Written writeFile(Registry registry, Document doc, Path path) throws FileException { return writeFile(registry, doc, path, false); }
@@ -678,26 +774,46 @@ public final class Finio {
     public record Span(int offset, int length) {}
     public record Coverage(List<Span> gaps, List<Span> overlaps, boolean complete) {}
 
-    public static Coverage coverage(List<Field> layout, int recordLength) {
-        int[] marks = new int[Math.max(0, recordLength)];
-        for (Field field : layout) {
-            for (int j = field.offset; j < (long) field.offset + field.length && j < recordLength; j++) {
-                if (j < 0) throw site(1075, 33).error(1003, "array index out of range");
-                marks[j]++;
+    public static Coverage coverage(Object layout, Object recordLength) {
+        var marks = new ArrayList<Object>();
+        int i = 0;
+        while (test(GbOps.Comparison.LT, i, recordLength, 1067, 13, 1067, 5)) {
+            marks.add(0);
+            i++;
+        }
+        for (var field : GbOps.iterable(layout, site(1071, 5))) {
+            Object j = GbOps.field(field, "offset", site(1072, 14), site(1072, 9));
+            while (test(GbOps.Comparison.LT, j, GbOps.arithmetic(GbOps.Arithmetic.ADD,
+                    GbOps.field(field, "offset", site(1073, 20), site(1073, 9)),
+                    GbOps.field(field, "length", site(1073, 31), site(1073, 9)), site(1073, 28)),
+                    1073, 17, 1073, 9)) {
+                if (test(GbOps.Comparison.LT, j, recordLength, 1074, 18, 1074, 13)) {
+                    var value = GbOps.index(marks, j, site(1075, 33));
+                    marks.set((int) GbOps.number(j).doubleValue(), GbOps.arithmetic(GbOps.Arithmetic.ADD,
+                            value, 1, site(1075, 37)));
+                }
+                j = GbOps.arithmetic(GbOps.Arithmetic.ADD, j, 1, site(1077, 19));
             }
         }
-        var gaps = new ArrayList<Span>(); var overlaps = new ArrayList<Span>();
-        int start = 0, kind = -1;
-        for (int i = 0; i <= marks.length; i++) {
-            int k = i < marks.length ? Math.min(2, marks[i]) : -1;
-            if (k != kind) {
-                if (kind == 0) gaps.add(new Span(start, i - start));
-                if (kind == 2) overlaps.add(new Span(start, i - start));
-                start = i;
-                kind = k;
-            }
+        var gaps = new ArrayList<Span>();
+        var overlaps = new ArrayList<Span>();
+        int start = 0;
+        int kind = -1;
+        for (i = 0; test(GbOps.Comparison.LE, i, recordLength, 1085, 13, 1085, 5); i++) {
+            int next = test(GbOps.Comparison.LT, i, recordLength, 1087, 14, 1087, 9)
+                    ? Math.min(2, (int) GbOps.number(marks.get(i)).doubleValue()) : -1;
+            if (next == kind) continue;
+            if (kind == 0) gaps.add(new Span(start, i - start));
+            if (kind == 2) overlaps.add(new Span(start, i - start));
+            start = i;
+            kind = next;
         }
         return new Coverage(List.copyOf(gaps), List.copyOf(overlaps), gaps.isEmpty() && overlaps.isEmpty());
+    }
+
+    public static Coverage coverage(List<Field> layout, int recordLength) {
+        return coverage(layout.stream().map(field -> Map.of("offset", field.offset, "length", field.length)).toList(),
+                (Object) recordLength);
     }
 
     public record Ambiguous(Path file, List<Candidate> candidates) {}
