@@ -1,11 +1,14 @@
 package org.gbasic.migration.stdlib;
 
+import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
+import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbXlsx;
+import org.gbasic.migration.runtime.Money;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -13,6 +16,7 @@ import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 import static org.gbasic.migration.runtime.GbValues.record;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -91,6 +95,52 @@ class GridTest {
         assertEquals("xlsx: no such sheet: missing",
                 assertThrows(IllegalArgumentException.class, () -> Grid.of(workbook, "missing")).getMessage());
         assertFalse(Grid.of(GbXlsx.create(), "Sheet1").any());
+    }
+
+    @Test
+    void nativeNumbersPreserveMoneyBackedCells() {
+        var workbook = GbXlsx.create("Sheet");
+        workbook.set("Sheet", "A1", Money.of("USD", "9007199254740.993"));
+        workbook.set("Sheet", "B1", Money.of("USD", "9007199254740.993"), GbXlsx.CellStyleOptions.format("General"));
+        Path path = directory.resolve("money.xlsx");
+        workbook.save(path);
+        for (var input : List.of(workbook, GbXlsx.open(path))) {
+            var grid = Grid.ofWithNativeNumbers(input, "Sheet");
+            assertEquals(new BigDecimal("9007199254740.993"), grid.at(1, 0));
+            assertEquals(new BigDecimal("9007199254740.993"), grid.at(1, 1));
+        }
+    }
+
+    @Test
+    void nativeNumbersPreserveExactDecimalBackedCells() {
+        var workbook = GbXlsx.create("Sheet");
+        var amount = new BigDecimal("9007199254740.993");
+        workbook.set("Sheet", "A1", amount);
+        workbook.set("Sheet", "B1", GbNumber.parse("1.00000000000000001"), GbXlsx.CellStyleOptions.format("0.0%"));
+        Path path = directory.resolve("decimal.xlsx");
+        workbook.save(path);
+        for (var input : List.of(workbook, GbXlsx.open(path))) {
+            var grid = Grid.ofWithNativeNumbers(input, "Sheet");
+            assertEquals(amount, grid.at(1, 0));
+            assertEquals(new BigDecimal("1.00000000000000001"), grid.at(1, 1));
+            assertEquals("percent", grid.kindAt(1, 1));
+        }
+    }
+
+    @Test
+    void nativeNumbersStillRoundOrdinaryCellsEvenWithCurrencyFormatting() {
+        var workbook = GbXlsx.create("Sheet");
+        var format = GbXlsx.CellStyleOptions.format("#,##0.00 \"USD\"");
+        workbook.set("Sheet", "A1", new BigDecimal("9007199254740993"), format);
+        workbook.set("Sheet", "A1", 9007199254740993L, format);
+        Path path = directory.resolve("ordinary.xlsx");
+        workbook.save(path);
+        for (var input : List.of(workbook, GbXlsx.open(path))) {
+            var value = assertInstanceOf(GbNumber.class, Grid.ofWithNativeNumbers(input, "Sheet").at(1, 0));
+            assertEquals(GbNumber.Kind.INTEGER, value.kind());
+            assertEquals("9007199254740992", value.toString());
+            assertEquals(new BigDecimal("9007199254740993"), Grid.of(input, "Sheet").at(1, 0));
+        }
     }
 
     @Test

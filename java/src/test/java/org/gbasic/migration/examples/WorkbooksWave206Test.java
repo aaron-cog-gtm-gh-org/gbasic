@@ -2,6 +2,7 @@ package org.gbasic.migration.examples;
 
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -77,6 +78,19 @@ class WorkbooksWave206Test {
         assertOk(result);
         assertLine(result, "  bolt  qty 9007199254740992  @ 0.25");
         assertLine(result, "total units = 9007199254741017");
+    }
+
+    @Test
+    void s08SumsExplicitDecimalCellsWithoutRounding() throws Exception {
+        Path path = fixture(MESSY);
+        var workbook = GbXlsx.open(path);
+        workbook.set("Clean", "B2", new BigDecimal("9007199254740.993"));
+        workbook.set("Clean", "B3", 0.5);
+        workbook.save(path);
+        var result = run(Example08SheetToFrame.class);
+        assertOk(result);
+        assertLine(result, "  bolt  qty 9007199254740.993  @ 0.25");
+        assertLine(result, "total units = 9007199254746.493");
     }
 
     @Test

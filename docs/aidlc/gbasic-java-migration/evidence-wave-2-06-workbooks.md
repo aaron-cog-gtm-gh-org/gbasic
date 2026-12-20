@@ -2,7 +2,7 @@
 
 ## Scope and traceability
 
-Batch `wave-2-06-workbooks`, under the [approved migration plan](plan.md), ports five read-only workbook CLIs. The branch `devin/java-migration-wave-2-06-workbooks` starts at `f88d618b8189937513e1a7ac03e595ea50f088aa`, the tip of `origin/devin/1797735878-java-migration` at fetch and the Wave 1 close. No source, golden, dependency, adapter, or build configuration changed. The existing Grid, Frame, Consolidate, and XLSX reader are reused. Grid adds an opt-in numeric snapshot; the existing `Grid.of` and workbook editor/read/write paths are unchanged.
+Batch `wave-2-06-workbooks`, under the [approved migration plan](plan.md), ports five read-only workbook CLIs. The branch `devin/java-migration-wave-2-06-workbooks` starts at `f88d618b8189937513e1a7ac03e595ea50f088aa`, the tip of `origin/devin/1797735878-java-migration` at fetch and the Wave 1 close. No BASIC source, golden, dependency, adapter, or build configuration changed. The existing Grid, Frame, Consolidate, and XLSX reader are reused. Grid adds an opt-in numeric snapshot; the existing `Grid.of` keeps its numeric behavior.
 
 | Source (relative to `examples/`) | Spec | Java entry (under `org.gbasic.migration.examples`) |
 |---|---|---|
@@ -82,11 +82,62 @@ the exact cell XML). Use numeric `<c r="B2"><v>10</v></c>` or inline text
 Also compared a workbook with changed row element indices (but original cell
 references) for S08: the cells and the output were unchanged on both sides.
 
+## PR #51 review: exact authored cells
+
+Before changing Java, we ran this standalone native probe. Save the following as
+`$HOME/workbooks-grid-review.gbas` and run
+`GBASIC_PATH=stdlib ./gbasic "$HOME/workbooks-grid-review.gbas"` from the repository root:
+
+```basic
+load grid
+s = "Review"
+wb = xlsx.new(s)
+amount = {USD}"9007199254740.993"
+decimal_value = 9007199254740.993
+xlsx.set(wb, s, "A1", amount)
+xlsx.set(wb, s, "B1", decimal_value)
+g = grid.of(wb, s)
+print "Money input: " + money.text(amount)
+print "Decimal input: " + decimal_value
+print "Money cell (" + grid.kind_at(g, 1, 0) + "): " + grid.at(g, 1, 0)
+print "Decimal cell (" + grid.kind_at(g, 1, 1) + "): " + grid.at(g, 1, 1)
+print "Money cell delta from exact input: " + (grid.at(g, 1, 0) - decimal_value)
+print "Decimal cell delta from exact input: " + (grid.at(g, 1, 1) - decimal_value)
+```
+
+Native stdout (exit 0, empty stderr):
+
+```text
+Money input: 9007199254740.993000
+Decimal input: 9007199254740.993
+Money cell (number): 9007199254740.99
+Decimal cell (number): 9007199254740.99
+Money cell delta from exact input: -0.001953125
+Decimal cell delta from exact input: -0.001953125
+```
+
+Java intentionally differs for cells explicitly backed by Money, `BigDecimal`, or
+an exact-decimal `GbNumber`. The workbook retains that provenance in its ignorable
+gBASIC cell metadata, including through a Java save/reopen. The opt-in grid returns
+the original exact decimal amount without a binary64 conversion. A currency
+format on its own does not identify an authored Money value; unmarked XLSX
+numbers still get the native binary64 conversion. This also applies to older
+workbooks without the provenance metadata.
+
+`GridTest` covers Money (default and General formats), both exact-decimal input
+types, save/reopen, and a currency-formatted ordinary number overwriting an exact
+value. Both exactness tests failed before the fix, each returning
+`9007199254740.992` instead of `9007199254740.993`.
+`WorkbooksWave206Test.s08SumsExplicitDecimalCellsWithoutRounding` covers a report
+that sums a marked decimal with ordinary numbers. The 48 CLI parity comparisons
+above were rerun: stdout, stderr, and exit status still match and artifacts
+remain unchanged.
+
 ## Build, scans and limitations
 
-- `cd java && env -u JDK_JAVA_OPTIONS mvn -B verify`: `Tests run: 1141, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`. This includes 13 batch tests. JaCoCo XML shows 261/269 changed executable production lines covered (97.0%); AIDLC's configured coverage gate does not apply because the repository has no `.aidlc/config.yml`.
+- `cd java && env -u JDK_JAVA_OPTIONS mvn -B verify`: `Tests run: 1145, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`. This includes the four review regression tests. JaCoCo XML shows 286/296 changed executable production lines covered against the migration base (96.6%) and 34/36 for the review fix (94.4%); AIDLC's configured coverage gate does not apply because the repository has no `.aidlc/config.yml`.
 - Native dependencies: `sudo -n apt-get install -y bison libpcre2-dev pkg-config libxml2-dev libcurl4-openssl-dev`; `make -j4` and `make dev -j4` built the native tools. `tests/run_grid.sh` and `tests/run_consolidate.sh` passed their golden and domain tiers (14 and 20 library assertions respectively). Valgrind was not installed.
-- Semgrep 1.190.0 with `p/owasp-top-ten`, `p/secrets`, `p/java`, metrics off: 99 rules on 7 Java files; 0 findings. No network/services or new runtime dependencies in the applications. The CLI reports are intended for these local synthetic workbook fixtures, not as hardened upload endpoints. Existing XLSX container/XML error behavior beyond the probed missing file, missing sheet, and invalid ZIP header is not exhaustively mapped. No other malformed workbook, architecture, or OS was tested.
+- Semgrep 1.190.0 with `p/owasp-top-ten`, `p/secrets`, `p/java`, metrics off: 99 rules on 7 Java files for the original batch and 6 Java files for the review fix; 0 findings each. No network/services or new runtime dependencies in the applications. The CLI reports are intended for these local synthetic workbook fixtures, not as hardened upload endpoints. Existing XLSX container/XML error behavior beyond the probed missing file, missing sheet, and invalid ZIP header is not exhaustively mapped. No other malformed workbook, architecture, or OS was tested.
 - Fixtures are synthetic. No writes, secrets, database reads, or customer data. The AIDLC data-handling diff scan was clean against the migration base. No UI changes; no design-system check applies.
 - No assigned adapter branch is deferred. G-SQL/SQLite examples named in the inventory remain outside this batch. An independent parity audit and the PR are owned by the lead. Roll back by reverting the additive batch commit.
 - The full two-lane native gate remains a final-rollup check per [.migration/progress.md](../../../.migration/progress.md) and was not run for this batch. No GitHub Actions result is claimed.

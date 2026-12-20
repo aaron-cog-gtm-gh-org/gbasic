@@ -3,6 +3,7 @@ package org.gbasic.migration.examples;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -183,14 +184,32 @@ public final class XlsxGridTest {
             }
             if (present.isEmpty()) throw fail(line, col, "sum expects a non-empty array");
             var numbers = new ArrayList<GbNumber>();
+            BigDecimal backedTotal = null;
             for (int i = 0; i < present.size(); i++) {
                 Object item = present.get(i);
+                if (item instanceof BigDecimal decimal) {
+                    backedTotal = backedTotal == null ? decimal : backedTotal.add(decimal);
+                    continue;
+                }
                 if (!(item instanceof GbNumber number)) {
                     String kind = item instanceof String ? "a string" : item instanceof Boolean ? "a boolean"
                             : item instanceof GbDuration ? "a duration" : "a datetime";
                     throw fail(line, col, "sum expects a numeric array; element " + i + " is " + kind);
                 }
                 numbers.add(number);
+            }
+            if (backedTotal != null) {
+                double nonFinite = 0;
+                for (var item : numbers) {
+                    if (item.kind() != GbNumber.Kind.INEXACT) {
+                        backedTotal = backedTotal.add(item.exactValue());
+                    } else {
+                        double binary = item.doubleValue();
+                        if (Double.isFinite(binary)) backedTotal = backedTotal.add(new BigDecimal(binary));
+                        else nonFinite += binary;
+                    }
+                }
+                return Double.isFinite(nonFinite) ? backedTotal : GbNumber.inexact(nonFinite);
             }
             if (numbers.stream().allMatch(n -> n.kind() == GbNumber.Kind.INTEGER)) {
                 GbNumber total = GbNumber.integer(0);
