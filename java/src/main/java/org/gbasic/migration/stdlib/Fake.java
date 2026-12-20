@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbDecimalMath;
 import org.gbasic.migration.runtime.GbDuration;
@@ -23,11 +24,14 @@ import org.gbasic.migration.runtime.MoneyCurrencies;
 
 import static java.math.BigDecimal.ONE;
 import static java.math.BigDecimal.ZERO;
+import static org.gbasic.migration.runtime.GbNumber.Operator.ADD;
+import static org.gbasic.migration.runtime.GbNumber.Operator.MULTIPLY;
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 
 public final class Fake {
     private static final MathContext MC = MathContext.DECIMAL128;
     private static final BigDecimal BITS = BigDecimal.valueOf(1L << 53);
+    private static final Set<Integer> SEED_WARNING_SITES = ConcurrentHashMap.newKeySet();
     private static final MoneyCurrencies ISO = new MoneyCurrencies();
     private static final List<String> GIVEN = words("Ada Bea Cyrus Dara Emil Fern Goro Hana Ivo Juno Kai Lena Milo Nadia Oren Petra Quinn Rosa Sven Tara Uma Viktor Wren Yara");
     private static final List<String> FAMILY = words("Achebe Bianchi Castillo Dvorak Eriksen Farrow Gagne Halloran Iqbal Jansen Kowal Lindqvist Mbeki Novak Okafor Pereira Quist Rahman Suzuki Tremblay Ueda Vasquez Whitlock Zhao");
@@ -42,6 +46,10 @@ public final class Fake {
 
     private Fake() {}
 
+    private static GbError error(int line, int column, String message) {
+        return new GbError(message, 2000, "stdlib/fake.bas", line, column);
+    }
+
     private record Place(String city, String region, String zip) {}
 
     public record Plant(List<Map<String, Object>> rows, List<Map<String, Object>> planted) {}
@@ -54,23 +62,47 @@ public final class Fake {
         return Collections.unmodifiableMap(GbValues.record(fields));
     }
 
-    private static BigDecimal number(Object value) {
+    private static BigDecimal number(Object value, int line, int column) {
         if (value instanceof GbNumber n) return n.kind() == GbNumber.Kind.INEXACT ? new BigDecimal(n.toString()) : n.exactValue();
         if (value instanceof BigDecimal n) return n;
         if (value instanceof Integer n) return BigDecimal.valueOf(n);
         if (value instanceof Long n) return BigDecimal.valueOf(n);
-        throw new GbError("expected a number");
+        throw runtimeError(line, column, "expected a number");
     }
 
-    private static BigDecimal at(long seed, long index, long salt) {
-        long bits = Double.doubleToRawLongBits(seed * 1_000_003L + index * 10_007L + salt * 79L);
+    private static GbError runtimeError(int line, int column, String message) {
+        return new GbError(message, 1003, "stdlib/fake.bas", line, column);
+    }
+
+    private static void warnSeedOverflow(int column, String operation) {
+        if (SEED_WARNING_SITES.add(column)) {
+            GbPrint.print(System.err, "warning: this " + operation
+                    + " of two exact integers does not fit a whole number the runtime can hold,"
+                    + " so the answer is approximate from here on at stdlib/fake.bas:29:" + column + " [2112]");
+        }
+    }
+
+    private static long randomBits(long seed, long index, long salt) {
+        GbNumber base = GbNumber.integer(seed).calculate(MULTIPLY, GbNumber.integer(1_000_003),
+                code -> warnSeedOverflow(19, "product"));
+        GbNumber i = GbNumber.integer(index).calculate(MULTIPLY, GbNumber.integer(10_007),
+                code -> warnSeedOverflow(33, "product"));
+        GbNumber subtotal = base.calculate(ADD, i, code -> warnSeedOverflow(29, "sum"));
+        GbNumber field = GbNumber.integer(salt).calculate(MULTIPLY, GbNumber.integer(79),
+                code -> warnSeedOverflow(48, "product"));
+        long bits = Double.doubleToRawLongBits(subtotal.calculate(ADD, field, code -> warnSeedOverflow(41, "sum"))
+                .doubleValue());
         long z = bits + 2 * 0x9E3779B97F4A7C15L;
         z = (z ^ (z >>> 30)) * 0xBF58476D1CE4E5B9L;
         z = (z ^ (z >>> 27)) * 0x94D049BB133111EBL;
         z ^= z >>> 31;
         // src/eval.c: the first xoshiro256** output reads only state[1].
         long first = Long.rotateLeft(z * 5, 7) * 9;
-        return BigDecimal.valueOf(first >>> 11).divide(BITS);
+        return first >>> 11;
+    }
+
+    private static BigDecimal at(long seed, long index, long salt) {
+        return BigDecimal.valueOf(randomBits(seed, index, salt)).divide(BITS);
     }
 
     private static int draw(long seed, long index, long salt, int lo, int hi) {
@@ -87,29 +119,41 @@ public final class Fake {
     }
 
     public static <T> T pick(long seed, long index, List<T> items) {
-        if (items == null || items.isEmpty()) throw new GbError("fake.pick expects a non-empty array");
+        if (items == null || items.isEmpty()) throw error(51, 13, "fake.pick expects a non-empty array");
         return pickAt(seed, index, 2, items);
     }
 
     public static <T> T weighted(long seed, long index, List<T> items, List<?> weights) {
-        if (items.size() != weights.size()) throw new GbError("fake.weighted expects one weight per item");
-        BigDecimal total = weights.stream().map(Fake::number).reduce(ZERO, BigDecimal::add);
-        if (total.signum() <= 0) throw new GbError("fake.weighted needs at least one positive weight");
+        if (items.size() != weights.size()) throw error(59, 13, "fake.weighted expects one weight per item");
+        BigDecimal total = weights.stream().map(w -> number(w, 63, 27)).reduce(ZERO, BigDecimal::add);
+        if (total.signum() <= 0) throw error(66, 13, "fake.weighted needs at least one positive weight");
         BigDecimal point = at(seed, index, 3).multiply(total);
         BigDecimal running = ZERO;
         for (int i = 0; i < weights.size(); i++) {
-            running = running.add(number(weights.get(i)));
+            running = running.add(number(weights.get(i), 71, 31));
             if (point.compareTo(running) < 0) return items.get(i);
         }
         return items.get(items.size() - 1);
     }
 
-    public static BigDecimal lognormal(long seed, long index, Object median, Object sigma) {
-        BigDecimal m = number(median);
-        if (m.signum() <= 0) throw new GbError("fake.lognormal needs a positive median");
+    public static GbNumber lognormal(long seed, long index, Object median, Object sigma) {
+        BigDecimal m = positiveMedian(median);
+        double total = 0;
+        for (int k = 0; k <= 11; k++) total += randomBits(seed, index, 400 + k) * 0x1.0p-53;
+        return GbNumber.inexact(m.doubleValue() * Math.exp((total - 6) * number(sigma, 98, 49).doubleValue()));
+    }
+
+    private static BigDecimal positiveMedian(Object median) {
+        BigDecimal m = number(median, 95, 19);
+        if (m.signum() <= 0) throw error(96, 13, "fake.lognormal needs a positive median");
+        return m;
+    }
+
+    private static BigDecimal exactLognormal(long seed, long index, Object median, Object sigma) {
+        BigDecimal m = positiveMedian(median);
         BigDecimal normal = BigDecimal.valueOf(-6);
         for (int k = 0; k <= 11; k++) normal = normal.add(at(seed, index, 400 + k));
-        return m.multiply(GbDecimalMath.exp(normal.multiply(number(sigma), MC)), MC);
+        return m.multiply(GbDecimalMath.exp(normal.multiply(number(sigma, 98, 49), MC)), MC);
     }
 
     private static String lower(String value) {
@@ -149,7 +193,7 @@ public final class Fake {
 
     public static GbDateTime dateBetween(long seed, long index, GbDateTime start, GbDateTime finish) {
         int span = Dates.daysBetween(start, finish);
-        if (span < 0) throw new GbError("fake.date_between: the window ends before it starts");
+        if (span < 0) throw error(214, 13, "fake.date_between: the window ends before it starts");
         return plus(start, draw(seed, index, 41, 0, span));
     }
 
@@ -163,7 +207,7 @@ public final class Fake {
     }
 
     public static Money amount(long seed, long index, String code, Object median, Object sigma) {
-        BigDecimal value = lognormal(seed, index, median, sigma);
+        BigDecimal value = exactLognormal(seed, index, median, sigma);
         return money(value, ISO.unit(code));
     }
 
@@ -179,7 +223,7 @@ public final class Fake {
             String next = at < 0 ? candidate + " " + k : candidate.substring(0, at) + k + candidate.substring(at);
             if (seen.add(next)) return next;
         }
-        throw new GbError("fake: could not find a distinct value for " + candidate);
+        throw error(316, 9, "fake: could not find a distinct value for " + candidate);
     }
 
     public static List<Map<String, Object>> customers(long seed, int count) {
@@ -199,7 +243,7 @@ public final class Fake {
 
     public static List<Map<String, Object>> invoices(long seed, List<? extends Map<String, ?>> customers, int count,
             GbDateTime start, GbDateTime finish, String code) {
-        if (customers.isEmpty()) throw new GbError("fake.invoices needs at least one customer");
+        if (customers.isEmpty()) throw error(345, 13, "fake.invoices needs at least one customer");
         List<Map<String, Object>> rows = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             Object customer = pickAt(seed, i, 51, customers).get("id");
@@ -238,7 +282,7 @@ public final class Fake {
                 tries++;
             }
             if (!taken.add(Integer.toString(index))) {
-                throw new GbError("fake.plant: not enough unclaimed rows to plant " + selected + " anomalies");
+                throw error(478, 17, "fake.plant: not enough unclaimed rows to plant " + selected + " anomalies");
             }
             found.add(index);
         }
@@ -247,31 +291,31 @@ public final class Fake {
     }
 
     public static Plant plant(List<? extends Map<String, ?>> rows, Map<String, ?> spec) {
-        if (rows == null || rows.isEmpty()) throw new GbError("fake.plant expects a non-empty array of rows");
-        if (spec == null) throw new GbError("fake.plant expects a spec record");
+        if (rows == null || rows.isEmpty()) throw error(404, 13, "fake.plant expects a non-empty array of rows");
+        if (spec == null) throw error(407, 13, "fake.plant expects a spec record");
         Object kindValue = get(spec, "anomaly", UNKNOWN);
-        if (!KINDS.contains(kindValue)) throw new GbError("fake.plant: unknown anomaly " + GbPrint.format(kindValue)
+        if (!KINDS.contains(kindValue)) throw error(415, 13, "fake.plant: unknown anomaly " + GbPrint.format(kindValue)
                 + " (known: " + String.join(", ", KINDS) + ")");
         String kind = (String) kindValue;
         BigDecimal count;
         try {
-            count = number(get(spec, "count", UNKNOWN));
+            count = number(get(spec, "count", UNKNOWN), 418, 9);
         } catch (GbError failure) {
-            throw new GbError("fake.plant: count must be a positive number");
+            throw error(419, 13, "fake.plant: count must be a positive number");
         }
-        if (count.compareTo(ONE) < 0) throw new GbError("fake.plant: count must be a positive number");
-        if (count.compareTo(BigDecimal.valueOf(rows.size())) > 0) throw new GbError("fake.plant: asked for "
+        if (count.compareTo(ONE) < 0) throw error(419, 13, "fake.plant: count must be a positive number");
+        if (count.compareTo(BigDecimal.valueOf(rows.size())) > 0) throw error(422, 13, "fake.plant: asked for "
                 + GbPrint.format(count) + " anomalies in " + rows.size() + " rows");
         Object seed = get(spec, "at", UNKNOWN);
-        if (seed == UNKNOWN) throw new GbError("fake.plant needs `at:`, the seed that decides which rows are planted");
-        long base = number(seed).longValue();
+        if (seed == UNKNOWN) throw error(426, 13, "fake.plant needs `at:`, the seed that decides which rows are planted");
+        long base = number(seed, 29, 19).longValue();
         String amount = (String) get(spec, "amount_field", "total");
         String when = (String) get(spec, "date_field", "on_date");
         String id = (String) get(spec, "id_field", "id");
         List<Integer> picked = sample(base, rows.size(), count.intValue(), (List<?>) get(spec, "avoid", List.of()));
         Object limit = get(spec, "threshold", UNKNOWN);
         if (kind.equals("just_under") && limit == UNKNOWN) {
-            throw new GbError("fake.plant: `just_under` needs `threshold:`, the limit the amounts must fall under");
+            throw error(440, 17, "fake.plant: `just_under` needs `threshold:`, the limit the amounts must fall under");
         }
 
         List<Map<String, Object>> output = new ArrayList<>(), report = new ArrayList<>();
@@ -306,13 +350,13 @@ public final class Fake {
                     int delta = 6 + draw(base, index, 63, 0, 1) - weekday(date);
                     now = plus(date, delta <= 0 ? delta + 7 : delta);
                 } else {
-                    if (!(was instanceof Money original)) throw new GbError("money.currency expects money");
+                    if (!(was instanceof Money original)) throw runtimeError(556, 20, "money.currency expects money");
                     BigDecimal value;
                     if (kind.equals("round_dollar")) {
                         BigDecimal step = nextStep(original.amount());
                         value = original.amount().divide(step, 0, RoundingMode.HALF_UP).multiply(step).max(step);
                     } else {
-                        value = justUnder(base, index, limit instanceof Money m ? m.amount() : number(limit));
+                        value = justUnder(base, index, limit instanceof Money m ? m.amount() : number(limit, 534, 21));
                     }
                     now = money(value, original.currency());
                 }
@@ -326,7 +370,7 @@ public final class Fake {
 
     private static Object need(Map<String, ?> row, String field, String action) {
         Object value = get(row, field, UNKNOWN);
-        if (value == UNKNOWN) throw new GbError("fake.plant: a row has no `" + field + "` field to " + action);
+        if (value == UNKNOWN) throw error(493, 13, "fake.plant: a row has no `" + field + "` field to " + action);
         return value;
     }
 
@@ -345,16 +389,16 @@ public final class Fake {
         BigDecimal grain = nextStep(limit).movePointLeft(2).max(ONE);
         BigDecimal value = limit.subtract(gap).divide(grain, 0, RoundingMode.FLOOR).multiply(grain);
         if (value.compareTo(limit) >= 0) value = limit.subtract(grain);
-        if (value.signum() <= 0) throw new GbError("fake.plant: the threshold is too small to sit just under");
+        if (value.signum() <= 0) throw error(544, 13, "fake.plant: the threshold is too small to sit just under");
         return value;
     }
 
     private static List<String> nextIds(List<? extends Map<String, ?>> rows, String field, int count) {
         Object last = get(rows.get(rows.size() - 1), field, UNKNOWN);
-        if (!(last instanceof String id)) throw new GbError("fake.plant: `duplicate` needs a text `" + field + "` on every row");
+        if (!(last instanceof String id)) throw error(632, 13, "fake.plant: `duplicate` needs a text `" + field + "` on every row");
         int cut = id.length();
         while (cut > 0 && id.charAt(cut - 1) >= '0' && id.charAt(cut - 1) <= '9') cut--;
-        if (cut == id.length()) throw new GbError("fake.plant: `duplicate` needs ids ending in digits to continue the sequence (got " + id + ")");
+        if (cut == id.length()) throw error(639, 13, "fake.plant: `duplicate` needs ids ending in digits to continue the sequence (got " + id + ")");
         String prefix = id.substring(0, cut);
         int width = id.length() - cut;
         BigDecimal top = ZERO;
@@ -364,7 +408,7 @@ public final class Fake {
                 try {
                     top = top.max(new BigDecimal(text.substring(cut)));
                 } catch (NumberFormatException ignored) {
-                    throw new GbError("number conversion failed: invalid numeric string");
+                    throw runtimeError(647, 21, "number conversion failed: invalid numeric string");
                 }
             }
         }
@@ -374,15 +418,15 @@ public final class Fake {
     }
 
     public static List<Map<String, Object>> portfolio(long seed, int count, Map<String, ?> spec) {
-        if (spec == null) throw new GbError("fake.portfolio expects a spec record");
+        if (spec == null) throw error(716, 13, "fake.portfolio expects a spec record");
         for (String field : List.of("from", "to", "currency")) {
-            if (get(spec, field, UNKNOWN) == UNKNOWN) throw new GbError("fake.portfolio needs a " + field);
+            if (get(spec, field, UNKNOWN) == UNKNOWN) throw error(720, 17, "fake.portfolio needs a " + field);
         }
         Object median = get(spec, "median", 25000), sigma = get(spec, "sigma", new BigDecimal("0.6"));
-        BigDecimal low = number(get(spec, "rate_low", new BigDecimal("0.05")));
-        BigDecimal high = number(get(spec, "rate_high", new BigDecimal("0.18")));
+        BigDecimal low = number(get(spec, "rate_low", new BigDecimal("0.05")), 728, 22);
+        BigDecimal high = number(get(spec, "rate_high", new BigDecimal("0.18")), 728, 22);
         List<?> terms = (List<?>) get(spec, "terms", List.of(12, 24, 36, 60));
-        if (high.compareTo(low) < 0) throw new GbError("fake.portfolio: rate_high is below rate_low");
+        if (high.compareTo(low) < 0) throw error(729, 13, "fake.portfolio: rate_high is below rate_low");
         List<Map<String, Object>> rows = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             GbDateTime opened = businessDate(seed, i, (GbDateTime) spec.get("from"), (GbDateTime) spec.get("to"));

@@ -31,6 +31,10 @@ public final class AriDiscover {
 
     private AriDiscover() {}
 
+    private static GbError error(int line, int column, String message) {
+        return new GbError(message, 2000, "stdlib/ari_discover.bas", line, column);
+    }
+
     public static Map<String, Object> defaultOptions() {
         return rec("minimum_support", GbNumber.parse("0.80"), "minimum_confidence", GbNumber.parse("0.70"),
                 "minimum_family_share", GbNumber.parse("0.15"), "minimum_variant_sources", 3, "holdout", 0,
@@ -46,10 +50,10 @@ public final class AriDiscover {
         Map<String, Object> result = defaultOptions();
         if (supplied == NOTHING) return result;
         if (!(supplied instanceof Map<?, ?> provided)) {
-            throw new GbError("ari_discover: options must be a record, not a " + GbKinds.type(supplied));
+            throw error(75, 9, "ari_discover: options must be a record, not a " + GbKinds.type(supplied));
         }
         for (Object name : provided.keySet()) {
-            if (!result.containsKey(name)) throw new GbError("ari_discover: '" + GbPrint.format(name)
+            if (!result.containsKey(name)) throw error(80, 13, "ari_discover: '" + GbPrint.format(name)
                     + "' is not an option -- the options are " + String.join(", ", optionNames()));
         }
         provided.forEach((k, v) -> result.put((String) k, v));
@@ -305,7 +309,7 @@ public final class AriDiscover {
     public static Profile profileSource(Map<String, ?> source) { return profileSource(source, NOTHING); }
     public static Profile profileSource(Map<String, ?> source, Object supplied) {
         var o = options(supplied);
-        if (!source.containsKey("text")) throw new GbError("ari_discover.profile_source: a source needs `text`");
+        if (!source.containsKey("text")) throw error(903, 9, "ari_discover.profile_source: a source needs `text`");
         Object id = source.containsKey("id") ? source.get("id") : "source";
         String text = (String) source.get("text");
         var grid = grid(id, text);
@@ -321,8 +325,8 @@ public final class AriDiscover {
     public static Corpus profileCorpus(Object sources) { return profileCorpus(sources, NOTHING, null); }
     public static Corpus profileCorpus(Object sources, Object supplied, List<Profile> priorProfiles) {
         var o = options(supplied);
-        if (!(sources instanceof List<?> sourceList)) throw new GbError("ari_discover.profile_corpus expects an array of sources");
-        if (sourceList.isEmpty()) throw new GbError("ari_discover.profile_corpus: no sources");
+        if (!(sources instanceof List<?> sourceList)) throw error(948, 9, "ari_discover.profile_corpus expects an array of sources");
+        if (sourceList.isEmpty()) throw error(951, 9, "ari_discover.profile_corpus: no sources");
         List<Profile> profiles = new ArrayList<>();
         Map<String, Integer> across = new LinkedHashMap<>();
         for (int i = 0; i < sourceList.size(); i++) {
@@ -428,30 +432,30 @@ public final class AriDiscover {
     public static List<?> checkDecisions(Object decisions) {
         if (decisions == NOTHING) return List.of();
         if (!(decisions instanceof List<?> list)) {
-            throw new GbError("ari_discover: decisions must be an array of records, not a " + GbKinds.type(decisions));
+            throw error(2526, 9, "ari_discover: decisions must be an array of records, not a " + GbKinds.type(decisions));
         }
         String kinds = String.join(", ", decisionKinds());
         for (Object item : list) {
-            if (!(item instanceof Map<?, ?> d)) throw new GbError("ari_discover: a decision must be a record, not a " + GbKinds.type(item));
-            if (!d.containsKey("decision")) throw new GbError("ari_discover: a decision must carry a `decision` field -- the kinds are " + kinds);
+            if (!(item instanceof Map<?, ?> d)) throw error(2532, 13, "ari_discover: a decision must be a record, not a " + GbKinds.type(item));
+            if (!d.containsKey("decision")) throw error(2535, 13, "ari_discover: a decision must carry a `decision` field -- the kinds are " + kinds);
             Object kind = d.get("decision");
-            if (!decisionKinds().contains(kind)) throw new GbError("ari_discover: '" + GbPrint.format(kind)
+            if (!decisionKinds().contains(kind)) throw error(2539, 13, "ari_discover: '" + GbPrint.format(kind)
                     + "' is not a decision -- the kinds are " + kinds);
             var fields = decisionFields(kind);
             String names = String.join(", ", fields);
-            for (Object key : d.keySet()) if (!fields.contains(key)) throw new GbError("ari_discover: '" + GbPrint.format(key)
+            for (Object key : d.keySet()) if (!fields.contains(key)) throw error(2545, 17, "ari_discover: '" + GbPrint.format(key)
                     + "' is not a field of a " + kind + " decision -- its fields are " + names);
-            for (String key : fields) if (!d.containsKey(key)) throw new GbError("ari_discover: a " + kind
+            for (String key : fields) if (!d.containsKey(key)) throw error(2552, 17, "ari_discover: a " + kind
                     + " decision needs `" + key + "` -- its fields are " + names);
             if ("variant".equals(kind)) {
                 Object sources = d.get("sources");
-                if (!(sources instanceof List<?> ids)) throw new GbError("ari_discover: a variant decision names the SOURCES that form it, as an array of ids, not a "
+                if (!(sources instanceof List<?> ids)) throw error(2558, 17, "ari_discover: a variant decision names the SOURCES that form it, as an array of ids, not a "
                         + GbKinds.type(sources));
-                if (ids.size() < 2) throw new GbError("ari_discover: a variant of " + ids.size() + " source(s) is not a form,"
+                if (ids.size() < 2) throw error(2562, 17, "ari_discover: a variant of " + ids.size() + " source(s) is not a form,"
                         + " it is a sample -- §5.1: variation across files is what separates a true constant from an accidental one,"
                         + " so a specification from one source is a specification fitted to it");
             }
-            if ("field_type".equals(kind) && !conversionNames().contains(d.get("as"))) throw new GbError("ari_discover: '"
+            if ("field_type".equals(kind) && !conversionNames().contains(d.get("as"))) throw error(2572, 17, "ari_discover: '"
                     + GbPrint.format(d.get("as")) + "' is not a conversion -- they are " + String.join(", ", conversionNames()));
         }
         return list;
@@ -823,7 +827,7 @@ public final class AriDiscover {
     public static Map<String, Object> validate(Object sources, String spec) { return validate(sources, spec, NOTHING); }
     public static Map<String, Object> validate(Object suppliedSources, String spec, Object supplied) {
         options(supplied);
-        if (!(suppliedSources instanceof List<?> sources)) throw new GbError("ari_discover.validate expects an array of sources");
+        if (!(suppliedSources instanceof List<?> sources)) throw error(1799, 9, "ari_discover.validate expects an array of sources");
         int parsed = 0, content = 0, claimed = 0, claims = 0, collisions = 0;
         var counts = new Counts(0, 0, 0);
         List<Map<String, Object>> failures = new ArrayList<>();
@@ -945,7 +949,7 @@ public final class AriDiscover {
     public static Map<String, Object> unexplained(Object sources, String spec) { return unexplained(sources, spec, NOTHING); }
     public static Map<String, Object> unexplained(Object suppliedSources, String spec, Object supplied) {
         options(supplied);
-        if (!(suppliedSources instanceof List<?> sources)) throw new GbError("ari_discover.unexplained expects an array of sources");
+        if (!(suppliedSources instanceof List<?> sources)) throw error(3433, 9, "ari_discover.unexplained expects an array of sources");
         Map<String, Gap> groups = new LinkedHashMap<>();
         List<Map<String, Object>> failures = new ArrayList<>();
         int parsed = 0, content = 0, claimed = 0;
@@ -1008,7 +1012,7 @@ public final class AriDiscover {
     }
 
     private static GbError holdoutRefusal(String holdout, int sources) {
-        return new GbError("ari_discover.infer: holdout of " + holdout
+        return error(2953, 13, "ari_discover.infer: holdout of " + holdout
                 + " leaves nothing to infer from (" + sources + " sources)");
     }
 
@@ -1069,7 +1073,7 @@ public final class AriDiscover {
             }
             if (!hit) {
                 String verb = kind.equals("rename_field") ? "rename" : kind.equals("drop_field") ? "drop" : "convert";
-                throw new GbError("ari_discover.refine: this specification has no field '" + d.get("field") + "' to " + verb
+                throw error(3182, 17, "ari_discover.refine: this specification has no field '" + d.get("field") + "' to " + verb
                         + " -- its fields are " + String.join(", ", fields.stream().map(Field::name).toList()));
             }
             fields = next;
@@ -1118,7 +1122,7 @@ public final class AriDiscover {
                 }
                 if (alternate != null) break;
             }
-            if (alternate == null) throw new GbError("ari_discover.refine: no row family with signature '" + signature
+            if (alternate == null) throw error(3098, 17, "ari_discover.refine: no row family with signature '" + signature
                     + "' appears anywhere in this corpus -- the families are: " + String.join(" | ", counts.keySet()));
             best = alternate;
             chosenBy = "decision";
@@ -1218,8 +1222,8 @@ public final class AriDiscover {
         String prefix = "ari_discover.refine: the second argument is the proposal being revised";
         String signature = " -- refine(sources, proposal, decisions [, options])";
         if (proposal != NOTHING) {
-            if (!(proposal instanceof Map<?, ?> p)) throw new GbError(prefix + ", not a " + GbKinds.type(proposal) + signature);
-            if (!p.containsKey("spec")) throw new GbError(prefix + " (a record from `infer`), and this one carries no `spec`" + signature);
+            if (!(proposal instanceof Map<?, ?> p)) throw error(2598, 13, prefix + ", not a " + GbKinds.type(proposal) + signature);
+            if (!p.containsKey("spec")) throw error(2603, 13, prefix + " (a record from `infer`), and this one carries no `spec`" + signature);
         }
         var ds = checkDecisions(decisions);
         List<?> train = sources;
@@ -1231,7 +1235,7 @@ public final class AriDiscover {
             if (kept.size() != ids.size()) {
                 var have = train.stream().map(s -> GbPrint.format(source(s).get("id"))).toList();
                 var missed = ids.stream().map(GbPrint::format).filter(s -> !have.contains(s)).toList();
-                throw new GbError("ari_discover.refine: the variant names source(s) this corpus does not contain: "
+                throw error(2637, 17, "ari_discover.refine: the variant names source(s) this corpus does not contain: "
                         + String.join(", ", missed) + " -- it holds " + String.join(", ", have));
             }
             train = kept;
@@ -1248,8 +1252,8 @@ public final class AriDiscover {
     public static Map<String, Object> variants(Object sources) { return variants(sources, NOTHING); }
     public static Map<String, Object> variants(Object suppliedSources, Object supplied) {
         var o = options(supplied);
-        if (!(suppliedSources instanceof List<?> sources)) throw new GbError("ari_discover.variants expects an array of sources");
-        if (sources.isEmpty()) throw new GbError("ari_discover.variants: the corpus is empty");
+        if (!(suppliedSources instanceof List<?> sources)) throw error(2733, 9, "ari_discover.variants expects an array of sources");
+        if (sources.isEmpty()) throw error(2736, 9, "ari_discover.variants: the corpus is empty");
         var c = profileCorpus(sources, o, null);
         Map<String, List<Integer>> keyed = new LinkedHashMap<>();
         for (int i = 0; i < sources.size(); i++) keyed.computeIfAbsent(grammarKey(c.profiles.get(i)), ignored -> new ArrayList<>()).add(i);
@@ -1319,7 +1323,7 @@ public final class AriDiscover {
             if (data.containsKey("spec")) return explainProposal(data, o);
             if ("unexplained".equals(data.get("report"))) return explainUnexplained(data);
         }
-        throw new GbError("ari_discover.explain takes a PROPOSAL (from `infer` or `refine`), a PROFILE (from `profile`, "
+        throw error(3563, 9, "ari_discover.explain takes a PROPOSAL (from `infer` or `refine`), a PROFILE (from `profile`, "
                 + "`profile_source`, or one of `profile_corpus`'s), or an UNEXPLAINED report (from `unexplained`), and this record is none of them. A "
                 + "`variants` result explains itself: read its `why`.");
     }

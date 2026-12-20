@@ -3,12 +3,12 @@ package org.gbasic.migration.stdlib;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbError;
+import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.Money;
 import org.junit.jupiter.api.Test;
 
@@ -20,8 +20,19 @@ class FinanceTest {
         return Money.of("USD", value);
     }
 
-    private static String rounded(BigDecimal value, int places) {
-        return value.setScale(places, RoundingMode.HALF_UP).toPlainString();
+    private static void assertInexact(String expected, GbNumber value) {
+        assertEquals(GbNumber.Kind.INEXACT, value.kind());
+        assertEquals(expected, value.toString());
+    }
+
+    @Test
+    void errorsCarryNativeSourceLocations() {
+        var rate = assertThrows(GbError.class, () -> Finance.pmt(-1, 1, usd("0.01")));
+        assertEquals("stdlib/finance.bas:38:13: finance.pmt needs a period rate above -100%",
+                rate.source() + ":" + rate.line() + ":" + rate.column() + ": " + rate.getMessage());
+        var life = assertThrows(GbError.class, () -> Finance.sln(usd("-100"), usd("230"), new BigDecimal("1.5")));
+        assertEquals("stdlib/finance.bas:45:13: finance.sln expects a whole number of periods, 1 or more",
+                life.source() + ":" + life.line() + ":" + life.column() + ": " + life.getMessage());
     }
 
     @Test
@@ -42,8 +53,8 @@ class FinanceTest {
         assertEquals("-10.00", Finance.pmt(0, 12, usd("120")).toString());
         assertEquals("250000.00", Finance.pv(rate, 360, payment).toString());
         assertEquals("81939.67", Finance.fv(rate, 120, usd("-500")).toString());
-        assertEquals("0.06", rounded(Finance.rate(360, payment, principal).multiply(BigDecimal.valueOf(12)), 2));
-        assertEquals("360", rounded(Finance.nper(rate, payment, principal), 0));
+        assertInexact("0.005000019116536995", Finance.rate(360, payment, principal));
+        assertInexact("359.99752282078464", Finance.nper(rate, payment, principal));
         assertEquals("finance.pmt needs a period rate above -100%",
                 assertThrows(GbError.class, () -> Finance.pmt(-1, 0, 0)).getMessage());
         assertEquals("finance.pmt expects a whole number of periods, 1 or more",
@@ -62,16 +73,22 @@ class FinanceTest {
     void finV02AnnualRatesAndDayCount() {
         var annual = new BigDecimal("0.12");
         var effective = Finance.effective(annual, 12);
-        assertEquals("0.01", rounded(Finance.periodic(annual, 12), 2));
-        assertEquals("0.126825", rounded(effective, 6));
-        assertEquals("0.120000", rounded(Finance.nominal(effective, 12), 6));
-        assertEquals("0.126825", rounded(Finance.fromContinuous(Finance.continuous(effective)), 6));
+        assertInexact("0.01", Finance.periodic(annual, 12));
+        assertInexact("0.12682503013196977", effective);
+        assertInexact("0.1200000000000001", Finance.nominal(effective, 12));
+        var continuous = Finance.continuous(effective);
+        assertInexact("0.11940397023801703", continuous);
+        assertInexact("0.12682503013196977", Finance.fromContinuous(continuous));
+        var below = GbNumber.parse("0.99999999999999999");
+        assertInexact("1.6130352902246758", Finance.effective(below, 12));
+        assertInexact("0.7135571323115437", Finance.nominal(below, 12));
+        assertInexact("0.3333333333333333", Finance.periodic(below, 3));
         var jan = GbDateTime.parseCivil("2026-01-31");
         var mar = GbDateTime.parseCivil("2026-03-31");
-        assertEquals("0.16388889", rounded(Finance.yearFraction(jan, mar, "actual/360"), 8));
-        assertEquals("0.16164384", rounded(Finance.yearFraction(jan, mar, "actual/365"), 8));
-        assertEquals("0.16164384", rounded(Finance.yearFraction(jan, mar, "actual/actual"), 8));
-        assertEquals("0.16666667", rounded(Finance.yearFraction(jan, mar, "30/360"), 8));
+        assertInexact("0.1638888888888889", Finance.yearFraction(jan, mar, "actual/360"));
+        assertInexact("0.16164383561643836", Finance.yearFraction(jan, mar, "actual/365"));
+        assertInexact("0.16164383561643836", Finance.yearFraction(jan, mar, "actual/actual"));
+        assertInexact("0.16666666666666666", Finance.yearFraction(jan, mar, "30/360"));
         assertEquals("finance.accrue: the period ends before it starts",
                 assertThrows(GbError.class, () -> Finance.accrue(usd("100"), annual, mar, jan, "actual/360")).getMessage());
         assertEquals(usd("125"), Finance.npv(0, List.of(usd("50"), usd("75"))));
@@ -81,14 +98,14 @@ class FinanceTest {
     void finV03SearchesReportMultipleRootsAndValidateDates() {
         var values = List.of(usd("-1000"), usd("5000"), usd("-6000"));
         List<String> warnings = new ArrayList<>();
-        assertEquals("1.00", rounded(Finance.irr(values, warnings::add), 2));
+        assertInexact("0.9999999999999998", Finance.irr(values, warnings::add));
         assertEquals(List.of("finance.irr: these flows change sign 2 times, so more than one rate can satisfy them"
                 + " -- the one returned is a root, not necessarily the only one"), warnings);
         var stderr = new ByteArrayOutputStream();
         var original = System.err;
         try (var capture = new PrintStream(stderr, true, StandardCharsets.UTF_8)) {
             System.setErr(capture);
-            assertEquals("1.00", rounded(Finance.irr(values), 2));
+            assertInexact("0.9999999999999998", Finance.irr(values));
         } finally {
             System.setErr(original);
         }
@@ -99,7 +116,8 @@ class FinanceTest {
         var jan = GbDateTime.parseCivil("2025-01-01");
         var next = GbDateTime.parseCivil("2026-01-01");
         var twoFlows = List.of(usd("-1000"), usd("1100"));
-        assertEquals("0.10", rounded(Finance.xirr(twoFlows, List.of(jan, next)), 2));
+        assertInexact("0.09999999999999931", Finance.irr(List.of(usd("-100"), usd("230"), usd("-132")), ignored -> {}));
+        assertInexact("0.09999999999999998", Finance.xirr(twoFlows, List.of(jan, next)));
         assertEquals(usd("100"), Finance.xnpv(new BigDecimal("0.10"), twoFlows, List.of(jan, jan)));
         assertEquals("finance.xnpv expects the dates in ascending order",
                 assertThrows(GbError.class, () -> Finance.xnpv(0, twoFlows, List.of(next, jan))).getMessage());

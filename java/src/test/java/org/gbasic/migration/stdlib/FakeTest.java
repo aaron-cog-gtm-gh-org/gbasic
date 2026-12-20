@@ -1,12 +1,16 @@
 package org.gbasic.migration.stdlib;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbError;
+import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.Money;
 import org.junit.jupiter.api.Test;
 
@@ -18,6 +22,37 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class FakeTest {
     private static final GbDateTime FRIDAY = GbDateTime.parseCivil("2026-01-02");
     private static final GbDateTime SATURDAY = GbDateTime.parseCivil("2026-01-03");
+
+    @Test
+    void lognormalRefusalCarriesNativeSourceLocation() {
+        var error = assertThrows(GbError.class, () -> Fake.lognormal(2026, 0, 0, 1));
+        assertEquals("stdlib/fake.bas:96:13: fake.lognormal needs a positive median",
+                error.source() + ":" + error.line() + ":" + error.column() + ": " + error.getMessage());
+    }
+
+    @Test
+    void nativeInexactLognormalAndSeedOverflow() {
+        var normal = Fake.lognormal(42, 7, 100, new BigDecimal("0.5"));
+        assertEquals(GbNumber.Kind.INEXACT, normal.kind());
+        assertEquals("107.23660033584237", normal.toString());
+        assertEquals("107.24", Fake.amount(42, 7, "USD", 100, new BigDecimal("0.5")).toString());
+        var stderr = new ByteArrayOutputStream();
+        var original = System.err;
+        try (var capture = new PrintStream(stderr, true, StandardCharsets.UTF_8)) {
+            System.setErr(capture);
+            assertEquals(74636, Fake.between(9007199254740993L, 1, 1, 1_000_000));
+            assertEquals(74636, Fake.between(9007199254740992L, 0, 1, 1_000_000));
+            var overflow = Fake.lognormal(9007199254740993L, 9007199254740993L,
+                    GbNumber.parse("1.00000000000000001"), GbNumber.parse("0.99999999999999999"));
+            assertEquals(GbNumber.Kind.INEXACT, overflow.kind());
+            assertEquals("0.00321556770595131", overflow.toString());
+        } finally {
+            System.setErr(original);
+        }
+        String warning = "warning: this product of two exact integers does not fit a whole number the runtime can hold,"
+                + " so the answer is approximate from here on at stdlib/fake.bas:29:";
+        assertEquals(warning + "19 [2112]\n" + warning + "33 [2112]\n", stderr.toString(StandardCharsets.UTF_8));
+    }
 
     @Test
     void fakV01NativeSeedAndWeekendBoundary() {

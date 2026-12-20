@@ -56,7 +56,9 @@ class AriDiscoverTest {
         assertTrue(c.supportWarning().contains("at least 10 sources"));
         assertTrue(AriDiscover.explain(p).startsWith("source: source\n"));
         assertThrows(GbError.class, () -> AriDiscover.profile("x", Map.of("minimum_suport", 1)));
-        assertThrows(GbError.class, () -> AriDiscover.profileCorpus(List.of()));
+        var empty = assertThrows(GbError.class, () -> AriDiscover.profileCorpus(List.of()));
+        assertEquals("stdlib/ari_discover.bas:951:9: ari_discover.profile_corpus: no sources",
+                empty.source() + ":" + empty.line() + ":" + empty.column() + ": " + empty.getMessage());
     }
 
     @Test
