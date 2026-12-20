@@ -1,24 +1,33 @@
 package org.gbasic.migration.stdlib;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.gbasic.migration.runtime.GbCodec;
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbDuration;
+import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbOps;
+import org.gbasic.migration.runtime.GbOps.Arithmetic;
+import org.gbasic.migration.runtime.GbOps.Comparison;
+import org.gbasic.migration.runtime.GbOps.Site;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
+import org.gbasic.migration.runtime.GbValues;
 import org.gbasic.migration.runtime.Money;
+
+import static org.gbasic.migration.runtime.GbOps.Arithmetic.*;
+import static org.gbasic.migration.runtime.GbOps.Comparison.*;
+import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 
 /**
  * Port of {@code stdlib/lending.bas} — loans, servicing, payoff, underwriting ratios, and accounting entries.
  */
 public final class Lending {
     private static final String SOURCE = "stdlib/lending.bas";
+    private static final GbNumber ZERO = GbNumber.integer(0);
+    private static final GbNumber ONE = GbNumber.integer(1);
     private static final GbDuration ONE_DAY = new GbDuration(0, 0, 0, 1, 0, 0, 0);
     private static final GbDateTime PROBE_A = GbDateTime.parseCivil("2026-01-01");
     private static final GbDateTime PROBE_B = GbDateTime.parseCivil("2026-02-01");
@@ -30,57 +39,59 @@ public final class Lending {
     private Lending() {}
 
     private static boolean knownBasis(Object b) {
-        return "amortized".equals(b) || "daily_simple".equals(b);
+        return test(EQ, b, "amortized", 29, 9, 18) || test(EQ, b, "daily_simple", 29, 9, 37);
     }
 
     private static boolean knownWaterfall(Object w) {
-        return "fees_interest_principal".equals(w) || "interest_principal_fees".equals(w);
+        return test(EQ, w, "fees_interest_principal", 33, 9, 18)
+                || test(EQ, w, "interest_principal_fees", 33, 9, 51);
     }
 
     public static Map<String, Object> loan(Object specObj) {
-        if (!(specObj instanceof Map<?, ?> spec)) {
+        if (!"record".equals(GbOps.type(specObj))) {
             throw err(42, 13, "lending.loan expects a record");
         }
         for (String field : REQUIRED_LOAN_FIELDS) {
-            if (isMissing(spec, field)) {
+            if (index(specObj, field, 46, 31) == UNKNOWN) {
                 throw err(47, 17, "lending.loan needs a " + field);
             }
         }
-        Object principalObj = spec.get("principal");
+        Object principalObj = index(specObj, "principal", 50, 21);
         if (!(principalObj instanceof Money principal)) {
             throw err(51, 13, "lending.loan expects the principal as money");
         }
-        GbNumber rate = asNumberOrNull(spec.get("rate"));
+        GbNumber rate = GbOps.number(index(specObj, "rate", 53, 21));
         if (rate == null || rate.compare(GbNumber.integer(0)) == GbNumber.Order.LESS) {
             throw err(54, 13, "lending.loan expects an annual rate as a number, 0 or more");
         }
-        GbNumber term = asNumberOrNull(spec.get("term"));
+        GbNumber term = GbOps.number(index(specObj, "term", 56, 22));
         if (term == null
                 || term.compare(GbNumber.integer(0)) != GbNumber.Order.GREATER
-                || term.compare(floorOf(term)) != GbNumber.Order.EQUAL) {
+                || term.compare(GbOps.floor(term, site(57, 37))) != GbNumber.Order.EQUAL) {
             throw err(58, 13, "lending.loan expects a whole number of periods");
         }
-        Object openedObj = spec.get("opened");
+        Object openedObj = index(specObj, "opened", 60, 21);
         if (!(openedObj instanceof GbDateTime opened)) {
             throw err(61, 13, "lending.loan expects an opening date");
         }
-        Object basis = spec.get("basis");
+        Object basis = index(specObj, "basis", 63, 33);
         if (!knownBasis(basis)) {
             throw err(64, 13,
                     "lending.loan: basis must be \"amortized\" or \"daily_simple\""
                             + " -- they are different loans and neither is the default");
         }
-        Object waterfall = spec.get("waterfall");
+        Object waterfall = index(specObj, "waterfall", 67, 37);
         if (!knownWaterfall(waterfall)) {
             throw err(68, 13,
                     "lending.loan: waterfall must be \"fees_interest_principal\""
                             + " or \"interest_principal_fees\"");
         }
-        Object dayCount = spec.get("day_count");
-        Finance.yearFraction(PROBE_A, PROBE_B, normalizeDayCount(dayCount));
+        Object dayCount = index(specObj, "day_count", 75, 61);
+        Finance.yearFraction(PROBE_A, PROBE_B, dayCount);
         Object periods = GbNumber.integer(12);
-        if (!isMissing(spec, "periods_per_year")) {
-            periods = asNumberOrRaw(spec.get("periods_per_year"));
+        Object suppliedPeriods = index(specObj, "periods_per_year", 76, 35);
+        if (suppliedPeriods != UNKNOWN) {
+            periods = asNumberOrRaw(suppliedPeriods);
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("principal", principal);
@@ -95,259 +106,235 @@ public final class Lending {
     }
 
     public static GbNumber periodRate(Map<String, Object> l) {
-        if (l == null) {
-            throw runtimeErr(88, 9, "field access expects a record");
-        }
-        if (!l.containsKey("rate")) {
-            throw runtimeErr(88, 34, "unknown record field: rate");
-        }
-        if (!l.containsKey("periods_per_year")) {
-            throw runtimeErr(88, 42, "unknown record field: periods_per_year");
-        }
-        return Finance.periodic(l.get("rate"), l.get("periods_per_year"));
+        return periodRate((Object) l);
+    }
+
+    public static GbNumber periodRate(Object l) {
+        return Finance.periodic(GbOps.field(l, "rate", site(88, 34), site(88, 9)),
+                dot(l, "periods_per_year", 88, 42));
     }
 
     public static Money payment(Map<String, Object> l) {
+        return payment((Object) l);
+    }
+
+    public static Money payment(Object l) {
         GbNumber r = periodRate(l);
-        if (!l.containsKey("term")) {
-            throw runtimeErr(95, 45, "unknown record field: term");
-        }
-        if (!l.containsKey("principal")) {
-            throw runtimeErr(95, 53, "unknown record field: principal");
-        }
-        return Finance.pmt(r, l.get("term"), l.get("principal"))
-                .multiply(GbNumber.integer(-1));
+        return (Money) math(MULTIPLY, Finance.pmt(r, dot(l, "term", 95, 45),
+                dot(l, "principal", 95, 53)), GbNumber.integer(-1), 95, 65);
     }
 
     public static List<Finance.Installment> schedule(Map<String, Object> l) {
+        return schedule((Object) l);
+    }
+
+    public static List<Finance.Installment> schedule(Object l) {
         GbNumber r = periodRate(l);
-        if (!l.containsKey("term")) {
-            throw runtimeErr(99, 50, "unknown record field: term");
-        }
-        if (!l.containsKey("principal")) {
-            throw runtimeErr(99, 58, "unknown record field: principal");
-        }
-        return Finance.schedule(r, l.get("term"), l.get("principal"));
+        return Finance.schedule(r, dot(l, "term", 99, 50), dot(l, "principal", 99, 58));
     }
 
-    private static Money zero(Map<String, Object> l) {
-        if (l == null) {
-            throw runtimeErr(234, 9, "field access expects a record");
-        }
-        if (!l.containsKey("principal")) {
-            throw runtimeErr(234, 26, "unknown record field: principal");
-        }
-        Object principalObj = l.get("principal");
-        if (!(principalObj instanceof Money principal)) {
-            throw runtimeErr(113, 28, "arithmetic operator '*' expected number but got " + typeName(principalObj));
-        }
-        return principal.multiply(GbNumber.integer(0));
+    private static Site site(int line, int column) {
+        return new Site(SOURCE, line, column);
     }
 
-    private static Money accrue(Map<String, Object> l, Money balance, GbDateTime fromD, GbDateTime toD) {
-        Money z = zero(l);
-        if (balance.compareTo(z) <= 0) {
-            return z;
-        }
-        if ("daily_simple".equals(l.get("basis"))) {
-            return Finance.accrue(balance, l.get("rate"), fromD, toD, normalizeDayCount(l.get("day_count")));
-        }
-        GbNumber elapsed = periodsAt(l, toD).calculate(GbNumber.Operator.SUBTRACT, periodsAt(l, fromD), code -> {});
-        if (elapsed.compare(GbNumber.integer(0)) != GbNumber.Order.GREATER) {
-            return z;
-        }
-        GbNumber factor = periodRate(l).calculate(GbNumber.Operator.MULTIPLY, elapsed, code -> {});
-        return balance.multiply(factor);
+    private static Object dot(Object record, String key, int line, int column) {
+        return GbOps.field(record, key, site(line, column));
     }
 
-    private static GbNumber periodsAt(Map<String, Object> l, GbDateTime d) {
-        int days = Dates.daysBetween(l.get("opened"), d);
-        if (days <= 0) {
-            return GbNumber.integer(0);
-        }
-        if (!l.containsKey("periods_per_year")) {
-            throw runtimeErr(164, 37, "unknown record field: periods_per_year");
-        }
-        Object ppyObj = l.get("periods_per_year");
-        GbNumber ppy = asNumberOrNull(ppyObj);
-        if (ppy == null) {
-            throw runtimeErr(164, 34, "arithmetic operator '/' expected number but got " + typeName(ppyObj));
-        }
-        if (ppy.compare(GbNumber.integer(0)) == GbNumber.Order.EQUAL) {
-            throw new GbRuntimeException(1002, "division by zero", SOURCE, 164, 34);
-        }
-        GbNumber periodDays = GbNumber.integer(365).divide(ppy);
-        return floorOf(GbNumber.integer(days).divide(periodDays));
+    private static Object index(Object container, Object key, int line, int column) {
+        return GbOps.index(container, key, site(line, column));
     }
 
-    private static Money minMoney(Money a, Money b) {
-        return a.compareTo(b) < 0 ? a : b;
+    private static Object math(Arithmetic op, Object left, Object right, int line, int column) {
+        return GbOps.arithmetic(op, left, right, site(line, column));
     }
 
-    private static Map<String, Money> applyPayment(Map<String, Object> l, Map<String, Money> st, Money amount) {
-        Money z = zero(l);
-        Money left = amount;
-        Money fees = st.get("fees_due");
-        Money interest = st.get("accrued");
-        Money principalPaid = z;
-        Money feesPaid = z;
-        Money interestPaid = z;
+    private static boolean test(Comparison op, Object left, Object right, int line, int ifColumn, int opColumn) {
+        return GbOps.condition(GbOps.compare(op, left, right, site(line, opColumn)), site(line, ifColumn));
+    }
 
-        if ("fees_interest_principal".equals(l.get("waterfall"))) {
-            Money take = minMoney(left, fees);
-            feesPaid = take;
-            left = left.subtract(take);
-            take = minMoney(left, interest);
-            interestPaid = take;
-            left = left.subtract(take);
-            take = minMoney(left, st.get("balance"));
-            principalPaid = take;
-            left = left.subtract(take);
+    private static Object zero(Object l) {
+        return math(MULTIPLY, dot(l, "principal", 113, 17), ZERO, 113, 28);
+    }
+
+    private static Object accrue(Object l, Object balance, Object from, Object to) {
+        if (test(LE, balance, zero(l), 124, 9, 20)) {
+            return zero(l);
+        }
+        if (test(EQ, dot(l, "basis", 127, 13), "daily_simple", 127, 9, 20)) {
+            Object rate = dot(l, "rate", 131, 45);
+            Object convention = dot(l, "day_count", 131, 67);
+            try {
+                return Finance.accrue(balance, rate, from, to, convention);
+            } catch (GbError error) {
+                throw locatedFinanceError(error);
+            }
+        }
+        Object elapsed = math(SUBTRACT, periodsAt(l, to), periodsAt(l, from), 151, 40);
+        if (test(LE, elapsed, ZERO, 152, 9, 20)) {
+            return zero(l);
+        }
+        GbNumber rate;
+        try {
+            rate = periodRate(l);
+        } catch (GbError error) {
+            throw locatedFinanceError(error);
+        }
+        return math(MULTIPLY, balance, math(MULTIPLY, rate, elapsed, 155, 42), 155, 24);
+    }
+
+    private static GbRuntimeException locatedFinanceError(GbError error) {
+        return new GbRuntimeException((int) error.code(), error.getMessage(), error.source(),
+                (int) error.line(), (int) error.column())
+                .addFrame(new GbRuntimeException.Frame("_accrue", "lending", SOURCE, 123, 5));
+    }
+
+    private static Object periodsAt(Object l, Object date) {
+        Object opened = dot(l, "opened", 160, 36);
+        Object days = GbNumber.integer(Dates.daysBetween(opened, date));
+        if (test(LE, days, ZERO, 161, 9, 17)) {
+            return ZERO;
+        }
+        Object periodDays = math(DIVIDE, GbNumber.integer(365), dot(l, "periods_per_year", 164, 37), 164, 34);
+        return GbOps.floor(math(DIVIDE, days, periodDays, 164, 27), site(164, 9));
+    }
+
+    private static Object minValue(Object left, Object right) {
+        return test(LT, left, right, 222, 9, 14) ? left : right;
+    }
+
+    private static Map<String, Object> applyPayment(Object l, Map<String, Object> st, Object amount) {
+        Object left = amount;
+        Object fees = dot(st, "fees_due", 173, 18);
+        Object interest = dot(st, "accrued", 174, 22);
+        Object principalPaid = zero(l);
+        Object feesPaid = zero(l);
+        Object interestPaid = zero(l);
+
+        if (test(EQ, dot(l, "waterfall", 179, 13), "fees_interest_principal", 179, 9, 24)) {
+            feesPaid = minValue(left, fees);
+            left = math(SUBTRACT, left, feesPaid, 182, 25);
+            interestPaid = minValue(left, interest);
+            left = math(SUBTRACT, left, interestPaid, 185, 25);
         } else {
-            Money take = minMoney(left, interest);
-            interestPaid = take;
-            left = left.subtract(take);
-            take = minMoney(left, st.get("balance"));
-            principalPaid = take;
-            left = left.subtract(take);
-            take = minMoney(left, fees);
-            feesPaid = take;
-            left = left.subtract(take);
+            interestPaid = minValue(left, interest);
+            left = math(SUBTRACT, left, interestPaid, 189, 25);
+            principalPaid = minValue(left, dot(st, "balance", 191, 39));
+            left = math(SUBTRACT, left, principalPaid, 193, 25);
+            feesPaid = minValue(left, fees);
+            left = math(SUBTRACT, left, feesPaid, 196, 25);
         }
 
-        if (left.compareTo(z) > 0) {
-            throw err(208, 13,
-                    "lending.apply: payment exceeds what is owed by " + GbPrint.format(left)
-                            + " -- an overpayment is a refund, not a negative balance");
+        if (test(EQ, dot(l, "waterfall", 199, 13), "fees_interest_principal", 199, 9, 24)) {
+            principalPaid = minValue(left, dot(st, "balance", 200, 39));
+            left = math(SUBTRACT, left, principalPaid, 202, 25);
+        }
+        if (test(GT, left, zero(l), 207, 9, 17)) {
+            throw err(208, 13, "lending.apply: payment exceeds what is owed by " + GbPrint.format(left)
+                    + " -- an overpayment is a refund, not a negative balance");
         }
 
-        Map<String, Money> next = new LinkedHashMap<>();
-        next.put("balance", st.get("balance").subtract(principalPaid));
-        next.put("accrued", st.get("accrued").subtract(interestPaid));
-        next.put("fees_due", st.get("fees_due").subtract(feesPaid));
-        next.put("paid_principal", st.get("paid_principal").add(principalPaid));
-        next.put("paid_interest", st.get("paid_interest").add(interestPaid));
-        next.put("paid_fees", st.get("paid_fees").add(feesPaid));
-        return next;
+        return GbValues.record(
+                "balance", math(SUBTRACT, dot(st, "balance", 213, 29), principalPaid, 213, 38),
+                "accrued", math(SUBTRACT, dot(st, "accrued", 214, 29), interestPaid, 214, 38),
+                "fees_due", math(SUBTRACT, dot(st, "fees_due", 215, 30), feesPaid, 215, 40),
+                "paid_principal", math(ADD, dot(st, "paid_principal", 216, 36), principalPaid, 216, 52),
+                "paid_interest", math(ADD, dot(st, "paid_interest", 217, 35), interestPaid, 217, 50),
+                "paid_fees", math(ADD, dot(st, "paid_fees", 218, 31), feesPaid, 218, 42));
     }
 
     public static Map<String, Object> apply(Map<String, Object> l, Object eventsObj, boolean wantHistory) {
-        if (!(eventsObj instanceof List<?> events)) {
+        return apply((Object) l, eventsObj, wantHistory);
+    }
+
+    public static Map<String, Object> apply(Object l, Object eventsObj, Object wantHistory) {
+        if (test(NE, GbOps.type(eventsObj), "array", 231, 9, 26)) {
             throw err(232, 13, "lending.apply expects an array of events");
         }
-        Money z = zero(l);
-        Map<String, Money> st = new LinkedHashMap<>();
-        st.put("balance", (Money) l.get("principal"));
-        st.put("accrued", z);
-        st.put("fees_due", z);
-        st.put("paid_principal", z);
-        st.put("paid_interest", z);
-        st.put("paid_fees", z);
-
-        if (!l.containsKey("opened")) {
-            throw runtimeErr(237, 15, "unknown record field: opened");
-        }
-        Object openedObj = l.get("opened");
-        if (!(openedObj instanceof GbDateTime opened)) {
-            if (!events.isEmpty()) {
-                throw runtimeErr(246, 24, "date/time comparison requires date/time values");
-            }
-            Map<String, Object> out = new LinkedHashMap<>();
-            out.put("balance", st.get("balance"));
-            out.put("accrued", st.get("accrued"));
-            out.put("fees_due", st.get("fees_due"));
-            out.put("paid_principal", st.get("paid_principal"));
-            out.put("paid_interest", st.get("paid_interest"));
-            out.put("paid_fees", st.get("paid_fees"));
-            out.put("last_accrued_to", openedObj);
-            out.put("rate", l.get("rate"));
-            if (wantHistory) {
-                out.put("history", new ArrayList<>());
-            }
-            return out;
-        }
-        GbDateTime at = opened;
+        List<?> events = (List<?>) eventsObj;
+        Map<String, Object> st = GbValues.record("balance",
+                GbOps.field(l, "principal", site(234, 26), site(234, 9)),
+                "accrued", zero(l), "fees_due", zero(l), "paid_principal", zero(l),
+                "paid_interest", zero(l), "paid_fees", zero(l));
+        Object at = dot(l, "opened", 237, 15);
         List<Map<String, Object>> history = new ArrayList<>();
-        Map<String, Object> working = new LinkedHashMap<>(l);
+        dot(l, "rate", 239, 21);
+        Object working = l;
 
-        for (int i = 0; i < events.size(); i++) {
-            Map<?, ?> e = requireIndexedRecord(243, 28, events.get(i));
-            Object onObj = e.get("on");
-            if (!(onObj instanceof GbDateTime on)) {
-                throw err(244, 17, "lending.apply: event " + (i + 1) + " needs a date");
+        Object last = math(SUBTRACT, GbNumber.integer(events.size()), ONE, 241, 36);
+        for (Object i = ZERO; test(LE, i, last, 241, 9, 9); i = math(ADD, i, ONE, 241, 9)) {
+            Object e = index(events, i, 242, 23);
+            Object on = index(e, "on", 243, 28);
+            if (on == GbPrint.Missing.UNKNOWN
+                    || test(NE, GbOps.type(index(e, "on", 243, 45)), "datetime", 243, 13, 54)) {
+                throw err(244, 17, "lending.apply: event " + GbPrint.format(math(ADD, i, ONE, 244, 58))
+                        + " needs a date");
             }
-            if (on.compareTo(at) < 0) {
-                throw err(247, 17,
-                        "lending.apply: event " + (i + 1)
-                                + " is dated before the previous one; events must be in order");
+            if (test(LT, index(e, "on", 246, 17), at, 246, 13, 24)) {
+                throw err(247, 17, "lending.apply: event " + GbPrint.format(math(ADD, i, ONE, 247, 59))
+                        + " is dated before the previous one; events must be in order");
             }
-            st.put("accrued", st.get("accrued").add(accrue(working, st.get("balance"), at, on)));
-            at = on;
-            Object kind = e.get("kind");
-            if ("payment".equals(kind)) {
-                st = applyPayment(working, st, requireMoneyForCompare(222, 14, e.get("amount")));
-            } else if ("fee".equals(kind)) {
-                st.put("fees_due", st.get("fees_due").add(requireMoneyForFeeAdd(258, 47, e.get("amount"))));
-            } else if ("rate_change".equals(kind)) {
-                if (on.compareTo(opened) < 0) {
+            st.put("accrued", math(ADD, dot(st, "accrued", 251, 28),
+                    accrue(working, dot(st, "balance", 251, 58), at, index(e, "on", 251, 73)), 251, 37));
+            at = index(e, "on", 252, 19);
+            Object kind = index(e, "kind", 253, 21);
+            if (test(EQ, kind, "payment", 254, 13, 21)) {
+                st = applyPayment(working, st, index(e, "amount", 255, 51));
+            } else if (test(EQ, kind, "fee", 257, 17, 25)) {
+                st.put("fees_due", math(ADD, dot(st, "fees_due", 258, 37), index(e, "amount", 258, 50), 258, 47));
+            } else if (test(EQ, kind, "rate_change", 260, 21, 29)) {
+                if (test(LT, index(e, "on", 261, 29), dot(l, "opened", 261, 39), 261, 25, 36)) {
                     throw err(262, 29, "lending.apply: a rate change cannot predate the loan");
                 }
-                Map<String, Object> nextWorking = new LinkedHashMap<>(working);
-                nextWorking.put("rate", asNumberOrRaw(e.get("amount")));
-                working = nextWorking;
+                working = GbValues.record(
+                        "principal", dot(working, "principal", 264, 55),
+                        "rate", asNumberOrRaw(index(e, "amount", 264, 74)),
+                        "term", dot(working, "term", 265, 50), "opened", dot(working, "opened", 265, 72),
+                        "basis", dot(working, "basis", 266, 51), "waterfall", dot(working, "waterfall", 266, 77),
+                        "day_count", dot(working, "day_count", 267, 55),
+                        "periods_per_year", dot(working, "periods_per_year", 268, 62));
             } else {
-                throw err(270, 25,
-                        "lending.apply: unknown event kind " + GbPrint.format(kind)
-                                + " -- use payment, fee or rate_change");
+                throw err(270, 25, "lending.apply: unknown event kind " + GbPrint.format(kind)
+                        + " -- use payment, fee or rate_change");
             }
-            if (wantHistory) {
-                Map<String, Object> h = new LinkedHashMap<>();
-                h.put("on", at);
-                h.put("kind", kind);
-                h.put("balance", st.get("balance"));
-                h.put("accrued", st.get("accrued"));
-                h.put("fees_due", st.get("fees_due"));
-                history.add(h);
+            if (GbOps.condition(wantHistory, site(275, 13))) {
+                history.add(GbValues.record("on", at, "kind", kind, "balance", dot(st, "balance", 276, 66),
+                        "accrued", dot(st, "accrued", 277, 46), "fees_due", dot(st, "fees_due", 277, 68)));
             }
         }
-
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("balance", st.get("balance"));
-        out.put("accrued", st.get("accrued"));
-        out.put("fees_due", st.get("fees_due"));
-        out.put("paid_principal", st.get("paid_principal"));
-        out.put("paid_interest", st.get("paid_interest"));
-        out.put("paid_fees", st.get("paid_fees"));
-        out.put("last_accrued_to", at);
-        out.put("rate", working.get("rate"));
-        if (wantHistory) {
+        Map<String, Object> out = GbValues.record(
+                "balance", dot(st, "balance", 280, 28), "accrued", dot(st, "accrued", 280, 49),
+                "fees_due", dot(st, "fees_due", 280, 71), "paid_principal", dot(st, "paid_principal", 281, 35),
+                "paid_interest", dot(st, "paid_interest", 281, 69), "paid_fees", dot(st, "paid_fees", 282, 30),
+                "last_accrued_to", at, "rate", dot(working, "rate", 282, 76));
+        if (GbOps.condition(wantHistory, site(283, 9))) {
             out.put("history", history);
         }
         return out;
     }
 
     public static Map<String, Object> payoff(Map<String, Object> l, Object eventsObj, GbDateTime asOf) {
+        return payoff(l, eventsObj, (Object) asOf);
+    }
+
+    public static Map<String, Object> payoff(Map<String, Object> l, Object eventsObj, Object asOf) {
+        return payoff((Object) l, eventsObj, asOf);
+    }
+
+    public static Map<String, Object> payoff(Object l, Object eventsObj, Object asOf) {
         Map<String, Object> st = apply(l, eventsObj, false);
-        Object lastAccruedObj = st.get("last_accrued_to");
-        if (asOf == null || !(lastAccruedObj instanceof GbDateTime lastAccruedTo)) {
-            throw runtimeErr(294, 18, "date/time comparison requires date/time values");
-        }
-        if (asOf.compareTo(lastAccruedTo) < 0) {
+        if (test(LT, asOf, dot(st, "last_accrued_to", 294, 22), 294, 9, 18)) {
             throw err(295, 13, "lending.payoff: the date is before the last event");
         }
-        Money balance = (Money) st.get("balance");
-        Money accrued = (Money) st.get("accrued");
-        Money feesDue = (Money) st.get("fees_due");
-        // stdlib/lending.bas:297,301 pass original `l` to `_accrue`
-        Money extra = accrue(l, balance, lastAccruedTo, asOf);
-        Money interest = accrued.add(extra);
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("principal", balance);
-        out.put("interest", interest);
-        out.put("fees", feesDue);
-        out.put("total", balance.add(interest).add(feesDue));
-        out.put("per_diem", accrue(l, balance, asOf, asOf.plus(ONE_DAY)));
-        return out;
+        Object extra = accrue(l, dot(st, "balance", 297, 30), dot(st, "last_accrued_to", 297, 42), asOf);
+        return GbValues.record(
+                "principal", dot(st, "balance", 298, 31),
+                "interest", math(ADD, dot(st, "accrued", 298, 53), extra, 298, 62),
+                "fees", dot(st, "fees_due", 299, 26),
+                "total", math(ADD, math(ADD, math(ADD, dot(st, "balance", 300, 27),
+                        dot(st, "accrued", 300, 40), 300, 36), extra, 300, 49), dot(st, "fees_due", 300, 61), 300, 57),
+                "per_diem", accrue(l, dot(st, "balance", 301, 41), asOf,
+                        math(ADD, asOf, math(MULTIPLY, ONE, ONE_DAY, 305, 23), 305, 18)));
     }
 
     private static Object ratio(Object numerator, Object denominator) {
@@ -379,196 +366,71 @@ public final class Lending {
     }
 
     public static List<Accounting.Entry> entries(
-            Map<String, Accounting.Account> chartV,
-            Map<String, Object> l,
-            List<?> events,
-            Map<String, ?> accounts) {
-        if (accounts == null) {
-            throw runtimeErr(357, 35, "indexing expected array or record but got nothing");
-        }
+            Map<String, Accounting.Account> chart, Map<String, Object> l, List<?> events, Map<String, ?> accounts) {
+        return entries((Object) chart, l, events, accounts);
+    }
+
+    public static List<Accounting.Entry> entries(Object chart, Object l, Object events, Object accounts) {
         for (String role : REQUIRED_ACCOUNT_ROLES) {
-            if (isMissing(accounts, role)) {
+            if (index(accounts, role, 357, 35) == UNKNOWN) {
                 throw err(358, 17, "lending.entries needs an account for " + role);
             }
         }
-        if (events == null) {
-            throw err(232, 13, "lending.apply expects an array of events");
-        }
         List<Accounting.Entry> out = new ArrayList<>();
-        Money z = zero(l);
-        Money principal = (Money) l.get("principal");
+        Object opened = GbOps.field(l, "opened", site(364, 48), site(364, 9));
+        out.add(Accounting.entry(chart, opened, "Loan advance", List.of(
+                debitLine(index(accounts, "receivable", 365, 37), dot(l, "principal", 365, 62)),
+                creditLine(index(accounts, "cash", 366, 38), dot(l, "principal", 366, 57)))));
+        Object prevPrincipal = math(MULTIPLY, dot(l, "principal", 377, 39), ZERO, 377, 50);
+        Object prevInterest = math(MULTIPLY, dot(l, "principal", 378, 38), ZERO, 378, 49);
+        Object prevFees = math(MULTIPLY, dot(l, "principal", 379, 34), ZERO, 379, 45);
 
-        List<Map<String, Object>> origLines = new ArrayList<>();
-        origLines.add(debitLine(accounts.get("receivable"), principal));
-        origLines.add(creditLine(accounts.get("cash"), principal));
-        if (!(l.get("opened") instanceof GbDateTime)) {
-            throw new GbRuntimeException(2000, "accounting.entry expects a date", "stdlib/accounting.bas", 126, 13);
-        }
-        out.add(Accounting.entry(chartV, l.get("opened"), "Loan advance", origLines));
-
-        Money prevPrincipal = z;
-        Money prevInterest = z;
-        Money prevFees = z;
-
-        for (int i = 0; i < events.size(); i++) {
-            List<Object> slice = new ArrayList<>(i + 1);
-            for (int k = 0; k <= i; k++) {
-                slice.add(events.get(k));
-            }
+        int count = GbOps.count(events, site(380, 36));
+        List<Object> slice = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            GbNumber position = GbNumber.integer(i);
+            slice.add(index(events, position, 383, 37));
             Map<String, Object> now = apply(l, slice, false);
-            Money nowPrincipal = (Money) now.get("paid_principal");
-            Money nowInterest = (Money) now.get("paid_interest");
-            Money nowFees = (Money) now.get("paid_fees");
-
-            Map<?, ?> e = requireIndexedRecord(243, 28, events.get(i));
-            if ("payment".equals(e.get("kind"))) {
+            Object e = index(events, position, 386, 19);
+            if (test(EQ, index(e, "kind", 387, 17), "payment", 387, 13, 26)) {
                 List<Map<String, Object>> lines = new ArrayList<>();
-                lines.add(debitLine(accounts.get("cash"), requireMoneyForCompare(222, 14, e.get("amount"))));
-                Money principalPart = nowPrincipal.subtract(prevPrincipal);
-                Money interestPart = nowInterest.subtract(prevInterest);
-                Money feePart = nowFees.subtract(prevFees);
-                if (principalPart.units() != 0L) {
-                    lines.add(creditLine(accounts.get("receivable"), principalPart));
-                }
-                if (interestPart.units() != 0L) {
-                    lines.add(creditLine(accounts.get("interest_income"), interestPart));
-                }
-                if (feePart.units() != 0L) {
-                    lines.add(creditLine(accounts.get("fee_income"), feePart));
-                }
-                out.add(Accounting.entry(chartV, e.get("on"), "Payment received", lines));
+                lines.add(debitLine(index(accounts, "cash", 388, 46), index(e, "amount", 388, 64)));
+                addCredit(lines, accounts, "receivable",
+                        math(SUBTRACT, dot(now, "paid_principal", 389, 37), prevPrincipal, 389, 53), 392, 393);
+                addCredit(lines, accounts, "interest_income",
+                        math(SUBTRACT, dot(now, "paid_interest", 390, 36), prevInterest, 390, 51), 395, 396);
+                addCredit(lines, accounts, "fee_income",
+                        math(SUBTRACT, dot(now, "paid_fees", 391, 31), prevFees, 391, 42), 398, 399);
+                out.add(Accounting.entry(chart, index(e, "on", 401, 56), "Payment received", lines));
             }
-            prevPrincipal = nowPrincipal;
-            prevInterest = nowInterest;
-            prevFees = nowFees;
+            prevPrincipal = dot(now, "paid_principal", 403, 45);
+            prevInterest = dot(now, "paid_interest", 404, 44);
+            prevFees = dot(now, "paid_fees", 405, 40);
         }
         return out;
     }
 
-    private static Map<String, Object> debitLine(Object account, Money amount) {
-        Map<String, Object> line = new LinkedHashMap<>();
-        line.put("account", account);
-        line.put("debit", amount);
-        return line;
+    private static void addCredit(List<Map<String, Object>> lines, Object accounts, String role,
+            Object amount, int condition, int append) {
+        if (test(NE, amount, math(MULTIPLY, amount, ZERO, condition, 55), condition, 17, 35)) {
+            lines.add(creditLine(index(accounts, role, append, 60), amount));
+        }
     }
 
-    private static Map<String, Object> creditLine(Object account, Money amount) {
-        Map<String, Object> line = new LinkedHashMap<>();
-        line.put("account", account);
-        line.put("credit", amount);
-        return line;
+    private static Map<String, Object> debitLine(Object account, Object amount) {
+        return GbValues.record("account", account, "debit", amount);
     }
 
-    private static boolean isMissing(Map<?, ?> map, String key) {
-        if (!map.containsKey(key)) {
-            return true;
-        }
-        Object v = map.get(key);
-        return v == null || v == GbPrint.Missing.UNKNOWN;
-    }
-
-    private static GbNumber asNumberOrNull(Object value) {
-        if (value instanceof GbNumber n) {
-            return n;
-        }
-        if (value instanceof Integer i) {
-            return GbNumber.integer(i);
-        }
-        if (value instanceof Long l) {
-            return GbNumber.integer(l);
-        }
-        if (value instanceof Double d) {
-            return GbNumber.inexact(d);
-        }
-        return null;
+    private static Map<String, Object> creditLine(Object account, Object amount) {
+        return GbValues.record("account", account, "credit", amount);
     }
 
     private static Object asNumberOrRaw(Object value) {
-        GbNumber n = asNumberOrNull(value);
+        GbNumber n = GbOps.number(value);
         return n != null ? n : value;
-    }
-
-    private static GbNumber floorOf(GbNumber value) {
-        if (value.kind() == GbNumber.Kind.INTEGER) {
-            return value;
-        }
-        if (value.kind() == GbNumber.Kind.DECIMAL) {
-            BigDecimal floored = value.exactValue().setScale(0, RoundingMode.FLOOR);
-            try {
-                return GbNumber.integer(floored.longValueExact());
-            } catch (ArithmeticException overflow) {
-                return GbNumber.inexact(Math.floor(value.doubleValue()));
-            }
-        }
-        return GbNumber.inexact(Math.floor(value.doubleValue()));
-    }
-
-    private static Object normalizeDayCount(Object dayCount) {
-        if (dayCount == null) {
-            return GbPrint.Missing.NOTHING;
-        }
-        if (dayCount instanceof Map<?, ?> || dayCount instanceof List<?>) {
-            return GbCodec.encode(dayCount);
-        }
-        return dayCount;
     }
 
     private static GbRuntimeException err(int line, int column, String message) {
         return new GbRuntimeException(2000, message, SOURCE, line, column);
-    }
-
-    private static GbRuntimeException runtimeErr(int line, int column, String message) {
-        return new GbRuntimeException(1003, message, SOURCE, line, column);
-    }
-
-    private static Map<?, ?> requireIndexedRecord(int line, int column, Object value) {
-        if (value instanceof Map<?, ?> map) {
-            return map;
-        }
-        if (value instanceof String) {
-            throw runtimeErr(line, column,
-                    "indexing expected array or record but got string; use mid for part of a string");
-        }
-        throw runtimeErr(line, column, "indexing expected array or record but got " + typeName(value));
-    }
-
-    private static Money requireMoneyForCompare(int line, int column, Object value) {
-        if (value instanceof Money m) {
-            return m;
-        }
-        throw runtimeErr(line, column, "money comparison requires money values");
-    }
-
-    private static Money requireMoneyForFeeAdd(int line, int column, Object value) {
-        if (value instanceof Money m) {
-            return m;
-        }
-        throw runtimeErr(line, column,
-                "cannot use '+' between money and a plain number; money needs a currency -- write {USD}\"0.00\" rather than 0");
-    }
-
-    private static String typeName(Object value) {
-        if (value == null || value == GbPrint.Missing.NOTHING) {
-            return "nothing";
-        }
-        if (value == GbPrint.Missing.UNKNOWN) {
-            return "unknown";
-        }
-        if (value instanceof GbNumber || value instanceof Number) {
-            return "number";
-        }
-        if (value instanceof Boolean) {
-            return "boolean";
-        }
-        if (value instanceof Money) {
-            return "money";
-        }
-        if (value instanceof GbDateTime) {
-            return "date";
-        }
-        if (value instanceof String) {
-            return "string";
-        }
-        return value.getClass().getSimpleName().toLowerCase();
     }
 }

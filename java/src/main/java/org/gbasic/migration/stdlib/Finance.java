@@ -16,11 +16,15 @@ import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbDecimalMath;
 import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbOps;
+import org.gbasic.migration.runtime.GbOps.Site;
 import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.Money;
 
 import static java.math.BigDecimal.ONE;
 import static java.math.BigDecimal.ZERO;
+import static org.gbasic.migration.runtime.GbOps.Comparison.EQ;
 
 public final class Finance {
     private static final MathContext MC = MathContext.DECIMAL128;
@@ -385,10 +389,10 @@ public final class Finance {
         if (!(from instanceof GbDateTime start) || !(to instanceof GbDateTime finish)) {
             throw error(375, 13, "finance.year_fraction expects two dates");
         }
-        if ("actual/360".equals(convention)) return days(start, finish, 360);
-        if ("actual/365".equals(convention)) return days(start, finish, 365);
+        if (conventionIs(convention, "actual/360", 377)) return days(start, finish, 360);
+        if (conventionIs(convention, "actual/365", 380)) return days(start, finish, 365);
         LocalDate a = start.value().toLocalDate(), b = finish.value().toLocalDate();
-        if ("actual/actual".equals(convention)) {
+        if (conventionIs(convention, "actual/actual", 383)) {
             if (a.getYear() == b.getYear()) return days(start, finish, a.lengthOfYear());
             var nextYear = GbDateTime.date(LocalDate.of(a.getYear() + 1, 1, 1), GbDateTime.Precision.DAY);
             var lastYear = GbDateTime.date(LocalDate.of(b.getYear(), 1, 1), GbDateTime.Precision.DAY);
@@ -399,7 +403,7 @@ public final class Finance {
             for (int year = a.getYear() + 1; year < b.getYear(); year++) total += 1;
             return BigDecimal.valueOf(total + last.doubleValue());
         }
-        if ("30/360".equals(convention)) {
+        if (conventionIs(convention, "30/360", 386)) {
             int d1 = a.getDayOfMonth(), d2 = b.getDayOfMonth();
             if (febEnd(a) && febEnd(b)) d2 = 30;
             if (febEnd(a) || d1 == 31) d1 = 30;
@@ -407,8 +411,19 @@ public final class Finance {
             long adjusted = 360L * (b.getYear() - a.getYear()) + 30L * (b.getMonthValue() - a.getMonthValue()) + d2 - d1;
             return ratio(BigDecimal.valueOf(adjusted), BigDecimal.valueOf(360));
         }
-        throw error(389, 9, "finance.year_fraction: unknown convention \"" + GbPrint.format(convention)
+        throw error(389, 9, "finance.year_fraction: unknown convention \""
+                + GbPrint.format(convention == null ? GbPrint.Missing.NOTHING : convention)
                 + "\" -- use actual/360, actual/365, actual/actual or 30/360");
+    }
+
+    private static boolean conventionIs(Object convention, String expected, int line) {
+        try {
+            return GbOps.condition(GbOps.compare(EQ, convention, expected,
+                            new Site("stdlib/finance.bas", line, 23)),
+                    new Site("stdlib/finance.bas", line, 9));
+        } catch (GbRuntimeException error) {
+            throw arithmetic(error.code(), error.line(), error.column(), error.getMessage());
+        }
     }
 
     private static boolean febEnd(LocalDate date) {

@@ -1,7 +1,9 @@
 package org.gbasic.migration.stdlib;
 
 import org.gbasic.migration.runtime.GbDateTime;
+import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.Money;
 
 import java.util.ArrayList;
@@ -78,7 +80,7 @@ public final class Accounting {
         return row.containsKey(key) ? row.get(key) : UNKNOWN;
     }
 
-    private static Line line(Map<String, Account> chart, Object value, int index) {
+    private static Line line(Object chart, Object value, int index, boolean located) {
         String where = "accounting.entry: line " + (index + 1);
         if (!(value instanceof Map<?, ?> row)) {
             throw refusal(where + " must be a record");
@@ -87,7 +89,12 @@ public final class Accounting {
         if (account == UNKNOWN) {
             throw refusal(where + " has no account");
         }
-        if (!(account instanceof String code) || !chart.containsKey(code)) {
+        if (located) {
+            Object found = GbOps.index(chart, account, new GbOps.Site("stdlib/accounting.bas", 87, 23));
+            if (found == UNKNOWN) throw entryError(89, where + " names account "
+                    + GbPrint.format(account) + ", which is not in the chart");
+        }
+        if (!(account instanceof String code) || !located && !((Map<?, ?>) chart).containsKey(code)) {
             throw refusal(where + " names account " + GbPrint.format(account) + ", which is not in the chart");
         }
         Object debit = field(row, "debit");
@@ -98,25 +105,35 @@ public final class Accounting {
             throw refusal(where + " has both a debit and a credit");
         }
         if (!hasDebit && !hasCredit) {
-            throw refusal(where + " has neither a debit nor a credit");
+            throw located ? entryError(98, where + " has neither a debit nor a credit")
+                    : refusal(where + " has neither a debit nor a credit");
         }
         if (!((hasCredit ? credit : debit) instanceof Money amount)) {
-            throw refusal(where + " needs a money amount");
+            throw located ? entryError(105, where + " needs a money amount")
+                    : refusal(where + " needs a money amount");
         }
         return new Line(code, hasCredit ? negate(amount) : amount,
                 amount.currency().code(), hasDebit ? "debit" : "credit");
     }
 
     public static Entry entry(Map<String, Account> chart, Object when, Object memo, Object lines) {
+        return entry(chart, when, memo, lines, false);
+    }
+
+    public static Entry entry(Object chart, Object when, Object memo, Object lines) {
+        return entry(chart, when, memo, lines, true);
+    }
+
+    private static Entry entry(Object chart, Object when, Object memo, Object lines, boolean located) {
         if (!(when instanceof GbDateTime date)) {
-            throw refusal("accounting.entry expects a date");
+            throw located ? entryError(126, "accounting.entry expects a date") : refusal("accounting.entry expects a date");
         }
         if (!(lines instanceof List<?> rows) || rows.size() < 2) {
             throw refusal("accounting.entry expects at least two lines");
         }
         List<Line> normalized = new ArrayList<>();
         for (int i = 0; i < rows.size(); i++) {
-            normalized.add(line(chart, rows.get(i), i));
+            normalized.add(line(chart, rows.get(i), i, located));
         }
         Map<String, Money> totals = new LinkedHashMap<>();
         for (Line row : normalized) {
@@ -129,6 +146,10 @@ public final class Accounting {
             }
         }
         return new Entry(date, memo, normalized);
+    }
+
+    private static GbRuntimeException entryError(int line, String message) {
+        return new GbRuntimeException(2000, message, "stdlib/accounting.bas", line, 13);
     }
 
     public static Ledger ledger() {
