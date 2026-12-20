@@ -5,24 +5,78 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 import static org.gbasic.migration.runtime.GbValues.record;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class AutomationLabLibraryTest {
     private static final Path ROOT = Path.of(System.getProperty("gbasic.repo.root")).normalize();
     private static final Path PAIN = ROOT.resolve("tests/finio/pain");
 
     @TempDir Path scratch;
+
+    @TestFactory Stream<DynamicTest> painReadFailures() {
+        return Stream.of("missing", "directory", "denied", "empty").map(mode ->
+                DynamicTest.dynamicTest(mode, () -> comparePainReadFailure(mode)));
+    }
+
+    private void comparePainReadFailure(String mode) throws Exception {
+        Path input = scratch.resolve(mode);
+        Path output = scratch.resolve(mode + ".xml");
+        String reason = switch (mode) {
+            case "missing" -> "No such file or directory";
+            case "directory" -> {
+                Files.createDirectory(input);
+                yield "Is a directory";
+            }
+            case "denied" -> {
+                assumeTrue(Files.getFileStore(scratch).supportsFileAttributeView("posix"));
+                Files.createFile(input, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("---------")));
+                assumeFalse(Files.isReadable(input), "process can bypass POSIX permissions");
+                yield "Permission denied";
+            }
+            case "empty" -> {
+                Files.createFile(input);
+                yield "";
+            }
+            default -> throw new IllegalArgumentException(mode);
+        };
+        String expected = reason.isEmpty()
+                ? "runtime error at stdlib/finio.bas:827:13: finio.read_text: no registered adapter recognised this source -- "
+                    + "the registry holds iso20022.pain001. Pin one with { adapter: ... } if you know what it is.\n"
+                : "runtime error at stdlib/finio.bas:896:5: could not read file: " + input + " (" + reason + ")\n";
+        var stdout = new ByteArrayOutputStream();
+        var stderr = new ByteArrayOutputStream();
+        var previousOut = System.out;
+        var previousErr = System.err;
+        try (var out = new PrintStream(stdout, true, StandardCharsets.UTF_8);
+                var err = new PrintStream(stderr, true, StandardCharsets.UTF_8)) {
+            System.setOut(out);
+            System.setErr(err);
+            assertEquals(1, AutomationLabLibraryWitness.run(new String[]{"write", input.toString(), output.toString()}));
+        } finally {
+            System.setOut(previousOut);
+            System.setErr(previousErr);
+        }
+        assertEquals("", stdout.toString(StandardCharsets.UTF_8));
+        assertEquals(expected, stderr.toString(StandardCharsets.UTF_8));
+        assertFalse(Files.exists(output));
+    }
 
     @Test void monitorRoutesBothSeveritiesAndDeduplicates() throws Exception {
         var out = new ByteArrayOutputStream();

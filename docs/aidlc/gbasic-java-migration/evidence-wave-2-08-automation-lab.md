@@ -91,12 +91,12 @@ two-lane native push gate was not run.
 After installing `bison libpcre2-dev pkg-config libxml2-dev
 libcurl4-openssl-dev libssl-dev`, `make clean && make` exited 0 and
 `./gbasic --modules` reported `crypto built OpenSSL's libcrypto`.
-`cd java && mvn -B verify`: **1251 tests, 0 failures, 0 errors, 0 skipped;
+`cd java && mvn -B verify`: **1286 tests, 0 failures, 0 errors, 0 skipped;
 BUILD SUCCESS**.
 
 The [native caller](../../../java/src/test/resources/wave-2-08-diagnostics.bas)
 and [probe table](../../../java/src/test/resources/wave-2-08-diagnostics.tsv)
-cover 102 scenarios. The four TSV fields are scenario, exit status, stdout,
+cover 132 scenarios, all replayed against native. The four TSV fields are scenario, exit status, stdout,
 and stderr; literal `\n` encodes a newline and `-` marks empty stderr.
 JUnit compares the full strings
 and status, including warning order. To reproduce one row, from the repo root:
@@ -111,10 +111,11 @@ printf '%s\n' "$?" > "$HOME/native.status"
 
 | Source | Previous Java location | Native locations exercised by the probe table (line:column) |
 |---|---|---|
-| `stdlib/scoring.bas` | Generic refusal/warning columns and unlocated division | 38:13, 50:13, 61:17, 66:13, 86:13, 91:13, 94:24, 95:17, 121:18, 134:13, 139:13, 144:17, 147:17, 162:17, 209:13, 212:13, 216:13, 226:13, 232:37, 232:47, 233:35, 233:44, 236:13, 243:25, 244:24, 250:17, 267:45, 281:9, 299:13, 328:46, 360:13, 370:50, 403:13, 407:17, 412:13, 415:13, 426:26, 426:38, 430:21, 430:34, 440:13, 450:13, 458:17 |
-| `stdlib/decision.bas` | Generic :13 refusals and :9 arithmetic | 50:13, 54:13, 62:13, 63:17, 66:13, 67:17, 72:17, 88:17, 96:17, 103:17, 129:13, 133:13, 136:13, 140:13, 158:17, 164:17, 170:17, 183:17, 190:40, 194:54, 233:21, 237:21, 251:17, 265:17, 305:17, 372:13, 376:17, 385:17, 392:13, 404:57, 405:13, 436:13, 443:32, 543:44, 574:40 |
-| `stdlib/insight.bas` | Generic :13 refusals and shared :9 arithmetic | 38:13, 48:21, 56:21, 62:17, 66:13, 73:13, 79:13, 84:13, 89:17, 95:17, 104:17, 114:13, 121:46, 130:35, 155:13, 177:13, 219:13, 230:13, 235:13, 250:13, 278:17, 281:41, 310:61, 454:34, 478:13, 562:13, 565:13, 575:13, 584:17, 682:17, 821:34, 822:38, 913:23, 1040:9 |
-| `stdlib/finio_pain001.bas` | Unlocated Money overflow and write refusal at 449:9 | 188:35, 251:35, 446:9 |
+| `stdlib/scoring.bas` | Generic refusal/warning columns and unlocated division | 38:13, 50:13, 61:17, 66:13, 86:13, 91:13, 94:24, 95:17, 121:18, 134:13, 139:13, 144:17, 147:17, 162:17, 209:13, 212:13, 216:13, 226:13, 232:37, 232:47, 233:35, 233:38, 233:44, 235:23, 236:13, 243:25, 244:24, 250:17, 257:13, 257:31, 267:45, 281:9, 299:13, 328:46, 360:13, 370:50, 403:13, 407:17, 411:30, 412:13, 415:13, 417:30, 418:37, 418:46, 426:26, 426:38, 430:21, 430:34, 440:13, 446:21, 447:21, 450:13, 458:17 |
+| `stdlib/decision.bas` | Generic :13 refusals and :9 arithmetic | 50:13, 54:13, 62:13, 63:17, 66:13, 67:17, 72:17, 88:17, 96:17, 103:17, 110:9, 129:13, 133:13, 136:13, 140:13, 158:17, 164:17, 170:17, 183:17, 190:40, 194:54, 195:58, 233:21, 237:21, 251:17, 265:17, 305:17, 372:13, 376:17, 385:17, 392:13, 404:43, 404:57, 405:13, 424:17, 436:13, 443:32, 534:36, 543:44, 546:30, 574:40, 577:26 |
+| `stdlib/insight.bas` | Generic :13 refusals and shared :9 arithmetic | 38:13, 48:21, 56:21, 62:17, 66:13, 73:13, 79:13, 84:13, 89:17, 95:17, 104:17, 114:13, 121:46, 129:37, 130:35, 155:13, 177:13, 219:13, 230:13, 235:13, 250:13, 276:40, 278:17, 281:41, 310:61, 454:34, 478:13, 562:13, 565:13, 575:13, 584:17, 682:17, 766:47, 775:45, 821:34, 822:38, 912:19, 913:23, 1027:31, 1039:22, 1040:9 |
+| `stdlib/finio_pain001.bas` | Unlocated Money overflow, XML parser refusal and write refusal at 449:9 | 82:5, 188:35, 251:35, 446:9 |
+| `stdlib/finio.bas` | Raw host I/O exception and unlocated recognition failure | 827:13, 896:5 (payment adapter caller below) |
 | `examples/mdna_prepass_test.bas`, `examples/../stdlib/mdna.bas` | Missing-file case only | 10:5, 11:5, and 33:9 (file matrix below) |
 | `examples/edgar/monitor_alerts.bas` | Already located | 51:5 [2102], original witness |
 | Sales decline and MD&A panel | No generic diagnostic renderer in these ports | Original standalone goldens unchanged |
@@ -154,26 +155,70 @@ diff -u "$work/native.err" "$work/java.err"
 diff -u "$work/native.status" "$work/java.status"
 ```
 
-Remaining differences and limits:
+### Follow-up file and warning probes
 
-* Replacing the synthetic FY2024 HTML in the command above with the tracked
-  FY2024 filing changes native's subsequent empty-FY2025 diagnostic to
-  `runtime error at examples/../stdlib/mdna.bas:33:9: xml: Tag ix:nonfraction invalid (line 8, column 2279194)`.
-  Java still reports `xml: could not parse HTML` at the same location. The
-  native text comes from libxml2's previous parse; Java's HTML parser does not
-  preserve that native state. Both exit 1 with empty stdout.
-* The table does not establish parity for every low-level operator or malformed
-  operand. Untested examples include Decision sweep arithmetic beyond the
-  measured product sites, Insight shuffle overflow before the shift, and
-  Scoring's generic numeric type error. Decision and Insight suppress duplicate
-  warnings within a Java call, not across independent calls in one process as
-  native does; Scoring has no per-site warning suppression.
-* pain.001 itself accepts a source, not a file path. OS read errors through the
-  already integrated `Finio.readFile` and parser-specific malformed XML text
-  were not brought into parity in this batch.
-* The data-handling scanner flagged the same synthetic number,
-  `9223372036854775809`, in the native caller and Java test. It is the
-  integer two above 2^63 used as an AUC score, not a card number.
+Replacing the synthetic FY2024 HTML above with the tracked FY2024 filing and
+leaving FY2025 empty now produces identical stderr on both executables:
+`runtime error at examples/../stdlib/mdna.bas:33:9: xml: Tag ix:nonfraction invalid (line 8, column 2279194)`.
+Stdout is empty and both statuses are 1. The prepass shares one HTML parser
+session between the two reads; the standalone parser API remains stateless.
+
+`warnings.dedup` compares repeated calls to Scoring, Decision and Insight in
+one interpreter process. The JVM default warning key is likewise
+`source:line:column`; the dynamic-test harness uses a fresh warning scope for
+each TSV row to model each row's separate process.
+
+No assigned library calls `Finio.readFile` itself. The pain.001 adapter is
+reached through the registry and the existing [payment writer caller](
+../../../java/src/test/resources/wave-2-08-pain-write.bas); MD&A prepass reads
+its own HTML files, and MonitorAlerts and Insight accept already-loaded inputs.
+From the repo root, run the following against each scratch input (nonexistent,
+permission 000 as an unprivileged user, directory, zero-byte file). Keep
+`output` nonexistent beforehand.
+
+```sh
+GBASIC_PATH=stdlib ./gbasic java/src/test/resources/wave-2-08-pain-write.bas "$input" "$output" > native.out 2> native.err
+printf '%s\n' "$?" > native.status
+env -u JDK_JAVA_OPTIONS java -cp java/target/classes:java/target/test-classes \
+  org.gbasic.migration.stdlib.AutomationLabLibraryWitness write "$input" "$output" > java.out 2> java.err
+printf '%s\n' "$?" > java.status
+```
+
+All four cases matched byte-for-byte: empty stdout, status 1, no output
+artifact. Missing, denied, and directory report `runtime error at
+stdlib/finio.bas:896:5: could not read file: <input> (<reason>)` with
+`No such file or directory`, `Permission denied`, and `Is a directory`
+respectively. Empty reports `runtime error at stdlib/finio.bas:827:13:
+finio.read_text: no registered adapter recognised this source -- the registry holds iso20022.pain001. Pin one with { adapter: ... } if you know what it is.`
+(see the exact assertion in `AutomationLabLibraryTest`). The shared change
+adds an `IOException` subtype for the three OS failures, keeping the public
+`readFile` signature. The pain.001 direct source probes separately cover
+empty XML and premature EOF in an open element at 82:5.
+
+### Remaining differences and limits
+
+* The inventory of **measured emissions** above is not exhaustive. In
+  particular, the separate native-only scenario `decision.bad-estimate`
+  has empty stdout and status 1; its first stderr line is
+  `runtime error at java/src/test/resources/wave-2-08-diagnostics.bas:13:10: a string and a number have no order; = and != answer, the ordering operators do not`.
+  Native passes the string into the callback and reports its location and
+  stack; Java rejects it first at `stdlib/decision.bas:420:9` with
+  `expected a number`, because its migrated callback accepts `GbNumber`.
+* Java-only guards for absent source-map entries and failure to load the JDK
+  HTML entity table have no .bas site: they are implementation failures,
+  not input-dependent gBASIC diagnostics. For the public path through
+  `decision.calibrate`, the numeric-array refusal at `stdev` is blocked by
+  the earlier `mean` over the same array; `decision.bad-effect` witnesses
+  that order. Insight's even median uses floating addition internally,
+  so the former synthetic 442:9 overflow warning has no native counterpart
+  (`insight.even-median`).
+* The HTML session preserves the observed recovered-tag diagnostic; it is
+  not a general libxml2 parser-error compatibility layer. The XML parser
+  inventory does not claim identical text for other malformed documents
+  that are translated by the JDK XML reader.
+* The data-handling scanner flagged the same synthetic number in the native
+  caller and Java test. It is the integer one above
+  2^63 used as an AUC score, not a card number.
 * `tools/push_ready.sh` reported `NOT READY`: neither full lane had a stamp.
   The full native gate was not run for this Java follow-up; the earlier waiver
   did not establish that a gate would now pass.

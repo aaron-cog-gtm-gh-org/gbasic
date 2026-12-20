@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbXml;
 import org.gbasic.migration.runtime.GbXmlException;
 import org.gbasic.migration.stdlib.Mdna;
 
@@ -20,9 +21,10 @@ public final class MdnaPrepassTest {
     }
 
     static boolean run(Path root) {
-        var prior = sections(root, 2024, 10);
+        var parser = new GbXml.HtmlSession();
+        var prior = sections(root, 2024, 10, parser);
         if (prior == null) return false;
-        var curr = sections(root, 2025, 11);
+        var curr = sections(root, 2025, 11, parser);
         if (curr == null) return false;
         var diff = Mdna.riskDiff(prior.get("risk_factors"), curr.get("risk_factors"));
         GbPrint.print("== real risk_diff FY2024->FY2025 ==");
@@ -57,7 +59,7 @@ public final class MdnaPrepassTest {
         return true;
     }
 
-    private static Map<String, Object> sections(Path root, int year, int line) {
+    private static Map<String, Object> sections(Path root, int year, int line, GbXml.HtmlSession parser) {
         String path = "examples/fixtures/edgar/tenk_crox_" + year + "_sample.htm";
         Path file = root.resolve(path);
         try {
@@ -65,7 +67,7 @@ public final class MdnaPrepassTest {
                 readError(line, path, "Is a directory");
                 return null;
             }
-            return Mdna.sections(String.join("\n", Files.readAllLines(file)));
+            return Mdna.sections(String.join("\n", Files.readAllLines(file)), parser);
         } catch (IOException ex) {
             String reason = ex instanceof NoSuchFileException ? "No such file or directory"
                     : ex instanceof AccessDeniedException ? "Permission denied" : ex.getMessage();

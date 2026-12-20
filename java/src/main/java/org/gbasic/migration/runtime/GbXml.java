@@ -36,6 +36,14 @@ public final class GbXml {
         return GbHtml.parse(html);
     }
 
+    public static final class HtmlSession {
+        private String lastError;
+
+        public LinkedHashMap<String, Object> parse(String html) {
+            return GbHtml.parse(html, lastError, message -> lastError = message);
+        }
+    }
+
     static LinkedHashMap<String, Object> element(String name, String qname, String ns,
             Map<String, Object> attrs, List<Object> children) {
         var record = new LinkedHashMap<String, Object>();
@@ -314,7 +322,18 @@ public final class GbXml {
         boolean hasNonWsText = false;
 
         while (sr.hasNext()) {
-            int type = sr.next();
+            int type;
+            try {
+                type = sr.next();
+            } catch (XMLStreamException e) {
+                if (e.getLocation() != null && e.getMessage() != null
+                        && e.getMessage().contains("XML document structures must start and end within the same entity.")) {
+                    Location end = e.getLocation();
+                    throw new GbXmlException("xml: Premature end of data in tag " + qname + " line " + line
+                            + " (line " + end.getLineNumber() + ", column " + end.getColumnNumber() + ")", e);
+                }
+                throw e;
+            }
             if (type == XMLStreamConstants.END_ELEMENT) {
                 if (textBuf != null) {
                     rawChildren.add(textBuf.toString());

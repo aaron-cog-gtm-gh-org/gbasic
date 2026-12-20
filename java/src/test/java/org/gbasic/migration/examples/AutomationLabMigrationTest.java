@@ -58,6 +58,18 @@ class AutomationLabMigrationTest {
                 .map(mode -> DynamicTest.dynamicTest(year + " " + mode, () -> compareReadFailure(year, mode))));
     }
 
+    @Test void emptyCurrentFilingAfterTrackedPriorReportsLastHtmlError() throws Exception {
+        Path fixtures = Files.createDirectories(scratch.resolve("examples/fixtures/edgar"));
+        String prior = "tenk_crox_2024_sample.htm";
+        Files.copy(ROOT.resolve("examples/fixtures/edgar").resolve(prior), fixtures.resolve(prior));
+        Files.createFile(fixtures.resolve("tenk_crox_2025_sample.htm"));
+        assertEquals(1, run(MdnaPrepassTest.class, scratch));
+        assertEquals(0, Files.size(scratch.resolve("stdout")));
+        assertEquals("runtime error at examples/../stdlib/mdna.bas:33:9: "
+                        + "xml: Tag ix:nonfraction invalid (line 8, column 2279194)\n",
+                Files.readString(scratch.resolve("stderr")));
+    }
+
     private void compareReadFailure(int year, String mode) throws Exception {
         Path work = Files.createDirectory(scratch.resolve(year + "-" + mode));
         Path fixtures = Files.createDirectories(work.resolve("examples/fixtures/edgar"));

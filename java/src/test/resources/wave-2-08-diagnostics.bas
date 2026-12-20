@@ -16,6 +16,13 @@ function limited(x)
     return x
 end function
 
+function broken_round(x)
+    if x > 0 then
+        return unknown
+    end if
+    return "bad"
+end function
+
 function combine(x,y)
     for each k in keys(y)
         x[k] = y[k]
@@ -358,5 +365,108 @@ program main(args)
         print scoring.bin_numeric([0.99999999999999999,1.00000000000000001,0.99999999999999999e0], [0,1,0], [1])
         print scoring.auc([9223372036854775807,9223372036854775808,9223372036854775809], [0,1,0])
         print scoring.psi([2147483647,2147483648,2147483649],[2147483647,2147483648,2147483649])
+    end if
+    if args[0] = "warnings.dedup" then
+        for i = 1 to 2
+            print scoring.points_of({offset:0,factor:9223372036854775807},2)
+            print scoring.points_of({offset:9223372036854775807,factor:1},1)
+            print decision.evaluate(f,ctx,[{name:"action",cost:-1,benefit:9223372036854775807}],{}).expected_value
+            rows = [{cell:"a",p:"new",v:4000000000},{cell:"b",p:"new",v:1},{cell:"c",p:"new",v:2},{cell:"d",p:"new",v:3}]
+            print insight.explain_change(frame.from_rows(rows),s).strength
+        next
+    end if
+    if args[0] = "scoring.bad-goods" then
+        print scoring.woe_table([{label:"x",goods:"bad",bads:1,n:2}],{orientation:"good_bad"})
+    end if
+    if args[0] = "scoring.bad-bads" then
+        print scoring.woe_table([{label:"x",goods:1,n:2}],{orientation:"good_bad"})
+    end if
+    if args[0] = "scoring.bad-pdo" then
+        print scoring.scaling({base_score:1,base_odds:2,pdo:"bad"})
+    end if
+    if args[0] = "scoring.bad-score" then
+        print scoring.scaling({base_score:"bad",base_odds:2,pdo:1})
+    end if
+    if args[0] = "scoring.bad-factor" then
+        print scoring.points_of({offset:0,factor:"bad"},1)
+    end if
+    if args[0] = "scoring.bad-offset" then
+        print scoring.points_of({offset:"bad",factor:1},1)
+    end if
+    if args[0] = "scoring.bad-divisor" then
+        print scoring.log_odds_of({offset:0,factor:"bad"},1)
+    end if
+    if args[0] = "scoring.bad-points" then
+        print scoring.log_odds_of({offset:0,factor:1},"bad")
+    end if
+    if args[0] = "scoring.psi-overflow" then
+        print scoring.psi([9223372036854775807,2],[9223372036854775807,2])
+    end if
+    if args[0] = "scoring.woe-underflow" then
+        print scoring.woe_table([{label:"x",goods:1,bads:1e-300,n:2},{label:"y",goods:1,bads:1e300,n:2}],{orientation:"good_bad"})
+    end if
+    if args[0] = "decision.sweep-overflow" then
+        print decision.evaluate(f,ctx,[{name:"action",cost:-1,benefit:9223372036854775807},{name:"recovery",cost:0,recovers:1}],{sizing:"leading_cell",sensitivity_range:[0,9223372036854775807]}).expected_value
+    end if
+    if args[0] = "decision.quantity-span" then
+        print decision.quantity({parameter:{estimate:0,low:-1,high:9223372036854775807},map:id,model:"m"}).recommended
+    end if
+    if args[0] = "insight.shuffle-wide" then
+        print insight.explain_change(df,combine(s,{null:"siblings_permuted",permute_seed:9223372036854775807})).search
+    end if
+    if args[0] = "insight.bad-baseline" then
+        print insight.explain_change(frame.from_rows([{cell:"a",p:"old",v:{bad:1}}]),s)
+    end if
+    if args[0] = "insight.bad-current" then
+        print insight.explain_change(frame.from_rows([{cell:"a",p:"new",v:{bad:1}}]),s)
+    end if
+    if args[0] = "scoring.bad-odds" then
+        print scoring.scaling({base_score:1,base_odds:"bad",pdo:1})
+    end if
+    if args[0] = "decision.bad-limit" then
+        print decision.evaluate(f,{authority:{spend_limit:"bad"}},[{name:"action",cost:0,benefit:1}],{})
+    end if
+    if args[0] = "finio_pain001.empty-source" then
+        print finio_pain001.read_source({text:""},"pain.001.001.03")
+    end if
+    if args[0] = "decision.bad-effect" then
+        print decision.calibrate([combine(ev,{effect:"bad"}),ev])
+    end if
+    if args[0] = "decision.bad-estimate" then
+        print decision.quantity({parameter:{estimate:"bad",low:0,high:1},map:limited,model:"m"})
+    end if
+    if args[0] = "insight.bad-draws" then
+        print insight.explain_change(df,combine(s,{null:"siblings_permuted",draws:"bad"}))
+    end if
+    if args[0] = "insight.bad-seed" then
+        print insight.explain_change(df,combine(s,{null:"siblings_permuted",permute_seed:{bad:1}}))
+    end if
+    if args[0] = "scoring.woe-log-zero" then
+        print scoring.woe_table([{label:"x",goods:1e-300,bads:1,n:2},{label:"y",goods:1e300,bads:1,n:2}],{orientation:"good_bad"})
+    end if
+    if args[0] = "scoring.odds-not-number" then
+        print scoring.scaling({base_score:1,base_odds:true,pdo:1})
+    end if
+    if args[0] = "scoring.psi-log-zero" then
+        print scoring.psi([1e300,1e300],[1e-100,1e223])
+    end if
+    if args[0] = "finio_pain001.bad-source" then
+        print finio_pain001.read_source({text:"<Open>"},"pain.001.001.03")
+    end if
+    if args[0] = "insight.even-median" then
+        rows = [{cell:"a",p:"old",v:9223372036854775807},{cell:"b",p:"old",v:9223372036854775807},{cell:"c",p:"old",v:9223372036854775807},{cell:"d",p:"old",v:9223372036854775807}]
+        result = insight.explain_change(frame.from_rows(rows),s)
+        print result.search.detectable.typical_cell
+    end if
+    if args[0] = "insight.baseline-overflow" then
+        rows = [{cell:"a",p:"old",v:9223372036854775807},{cell:"a",p:"old",v:1}]
+        print insight.explain_change(frame.from_rows(rows),s)
+    end if
+    if args[0] = "insight.current-overflow" then
+        rows = [{cell:"a",p:"new",v:9223372036854775807},{cell:"a",p:"new",v:1}]
+        print insight.explain_change(frame.from_rows(rows),s)
+    end if
+    if args[0] = "decision.bad-round-point" then
+        print decision.quantity({parameter:{estimate:0,low:0,high:1},map:broken_round,model:"m"})
     end if
 end program

@@ -25,10 +25,6 @@ public final class Insight {
     private Insight() {}
 
     public static Map<String, Object> explainChange(Frame frame, Object spec) {
-        return M.withWarnings(() -> explainChangeImpl(frame, spec));
-    }
-
-    private static Map<String, Object> explainChangeImpl(Frame frame, Object spec) {
         if (!(spec instanceof Map<?, ?>)) throw M.error(38, 13, "insight.explain_change expects a spec record");
         for (String f : List.of("measure", "period", "baseline", "current", "dimensions", "comparison", "null")) {
             if (get(spec, f) != UNKNOWN) continue;
@@ -103,7 +99,8 @@ public final class Insight {
         Map<String, Object> calibration;
         if (permuted) {
             double adjusted = M.div(alpha, repetitions, 276).doubleValue();
-            if (adjusted * M.d(draws, 276) < 10) throw M.error(278, 17, "insight.explain_change: a permuted threshold at alpha "
+            if (M.mul(binary(adjusted), draws, 276, 40).doubleValue() < 10)
+                throw M.error(278, 17, "insight.explain_change: a permuted threshold at alpha "
                     + text(alpha) + " over " + text(repetitions) + " run(s) needs at least "
                     + text(binary(Math.ceil(M.div(M.mul(integer(10), repetitions, 281, 41), alpha, 281, 55).doubleValue())))
                     + " draws and has " + text(draws) + " -- with fewer, the threshold is just the largest draw and its coverage"
@@ -127,8 +124,8 @@ public final class Insight {
         double se = sd > 0 ? sd / Math.sqrt(n) : 0, t = se > 0 ? mean / se : 0;
         long down = 0, up = 0;
         for (GbNumber d : changes) {
-            if (M.lt(d, ZERO, 361)) down++;
-            if (M.lt(ZERO, d, 364)) up++;
+            if (M.lt(d, ZERO, 362)) down++;
+            if (M.lt(ZERO, d, 365)) up++;
         }
         long moved = down + up;
         double sign = moved == 0 ? 1 : Math.min(1, 2 * M.d(Stats.binomCdf(Math.min(down, up), moved, 0.5), 381));
@@ -146,7 +143,8 @@ public final class Insight {
                     + " if the measure has a season (design R13)";
         }
         baselines.sort(Insight::compareNumbers);
-        GbNumber typical = (n & 1) == 0 ? M.div(M.add(baselines.get(n / 2 - 1), baselines.get(n / 2), 442), integer(2), 442)
+        GbNumber typical = (n & 1) == 0 ? binary((baselines.get(n / 2 - 1).doubleValue()
+                + baselines.get(n / 2).doubleValue()) / 2)
                 : baselines.get(n / 2);
         GbNumber detectable = binary(threshold * sd);
         Sums sums = sums(changes);

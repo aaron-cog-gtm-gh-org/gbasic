@@ -9,6 +9,7 @@ import java.util.function.Function;
 import org.gbasic.migration.examples.edgar.MonitorAlerts;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.Money;
 
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
@@ -18,6 +19,27 @@ public final class AutomationLabLibraryWitness {
     private AutomationLabLibraryWitness() {}
 
     public static void main(String[] args) throws Exception {
+        int status = run(args);
+        if (status != 0) System.exit(status);
+    }
+
+    static int run(String[] args) throws Exception {
+        try {
+            invoke(args);
+            return 0;
+        } catch (Finio.ReadException e) {
+            return fail(e.source(), e.line(), e.column(), e.getMessage());
+        } catch (GbRuntimeException e) {
+            return fail(e.source(), e.line(), e.column(), e.getMessage());
+        }
+    }
+
+    private static int fail(String source, int line, int column, String message) {
+        System.err.printf("runtime error at %s:%d:%d: %s%n", source, line, column, message);
+        return 1;
+    }
+
+    private static void invoke(String[] args) throws Exception {
         switch (args[0]) {
             case "monitor" -> monitor();
             case "pain" -> totals(Path.of(args[1]));

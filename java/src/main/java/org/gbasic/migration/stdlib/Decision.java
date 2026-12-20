@@ -5,11 +5,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
-import java.util.function.Supplier;
 import org.gbasic.migration.runtime.GbFunction;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
+import org.gbasic.migration.runtime.GbWarnings;
 
 import static org.gbasic.migration.runtime.GbNumber.Operator.ADD;
 import static org.gbasic.migration.runtime.GbNumber.Operator.MULTIPLY;
@@ -59,6 +59,12 @@ public final class Decision {
                     + text(get(a, "intervention")) + " and item 1 about " + text(get(about, "intervention"))
                     + " -- calibrating one intervention from another's outcomes answers a question nobody asked, confidently (design R16)");
         }
+        for (int i = 0; i < effects.size(); i++) {
+            Object effect = effects.get(i);
+            if (Numbers.number(effect) == null)
+                throw M.error(1003, 110, 9, "mean expects a numeric array; element " + i
+                        + " is a " + Numbers.kind(effect));
+        }
         double mean = M.mean(effects, 110), sd = M.sd(effects, 111), se = sd / Math.sqrt(n);
         double critical = M.d(Stats.tQuantile(0.975, n - 1), 115);
         return record("n", integer(n), "estimate", binary(mean), "sd", binary(sd), "standard_error", binary(se),
@@ -67,10 +73,6 @@ public final class Decision {
     }
 
     public static Map<String, Object> evaluate(Object finding, Object context, Object alternatives, Object spec) {
-        return M.withWarnings(() -> evaluateImpl(finding, context, alternatives, spec));
-    }
-
-    private static Map<String, Object> evaluateImpl(Object finding, Object context, Object alternatives, Object spec) {
         Object observation = get(finding, "observation");
         if (!(finding instanceof Map<?, ?>) || observation == UNKNOWN) throw M.error(129, 13, "decision.evaluate expects a Finding");
         Reasoning.checkContext(context, "decision.evaluate");
@@ -225,10 +227,6 @@ public final class Decision {
     }
 
     public static Map<String, Object> quantity(Object spec) {
-        return M.withWarnings(() -> quantityImpl(spec));
-    }
-
-    private static Map<String, Object> quantityImpl(Object spec) {
         if (!(spec instanceof Map<?, ?>)) throw M.error(372, 13, "decision.quantity expects a record");
         for (String f : List.of("parameter", "map", "model")) {
             if (get(spec, f) == UNKNOWN) throw M.error(376, 17, "decision.quantity needs a " + f
@@ -257,7 +255,7 @@ public final class Decision {
                 "broke_at", broke, "point_estimate_would_say", estimate,
                 "why", "the parameter interval reaches " + text(M.n(broke, 429).round(4))
                         + ", where this model is undefined, so there is no quantity to recommend. A point estimate would have answered "
-                        + (estimate == UNKNOWN ? "nothing" : text(M.n(estimate, 424).round(2))) + " with a straight face",
+                        + (estimate == UNKNOWN ? "nothing" : text(M.round(estimate, 2, 424, 17))) + " with a straight face",
                 "parameter", par);
         if (estimate == UNKNOWN) throw M.error(436, 13, "decision.quantity: the model is undefined at the estimate itself");
         GbNumber ps = integer(1), qs = integer(1);
@@ -301,20 +299,8 @@ public final class Decision {
 
     static final class Numbers {
         private final String source;
-        private final ThreadLocal<java.util.Set<Long>> warningSites = new ThreadLocal<>();
 
         Numbers(String source) { this.source = source; }
-
-        <T> T withWarnings(Supplier<T> run) {
-            var previous = warningSites.get();
-            if (previous != null) return run.get();
-            warningSites.set(new java.util.HashSet<>());
-            try {
-                return run.get();
-            } finally {
-                warningSites.remove();
-            }
-        }
 
         GbRuntimeException error(int line, int col, String message) {
             return error(2000, line, col, message);
@@ -343,9 +329,33 @@ public final class Decision {
 
         boolean lt(Object a, Object b, int line) { return lt(a, b, line, column(line)); }
         boolean lt(Object a, Object b, int line, int column) {
-            if (a instanceof Map<?, ?> || b instanceof Map<?, ?>)
-                throw error(1003, line, column, "records support only = and !=");
-            return n(a, line).compare(n(b, line)) == GbNumber.Order.LESS;
+            try {
+                return order(a, b) == GbNumber.Order.LESS;
+            } catch (IllegalArgumentException ex) {
+                throw error(1003, line, column, ex.getMessage());
+            }
+        }
+        static GbNumber.Order order(Object a, Object b) {
+            if (a instanceof List<?> || b instanceof List<?>) throw new IllegalArgumentException("arrays support only = and !=");
+            if (a instanceof Map<?, ?> || b instanceof Map<?, ?>) throw new IllegalArgumentException("records support only = and !=");
+            if (a instanceof GbFunction || b instanceof GbFunction) throw new IllegalArgumentException("functions support only = and !=");
+            if (a instanceof GbPrint.Missing || b instanceof GbPrint.Missing)
+                throw new IllegalArgumentException("unknown and nothing support only = and !=");
+            if (a instanceof String x && b instanceof String y) {
+                int cmp = x.compareTo(y);
+                return cmp < 0 ? GbNumber.Order.LESS : cmp == 0 ? GbNumber.Order.EQUAL : GbNumber.Order.GREATER;
+            }
+            GbNumber x = a instanceof Boolean v ? binary(v ? 1 : 0) : number(a);
+            GbNumber y = b instanceof Boolean v ? binary(v ? 1 : 0) : number(b);
+            if (x != null && y != null) return x.compare(y);
+            var pair = a instanceof String || b instanceof String ? "a string and a " + kind(a instanceof String ? b : a)
+                    : "a " + kind(a) + " and a " + kind(b);
+            throw new IllegalArgumentException(pair + " have no order; = and != answer, the ordering operators do not");
+        }
+        static String kind(Object value) {
+            return value instanceof Map<?, ?> ? "record" : value instanceof List<?> ? "array"
+                    : value instanceof String ? "string" : value instanceof Boolean ? "boolean"
+                    : value instanceof GbFunction ? "function" : number(value) != null ? "number" : "nothing";
         }
         boolean le(Object a, Object b, int line) { return lt(a, b, line) || eq(a, b); }
         GbNumber add(Object a, Object b, int line) { return add(a, b, line, column(line)); }
@@ -355,6 +365,12 @@ public final class Decision {
         GbNumber sub(Object a, Object b, int line, int col) { return op(a, b, SUBTRACT, line, col); }
         GbNumber mul(Object a, Object b, int line, int col) { return op(a, b, MULTIPLY, line, col); }
         GbNumber abs(Object v, int line) { GbNumber x = n(v, line); return lt(x, integer(0), line) ? x.negate() : x; }
+
+        GbNumber round(Object value, int places, int line, int col) {
+            GbNumber n = number(value);
+            if (n == null) throw error(1003, line, col, "round expects a number");
+            return n.round(places);
+        }
 
         GbNumber div(Object a, Object b, int line) {
             return div(a, b, line, column(line));
@@ -370,23 +386,13 @@ public final class Decision {
                 throw error(1003, line, col, "unknown cannot be used in arithmetic");
             GbNumber n = number(value);
             if (n != null) return n;
-            String kind = value instanceof Map<?, ?> ? "record" : value instanceof List<?> ? "array"
-                    : value instanceof String ? "string" : value instanceof Boolean ? "boolean" : "nothing";
-            throw error(1003, line, col, "arithmetic operator '" + op + "' expected number but got " + kind);
+            throw error(1003, line, col, "arithmetic operator '" + op + "' expected number but got " + kind(value));
         }
 
         private GbNumber op(Object a, Object b, GbNumber.Operator op, int line, int col) {
             String symbol = switch (op) { case ADD -> "+"; case SUBTRACT -> "-"; case MULTIPLY -> "*"; };
             GbNumber x = operand(a, b, symbol, line, col), y = operand(b, a, symbol, line, col);
-            return x.calculate(op, y, code -> {
-                var sites = warningSites.get();
-                if (sites != null && !sites.add(((long) line << 32) | col)) return;
-                System.err.println("warning: this " + switch (op) {
-                    case ADD -> "sum"; case SUBTRACT -> "difference"; case MULTIPLY -> "product";
-                } + " of two exact " + (x.kind() == GbNumber.Kind.INTEGER && y.kind() == GbNumber.Kind.INTEGER ? "integers" : "numbers")
-                        + " does not fit a whole number the runtime can hold, so the answer is approximate from here on at "
-                        + source + ":" + line + ":" + col + " [" + code + "]");
-            });
+            return x.calculate(op, y, code -> GbWarnings.exactnessOverflow(source, line, col, code, op, x, y));
         }
 
         private int column(int line) {
@@ -399,7 +405,6 @@ public final class Decision {
                     case 243, 442 -> 27;
                     case 246 -> 27;
                     case 411, 414 -> 42;
-                    case 424 -> 17;
                     case 429 -> 62;
                     case 441 -> 41;
                     case 443 -> 32;
@@ -425,8 +430,7 @@ public final class Decision {
                 case 233, 446, 467 -> 27;
                 case 234 -> 18;
                 case 276 -> 26;
-                case 361, 364 -> 18;
-                case 442 -> 9;
+                case 362, 365 -> 18;
                 case 454 -> 34;
                 case 506 -> 23;
                 case 766 -> 47;

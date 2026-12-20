@@ -8,6 +8,7 @@ import java.util.stream.IntStream;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbXml;
+import org.gbasic.migration.runtime.GbXmlException;
 import org.gbasic.migration.runtime.Money;
 
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
@@ -56,7 +57,14 @@ public final class FinioPain001 {
             new Field("creditor_bic", "CdtrAgt/FinInstnId/BIC"), new Field("remittance", "RmtInf/Ustrd"));
 
     public static Map<String, Object> readSource(Finio.Source src, Object revision) {
-        var xml = GbXml.parse(src.text().toString());
+        String text = src.text().toString();
+        Map<String, Object> xml;
+        try {
+            xml = GbXml.parse(text);
+        } catch (GbXmlException e) {
+            String message = text.isEmpty() ? "xml: Document is empty (line 1, column 1)" : e.getMessage();
+            throw new GbRuntimeException(5001, message, "stdlib/finio_pain001.bas", 82, 5);
+        }
         List<Map<String, Object>> records = new ArrayList<>();
         List<Map<String, Object>> blocks = new ArrayList<>();
         String gp = ROOT + "/GrpHdr";

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbWarnings;
 import org.gbasic.migration.runtime.GbPrint;
 
 import static org.gbasic.migration.runtime.GbNumber.Operator.ADD;
@@ -16,6 +17,7 @@ import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 
 public final class Scoring {
     private static final GbNumber ZERO = GbNumber.integer(0);
+    private static final String SOURCE = "stdlib/scoring.bas";
 
     private Scoring() {}
 
@@ -104,27 +106,27 @@ public final class Scoring {
         GbNumber smoothing = rawSmoothing == UNKNOWN ? ZERO : number(rawSmoothing);
         if (smoothing == null || lt(smoothing, ZERO, 225))
             throw error(226, "scoring.woe_table: smoothing must be a number, 0 or more");
-        GbNumber totalGood = ZERO;
-        GbNumber totalBad = ZERO;
+        Object totalGood = ZERO;
+        Object totalBad = ZERO;
         for (Object b : bins) {
-            totalGood = arithmetic(arithmetic(totalGood, get(b, "goods"), ADD, 232, 37), smoothing, ADD, 232, 47);
-            totalBad = arithmetic(arithmetic(totalBad, get(b, "bads"), ADD, 233, 35), smoothing, ADD, 233, 44);
+            totalGood = sum(sum(totalGood, field(b, "goods", 232, 40), 232, 37), smoothing, 232, 47);
+            totalBad = sum(sum(totalBad, field(b, "bads", 233, 38), 233, 35), smoothing, 233, 44);
         }
-        if (le(totalGood, ZERO, 235) || le(totalBad, ZERO, 235))
+        if (le(totalGood, ZERO, 235, 23) || le(totalBad, ZERO, 235, 41))
             throw error(236, "scoring.woe_table: the population has " + totalGood + " goods and " + totalBad + " bads");
         List<Map<String, Object>> rows = new ArrayList<>();
         GbNumber iv = ZERO;
         for (Object b : bins) {
             Object goods = get(b, "goods"), bads = get(b, "bads"), n = get(b, "n"), label = get(b, "label");
             GbNumber g = add(goods, smoothing, 243), d = add(bads, smoothing, 244);
-            if (le(g, ZERO, 245) || le(d, ZERO, 245)) {
-                throw error(250, "scoring.woe_table: bin " + text(label) + " has no " + (le(g, ZERO, 247) ? "goods" : "bads")
+            if (le(g, ZERO, 245, 18) || le(d, ZERO, 245, 28)) {
+                throw error(250, "scoring.woe_table: bin " + text(label) + " has no " + (le(g, ZERO, 247, 22) ? "goods" : "bads")
                         + ", so its weight of evidence is infinite. Re-bin, or declare a smoothing -- but note smoothing"
                         + " INVENTS evidence in proportion to how small the bin is");
             }
             double dg = divide(g, totalGood, 255).doubleValue();
             double db = divide(d, totalBad, 256).doubleValue();
-            double log = Math.log(dg / db);
+            double log = log(divide(inexact(dg), inexact(db), 257, 31), 257, 13);
             GbNumber part = inexact((dg - db) * log);
             iv = add(iv, part, 264);
             rows.add(rec("label", label, "goods", goods, "bads", bads, "n", n,
@@ -191,17 +193,19 @@ public final class Scoring {
         if (le(baseOdds, ZERO, 411)) throw error(412, "scoring.scaling: base_odds must be above zero");
         if (equal(pdo, ZERO)) throw error(415, "scoring.scaling: pdo of zero gives every case the same score");
         GbNumber factor = divide(pdo, inexact(Math.log(2)), 417);
-        GbNumber offset = arithmetic(baseScore, inexact(factor.doubleValue() * Math.log(num(baseOdds, 418).doubleValue())),
+        GbNumber offset = arithmetic(baseScore, inexact(factor.doubleValue() * log(baseOdds, 418, 46)),
                 SUBTRACT, 418);
         return rec("base_score", baseScore, "base_odds", baseOdds, "pdo", pdo, "factor", factor, "offset", offset);
     }
 
-    public static GbNumber pointsOf(Map<String, ?> scaling, Object logOdds) {
-        return add(get(scaling, "offset"), arithmetic(get(scaling, "factor"), logOdds, MULTIPLY, 426), 426);
+    public static Object pointsOf(Map<String, ?> scaling, Object logOdds) {
+        Object offset = field(scaling, "offset", 426, 18);
+        return sum(offset, arithmetic(field(scaling, "factor", 426, 30), logOdds, MULTIPLY, 426, 38), 426, 26);
     }
 
     public static GbNumber logOddsOf(Map<String, ?> scaling, Object points) {
-        return divide(arithmetic(points, get(scaling, "offset"), SUBTRACT, 430), get(scaling, "factor"), 430);
+        return divide(arithmetic(points, field(scaling, "offset", 430, 25), SUBTRACT, 430, 21),
+                field(scaling, "factor", 430, 38), 430, 34);
     }
 
     public static Map<String, Object> psi(List<?> expected, List<?> actual) {
@@ -212,14 +216,14 @@ public final class Scoring {
             te = add(te, expected.get(i), 446);
             ta = add(ta, actual.get(i), 447);
         }
-        if (le(te, ZERO, 449) || le(ta, ZERO, 449)) throw error(450, "scoring.psi: a population is empty");
+        if (le(te, ZERO, 449, 15) || le(ta, ZERO, 449, 26)) throw error(450, "scoring.psi: a population is empty");
         GbNumber total = ZERO;
         List<GbNumber> parts = new ArrayList<>();
         for (int i = 0; i < expected.size(); i++) {
             double e = divide(expected.get(i), te, 455).doubleValue(), a = divide(actual.get(i), ta, 456).doubleValue();
             if (e <= 0 || a <= 0) throw error(458, "scoring.psi: band " + (i + 1) + " is empty in one"
                     + " population, so its contribution is infinite -- widen the bands rather than reporting an infinite index");
-            GbNumber part = inexact((a - e) * Math.log(a / e));
+            GbNumber part = inexact((a - e) * log(divide(inexact(a), inexact(e), 462, 36), 462, 30));
             total = add(total, part, 463);
             parts.add(part);
         }
@@ -278,14 +282,24 @@ public final class Scoring {
     }
 
     private static boolean lt(Object a, Object b, int line) {
-        if (a instanceof String x && b instanceof String y) return x.compareTo(y) < 0;
-        if (a instanceof Map<?, ?> || b instanceof Map<?, ?>)
-            throw new GbError("records support only = and !=", 1003, "stdlib/scoring.bas", line, column(line));
-        return num(a, line).compare(num(b, line)) == GbNumber.Order.LESS;
+        return order(a, b, line, column(line)) == GbNumber.Order.LESS;
+    }
+
+    private static GbNumber.Order order(Object a, Object b, int line, int col) {
+        try {
+            return Decision.Numbers.order(a, b);
+        } catch (IllegalArgumentException ex) {
+            throw new GbError(ex.getMessage(), 1003, SOURCE, line, col);
+        }
     }
 
     private static boolean le(Object a, Object b, int line) {
-        return lt(a, b, line) || equal(a, b);
+        return le(a, b, line, column(line));
+    }
+
+    private static boolean le(Object a, Object b, int line, int col) {
+        var order = order(a, b, line, col);
+        return order == GbNumber.Order.LESS || order == GbNumber.Order.EQUAL;
     }
 
     private static GbNumber number(Object value) {
@@ -297,10 +311,12 @@ public final class Scoring {
         return null;
     }
 
-    private static GbNumber num(Object value, int line) {
+    private static double log(Object value, int line, int col) {
         GbNumber n = number(value);
-        if (n == null) throw error(line, "expected a number");
-        return n;
+        if (n == null) throw new GbError("log expects a number", 1003, SOURCE, line, col);
+        if (n.doubleValue() <= 0)
+            throw new GbError("log of a non-positive number", 1003, SOURCE, line, col);
+        return Math.log(n.doubleValue());
     }
 
     private static GbNumber inexact(double value) {
@@ -312,23 +328,39 @@ public final class Scoring {
     }
 
     private static GbNumber arithmetic(Object a, Object b, GbNumber.Operator action, int line) {
-        return arithmetic(a, b, action, line, line == 426 && action == MULTIPLY ? 38 : column(line));
+        return arithmetic(a, b, action, line, column(line));
     }
 
     private static GbNumber arithmetic(Object a, Object b, GbNumber.Operator action, int line, int column) {
-        GbNumber x = num(a, line), y = num(b, line);
-        return x.calculate(action, y, code -> System.err.println("warning: this " + switch (action) {
-            case ADD -> "sum"; case SUBTRACT -> "difference"; case MULTIPLY -> "product";
-        } + " of two exact " + (x.kind() == GbNumber.Kind.INTEGER && y.kind() == GbNumber.Kind.INTEGER
-                ? "integers" : "numbers") + " does not fit a whole number the runtime can hold, so the answer"
-                + " is approximate from here on at stdlib/scoring.bas:" + line + ":" + column + " [" + code + "]"));
+        String op = switch (action) { case ADD -> "+"; case SUBTRACT -> "-"; case MULTIPLY -> "*"; };
+        GbNumber x = operand(a, b, op, line, column), y = operand(b, a, op, line, column);
+        return x.calculate(action, y,
+                code -> GbWarnings.exactnessOverflow(SOURCE, line, column, code, action, x, y));
+    }
+
+    private static Object sum(Object a, Object b, int line, int col) {
+        if (a instanceof String || b instanceof String) return text(a) + text(b);
+        return arithmetic(a, b, ADD, line, col);
+    }
+
+    private static GbNumber operand(Object value, Object other, String op, int line, int col) {
+        if (value == UNKNOWN || other == UNKNOWN)
+            throw new GbError("unknown cannot be used in arithmetic", 1003, SOURCE, line, col);
+        GbNumber n = number(value);
+        if (n == null) throw new GbError("arithmetic operator '" + op + "' expected number but got "
+                + Decision.Numbers.kind(value), 1003, SOURCE, line, col);
+        return n;
     }
 
     private static GbNumber divide(Object a, Object b, int line) {
+        return divide(a, b, line, column(line));
+    }
+
+    private static GbNumber divide(Object a, Object b, int line, int col) {
         try {
-            return num(a, line).divide(num(b, line));
+            return operand(a, b, "/", line, col).divide(operand(b, a, "/", line, col));
         } catch (ArithmeticException ex) {
-            throw new GbError(ex.getMessage(), 1002, "stdlib/scoring.bas", line, line == 430 ? 34 : column(line));
+            throw new GbError(ex.getMessage(), 1002, SOURCE, line, col);
         }
     }
 
@@ -340,6 +372,11 @@ public final class Scoring {
         return record instanceof Map<?, ?> map && map.containsKey(key) ? map.get(key) : UNKNOWN;
     }
 
+    private static Object field(Object record, String key, int line, int col) {
+        if (record instanceof Map<?, ?> map && map.containsKey(key)) return map.get(key);
+        throw new GbError("unknown record field: " + key, 1003, SOURCE, line, col);
+    }
+
     private static Map<String, Object> rec(Object... fields) {
         Map<String, Object> result = new LinkedHashMap<>();
         for (int i = 0; i < fields.length; i += 2) result.put((String) fields[i], fields[i + 1]);
@@ -347,7 +384,7 @@ public final class Scoring {
     }
 
     private static GbError error(int line, String message) {
-        return new GbError(message, 2000, "stdlib/scoring.bas", line, column(line));
+        return new GbError(message, 2000, SOURCE, line, column(line));
     }
 
     private static int column(int line) {
@@ -365,9 +402,10 @@ public final class Scoring {
             case 370 -> 50;
             case 411, 417 -> 30;
             case 418 -> 37;
-            case 449 -> 15;
+            case 225 -> 53;
             case 455 -> 29;
-            default -> 13;
+            case 38, 50, 66, 86, 91, 134, 139, 209, 212, 216, 226, 236, 299, 360, 403, 412, 415, 440, 450 -> 13;
+            default -> throw new AssertionError("No scoring source position for line " + line);
         };
     }
 }

@@ -4,7 +4,9 @@ import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbRuntimeException;
 
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -367,8 +369,10 @@ public final class Finio {
             }
         } else {
             var ident = identify(registry, text);
-            if (ident.classification.equals("unknown")) throw fail(label, "no registered adapter recognised this source -- the registry holds "
-                    + String.join(", ", registry.ids()) + ". Pin one with { adapter: ... } if you know what it is.");
+            if (ident.classification.equals("unknown")) throw new GbRuntimeException(2000,
+                    label + ": no registered adapter recognised this source -- the registry holds "
+                            + String.join(", ", registry.ids()) + ". Pin one with { adapter: ... } if you know what it is.",
+                    "stdlib/finio.bas", 827, 13);
             if (ident.classification.equals("ambiguous")) throw fail(label, ident.why + ". Pin one with { adapter: ... } -- a plausible reading is not chosen silently (Axiom 6).");
             var c = ident.candidates.get(0);
             chosen = findAdapter(registry, c.adapter);
@@ -397,7 +401,28 @@ public final class Finio {
     public static Document readFile(Registry registry, Path path, Map<String, Object> options) throws IOException {
         var merged = new LinkedHashMap<>(options);
         merged.putIfAbsent("origin", path.toString());
-        return readText(registry, new Raw(Files.readAllBytes(path)), merged);
+        return readText(registry, new Raw(readBytes(path)), merged);
+    }
+
+    public static final class ReadException extends IOException {
+        private ReadException(Path path, String reason, IOException cause) {
+            super("could not read file: " + path + " (" + reason + ")", cause);
+        }
+
+        public String source() { return "stdlib/finio.bas"; }
+        public int line() { return 896; }
+        public int column() { return 5; }
+    }
+
+    private static byte[] readBytes(Path path) throws IOException {
+        if (Files.isDirectory(path)) throw new ReadException(path, "Is a directory", null);
+        try {
+            return Files.readAllBytes(path);
+        } catch (NoSuchFileException ex) {
+            throw new ReadException(path, "No such file or directory", ex);
+        } catch (AccessDeniedException ex) {
+            throw new ReadException(path, "Permission denied", ex);
+        }
     }
 
     public static List<Map<String, Object>> validate(Registry registry, Document doc) {

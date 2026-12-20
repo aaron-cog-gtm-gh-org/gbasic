@@ -38,7 +38,14 @@ public final class Mdna {
     }
 
     public static Map<String, Object> sections(String htmlText) {
-        String full = text(htmlText);
+        return sectionsFromText(text(htmlText));
+    }
+
+    public static Map<String, Object> sections(String htmlText, GbXml.HtmlSession parser) {
+        return sectionsFromText(GbXml.text(parser.parse(htmlText)).replace('\u00a0', ' '));
+    }
+
+    private static Map<String, Object> sectionsFromText(String full) {
         return record("mdna", section(full, "ITEM 7.", "ITEM 7A.", "ITEM 8."),
                 "risk_factors", section(full, "ITEM 1A.", "ITEM 1B.", "ITEM 2."));
     }

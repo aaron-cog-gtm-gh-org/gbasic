@@ -14,6 +14,7 @@ import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
+import org.gbasic.migration.runtime.GbWarnings;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
@@ -29,10 +30,10 @@ class AutomationLabDiagnosticsTest {
     @TestFactory Stream<DynamicTest> nativeDiagnostics() throws Exception {
         var path = ROOT.resolve("java/src/test/resources/wave-2-08-diagnostics.tsv");
         return Files.readAllLines(path).stream().map(line -> line.split("\t", -1)).map(expected ->
-                DynamicTest.dynamicTest(expected[0], () -> compare(expected)));
+                DynamicTest.dynamicTest(expected[0], () -> GbWarnings.inNewRun(() -> compare(expected))));
     }
 
-    private static void compare(String[] expected) throws Exception {
+    private static void compare(String[] expected) {
         var out = new ByteArrayOutputStream();
         var err = new ByteArrayOutputStream();
         var previousOut = System.out;
@@ -50,6 +51,8 @@ class AutomationLabDiagnosticsTest {
             } catch (GbRuntimeException e) {
                 diagnostic(e.source(), e.line(), e.column(), e.getMessage());
                 status = 1;
+            } catch (Exception e) {
+                throw new AssertionError(e);
             }
         } finally {
             System.setOut(previousOut);
@@ -218,6 +221,59 @@ class AutomationLabDiagnosticsTest {
                 GbPrint.print(Scoring.binNumeric(List.of(GbNumber.parse("0.99999999999999999"), GbNumber.parse("1.00000000000000001"), GbNumber.parse("0.99999999999999999e0")), List.of(0, 1, 0), List.of(1)));
                 GbPrint.print(Scoring.auc(List.of(9223372036854775807L, GbNumber.parse("9223372036854775808"), GbNumber.parse("9223372036854775809")), List.of(0, 1, 0)));
                 GbPrint.print(Scoring.psi(List.of(2147483647, 2147483648L, 2147483649L), List.of(2147483647, 2147483648L, 2147483649L)));
+            }
+            case "warnings.dedup" -> {
+                for (int i = 0; i < 2; i++) {
+                    GbPrint.print(Scoring.pointsOf(record("offset", 0, "factor", Long.MAX_VALUE), 2));
+                    GbPrint.print(Scoring.pointsOf(record("offset", Long.MAX_VALUE, "factor", 1), 1));
+                    invoke("decision.ev-overflow");
+                    invoke("insight.square");
+                }
+            }
+            case "scoring.bad-goods" -> GbPrint.print(Scoring.woeTable(List.of(record("label","x","goods","bad","bads",1,"n",2)), record("orientation","good_bad")));
+            case "scoring.bad-bads" -> GbPrint.print(Scoring.woeTable(List.of(record("label","x","goods",1,"n",2)), record("orientation","good_bad")));
+            case "scoring.bad-pdo" -> GbPrint.print(Scoring.scaling(record("base_score",1,"base_odds",2,"pdo","bad")));
+            case "scoring.bad-score" -> GbPrint.print(Scoring.scaling(record("base_score","bad","base_odds",2,"pdo",1)));
+            case "scoring.bad-factor" -> GbPrint.print(Scoring.pointsOf(record("offset",0,"factor","bad"),1));
+            case "scoring.bad-offset" -> GbPrint.print(Scoring.pointsOf(record("offset","bad","factor",1),1));
+            case "scoring.bad-divisor" -> GbPrint.print(Scoring.logOddsOf(record("offset",0,"factor","bad"),1));
+            case "scoring.bad-points" -> GbPrint.print(Scoring.logOddsOf(record("offset",0,"factor",1),"bad"));
+            case "scoring.psi-overflow" -> GbPrint.print(Scoring.psi(List.of(Long.MAX_VALUE,2),List.of(Long.MAX_VALUE,2)));
+            case "scoring.woe-underflow" -> GbPrint.print(Scoring.woeTable(List.of(record("label","x","goods",1,"bads",GbNumber.parse("1e-300"),"n",2), record("label","y","goods",1,"bads",GbNumber.parse("1e300"),"n",2)), record("orientation","good_bad")));
+            case "decision.sweep-overflow" -> GbPrint.print(Decision.evaluate(f,ctx,List.of(record("name","action","cost",-1,"benefit",Long.MAX_VALUE),record("name","recovery","cost",0,"recovers",1)),record("sizing","leading_cell","sensitivity_range",List.of(0,Long.MAX_VALUE))).get("expected_value"));
+            case "decision.quantity-span" -> GbPrint.print(Decision.quantity(record("parameter",record("estimate",0,"low",-1,"high",Long.MAX_VALUE),"map",IDENTITY,"model","m")).get("recommended"));
+            case "insight.shuffle-wide" -> GbPrint.print(Insight.explainChange(df,combine(s,record("null","siblings_permuted","permute_seed",Long.MAX_VALUE))).get("search"));
+            case "insight.bad-baseline" -> GbPrint.print(Insight.explainChange(Frame.fromRows(List.of(record("cell", "a", "p", "old", "v", record("bad", 1)))), s));
+            case "insight.bad-current" -> GbPrint.print(Insight.explainChange(Frame.fromRows(List.of(record("cell", "a", "p", "new", "v", record("bad", 1)))), s));
+            case "scoring.bad-odds" -> GbPrint.print(Scoring.scaling(record("base_score",1,"base_odds","bad","pdo",1)));
+            case "decision.bad-limit" -> GbPrint.print(Decision.evaluate(f,record("authority",record("spend_limit","bad")),List.of(record("name","action","cost",0,"benefit",1)),record()));
+            case "finio_pain001.empty-source", "finio_pain001.bad-source" -> {
+                var raw = new Finio.Raw(scenario.equals("finio_pain001.empty-source") ? "" : "<Open>");
+                var source = Finio.openText(raw, Map.of("format", "iso20022.pain001", "revision", "pain.001.001.03"));
+                GbPrint.print(FinioPain001.readSource(source, "pain.001.001.03"));
+            }
+            case "decision.bad-effect" -> GbPrint.print(Decision.calibrate(List.of(combine(ev,record("effect","bad")),ev)));
+            case "insight.bad-draws" -> GbPrint.print(Insight.explainChange(df,combine(s,record("null","siblings_permuted","draws","bad"))));
+            case "insight.bad-seed" -> GbPrint.print(Insight.explainChange(df,combine(s,record("null","siblings_permuted","permute_seed",record("bad",1)))));
+            case "scoring.woe-log-zero" -> GbPrint.print(Scoring.woeTable(List.of(record("label","x","goods",GbNumber.parse("1e-300"),"bads",1,"n",2),record("label","y","goods",GbNumber.parse("1e300"),"bads",1,"n",2)),record("orientation","good_bad")));
+            case "scoring.odds-not-number" -> GbPrint.print(Scoring.scaling(record("base_score",1,"base_odds",true,"pdo",1)));
+            case "scoring.psi-log-zero" -> GbPrint.print(Scoring.psi(List.of(GbNumber.parse("1e300"),GbNumber.parse("1e300")),List.of(GbNumber.parse("1e-100"),GbNumber.parse("1e223"))));
+            case "decision.bad-round-point" -> {
+                Function<GbNumber, Object> broken = x -> x.doubleValue() > 0 ? UNKNOWN : "bad";
+                GbPrint.print(Decision.quantity(record("parameter", record("estimate", 0, "low", 0, "high", 1),
+                        "map", broken, "model", "m")));
+            }
+            case "insight.even-median" -> {
+                var rows = Stream.of("a", "b", "c", "d")
+                        .map(cell -> record("cell", cell, "p", "old", "v", Long.MAX_VALUE)).toList();
+                var search = (Map<?, ?>) Insight.explainChange(Frame.fromRows(rows), s).get("search");
+                GbPrint.print(((Map<?, ?>) search.get("detectable")).get("typical_cell"));
+            }
+            case "insight.baseline-overflow", "insight.current-overflow" -> {
+                String period = scenario.equals("insight.baseline-overflow") ? "old" : "new";
+                var rows = List.of(record("cell", "a", "p", period, "v", Long.MAX_VALUE),
+                        record("cell", "a", "p", period, "v", 1));
+                GbPrint.print(Insight.explainChange(Frame.fromRows(rows), s));
             }
             default -> throw new IllegalArgumentException(scenario);
         }
