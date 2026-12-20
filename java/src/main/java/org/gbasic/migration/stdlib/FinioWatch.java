@@ -6,6 +6,7 @@ import org.gbasic.migration.runtime.GbDuration;
 import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbValues;
 import org.gbasic.migration.runtime.Money;
 
@@ -119,6 +120,16 @@ public final class FinioWatch {
         return observe(log, input, System.err::println);
     }
 
+    @SuppressWarnings("unchecked")
+    public static Map<String, Map<String, Object>> observe(Object log, Object input) {
+        var o = observation(input);
+        if (!(log instanceof Map<?, ?> map)) {
+            throw new GbRuntimeException(1003, "has: first argument must be a record",
+                    "stdlib/finio_watch.bas", 178, 5);
+        }
+        return observe((Map<String, ? extends Map<String, ?>>) map, o, System.err::println);
+    }
+
     public static Map<String, Map<String, Object>> observe(Map<String, ? extends Map<String, ?>> log, Object input,
                                                             Consumer<String> warning) {
         var o = observation(input);
@@ -147,6 +158,15 @@ public final class FinioWatch {
 
     public static List<Map<String, Object>> observationsFor(Map<String, ? extends Map<String, ?>> log, Object adapter) {
         return observationsFor(log, adapter, System.err::println);
+    }
+
+    @SuppressWarnings("unchecked")
+    public static List<Map<String, Object>> observationsFor(Object log, Object adapter) {
+        if (!(log instanceof Map<?, ?> map)) {
+            throw new GbRuntimeException(1003, "keys: argument must be a record",
+                    "stdlib/finio_watch.bas", 210, 5);
+        }
+        return observationsFor((Map<String, ? extends Map<String, ?>>) map, adapter, System.err::println);
     }
 
     public static List<Map<String, Object>> observationsFor(Map<String, ? extends Map<String, ?>> log, Object adapter,
@@ -183,6 +203,20 @@ public final class FinioWatch {
     public static List<Map<String, Object>> reviewQueue(List<? extends Map<String, ?>> entries,
                                                          Map<String, ? extends Map<String, ?>> log, Object today) {
         return reviewQueue(entries, log, today, System.err::println);
+    }
+
+    @SuppressWarnings("unchecked")
+    public static List<Map<String, Object>> reviewQueue(Object entries, Object log, Object today) {
+        if (!(entries instanceof List<?> list)) {
+            throw new GbRuntimeException(1003, "for in expects an array, a file, an sql block or a csv source",
+                    "stdlib/finio_watch.bas", 224, 5);
+        }
+        if (!(log instanceof Map<?, ?> map)) {
+            throw new GbRuntimeException(1003, "keys: argument must be a record",
+                    "stdlib/finio_watch.bas", 210, 5);
+        }
+        return reviewQueue((List<? extends Map<String, ?>>) list,
+                (Map<String, ? extends Map<String, ?>>) map, today, System.err::println);
     }
 
     public static List<Map<String, Object>> reviewQueue(List<? extends Map<String, ?>> entries,

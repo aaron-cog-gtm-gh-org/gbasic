@@ -17,7 +17,8 @@ This batch ports all five Wave 4 `finio_tutorial` targets into standalone Java 1
 
 ### Narrowly scoped upstream parity fix
 
-- **`FinioNacha.setField`** (`java/src/main/java/org/gbasic/migration/stdlib/FinioNacha.java:792-804`): Wave 1's port mutated the caller's `Finio.Document` record map in place. Native gBASIC (`stdlib/finio_nacha.bas:1066-1069`) uses value/copy-on-write semantics (`updated = doc; updated.records[record_index].raw = raw; ...; return updated`), leaving the caller's `doc` untouched. `05_sending_one_back.bas:56-64` and `tests/run_finio_tutorial.sh:33-37` explicitly compare `doc.records[i].raw` against `fixed.records[i].raw` to prove that only record 2 changed and `doc` was not mutated. Updated `FinioNacha.setField` to return a new `Finio.Document` with a copied records list, copied target record map, and copied fields map (same method signature), and updated `FinioNachaTest.nachaV07ByteFidelitySetFieldAndMultiAdapterRegistry` to capture the returned `Finio.Document` while asserting both original immutability and updated validation behavior.
+- **`FinioNacha.setField`** (`java/src/main/java/org/gbasic/migration/stdlib/FinioNacha.java`): Wave 1's port mutated the caller's `Finio.Document` record map in place. Native gBASIC (`stdlib/finio_nacha.bas:1066-1069`) uses value/copy-on-write semantics (`updated = doc; updated.records[record_index].raw = raw; ...; return updated`), leaving the caller's `doc` untouched. `05_sending_one_back.bas:56-64` and `tests/run_finio_tutorial.sh:33-37` explicitly compare `doc.records[i].raw` against `fixed.records[i].raw` to prove that only record 2 changed and `doc` was not mutated. Updated `FinioNacha.setField` to return a new `Finio.Document` with a copied records list, copied target record map, and copied fields map (same method signature), and updated `FinioNachaTest.nachaV07ByteFidelitySetFieldAndMultiAdapterRegistry` to capture the returned `Finio.Document` while asserting both original immutability and updated validation behavior.
+- **Additive general-value (`Object`) boundary overloads**: Added strictly additive `Object`-accepting overloads on `Finio` (`scan`, `readFile`, `validate`), `FinioNacha` (`writeDoc`, `setField`, `validateDoc`), `FinioWatch` (`observe`, `observationsFor`, `reviewQueue`), and `FinioRegistry` (`all`) routing field accesses, comparisons, indexing, iteration, and counting through shared `GbOps` with exact native `stdlib/*.bas` sites so arbitrary gBASIC values produce exact native diagnostics instead of raw Java exceptions, while preserving all existing typed signatures for merge compatibility with concurrent PRs.
 
 ## Rule-to-test mapping
 
@@ -53,11 +54,19 @@ All subprocess runs captured `stdout`, `stderr`, and exit status separately unde
 | `04_counting_what_you_cannot_explain.bas` ↔ `Example04CountingWhatYouCannotExplain` | Byte-exact match (`cmp -s`) | Both empty (0 B) | 0 / 0 |
 | `05_sending_one_back.bas` ↔ `Example05SendingOneBack` | Byte-exact match (`cmp -s`) | Both empty (0 B) | 0 / 0 |
 
+### Generated native-vs-Java value & malformed-file matrix
+
+- Generator: `tools/gen_wave4_04_finio_tutorial_matrix.py`
+- Native-captured expectations: `java/src/test/resources/wave-4-04-finio-tutorial-native-matrix.tsv`
+- Java test: `java/src/test/java/org/gbasic/migration/examples/finio_tutorial/FinioTutorialNativeMatrixTest.java`
+- Coverage: every input position (including nested fields and multi-field combinations) of `FinioNacha.setField`, `FinioNacha.writeDoc`, `Finio.scan`, `Finio.readFile`, `Finio.validate`, `FinioWatch.observe`, `FinioWatch.observationsFor`, `FinioWatch.reviewQueue`, and `FinioRegistry.all` crossed with 14 gBASIC value types (`unknown`, `nothing`, `array`, `record`, `string`, `Money` USD/EUR, exact int, exact decimal, binary64, wide `>= 2^31`/`2^53`/`2^63`, negative int), plus file-level malformed inputs (UTF-8 BOM, invalid UTF-8, truncated, wrong format unpinned/pinned, missing file, directory, mixed malformed directory, missing directory, file-as-directory).
+- Result: **559 cases** (`95` exit=0, `464` exit=1, including `28` multi-line cross-library stderr trace cases), **0 mismatches**, **0 raw Java exceptions** across exit status, structured `code`/`source`/`line`/`column`/`message`, stdout, and full stderr.
+
 ## Verification and gaps
 
 | Check | Result |
 | --- | --- |
-| `cd java && mvn -B verify` | `Tests run: 8790, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS` |
+| `cd java && mvn -B verify` | `Tests run: 8791, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS` |
 | JaCoCo new production lines (`org.gbasic.migration.examples.finio_tutorial`) | 205/218 lines (**94.04%**), above the approved plan's 80% threshold (`Example01`: 25/27, `Example02`: 42/44, `Example03`: 43/45, `Example04`: 50/53, `Example05`: 45/49) |
 | Data handling | `scan_diff.py --base origin/devin/1797735878-java-migration`: clean (0 hits); uses only tracked test fixtures and synthetic temp directories |
 | Security | Manual review of all 5 added classes and `FinioNacha.setField` fix: read-only fixture I/O, no network calls, no command execution, no dynamic code loading, no credentials or PII, exact byte-slice editing without truncation |

@@ -117,6 +117,13 @@ public final class FinioRegistry {
         );
     }
 
+    public static List<Map<String, Object>> all(Object adapters) {
+        if (!(adapters instanceof List<?> list)) {
+            throw error(1003, 294, 5, "for in expects an array, a file, an sql block or a csv source");
+        }
+        return all(list);
+    }
+
     public static List<Map<String, Object>> all(List<?> adapters) {
         var out = new ArrayList<Map<String, Object>>();
         var ids = new ArrayList<>();

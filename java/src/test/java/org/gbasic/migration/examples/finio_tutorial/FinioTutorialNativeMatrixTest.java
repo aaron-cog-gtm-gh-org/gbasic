@@ -1,0 +1,535 @@
+package org.gbasic.migration.examples.finio_tutorial;
+
+import static org.gbasic.migration.runtime.GbPrint.Missing.NOTHING;
+import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.gbasic.migration.runtime.GbError;
+import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbRuntimeException;
+import org.gbasic.migration.runtime.Money;
+import org.gbasic.migration.stdlib.Finio;
+import org.gbasic.migration.stdlib.FinioAll;
+import org.gbasic.migration.stdlib.FinioNacha;
+import org.gbasic.migration.stdlib.FinioRegistry;
+import org.gbasic.migration.stdlib.FinioWatch;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * Generated native-vs-Java matrix test for Wave 4-04 finio_tutorial.
+ *
+ * <p>Executes all cases captured by {@code tools/gen_wave4_04_finio_tutorial_matrix.py} in
+ * {@code wave-4-04-finio-tutorial-native-matrix.tsv}, comparing exit status, structured
+ * diagnostic (code, source, line, column, message), stdout, and full stderr (including trace
+ * lines), asserting 0 mismatches and 0 raw Java exceptions.
+ */
+class FinioTutorialNativeMatrixTest {
+
+    private static final Path REPO_ROOT = Path.of(System.getProperty("gbasic.repo.root", "..")).toAbsolutePath().normalize();
+    private static final Path PAYROLL = REPO_ROOT.resolve("tests/finio/nacha/payroll.ach");
+    private static final Path FOREIGN = REPO_ROOT.resolve("tests/finio/foreign");
+
+    private static final Finio.Registry REG = FinioAll.registry();
+    private static final List<Finio.Adapter> ADAPTERS = FinioAll.adapters();
+    private static final List<Map<String, Object>> ENTRIES = FinioRegistry.all(ADAPTERS);
+    private static final Map<String, Object> VALID_OBS = orderedMap(
+            "adapter", "aba.nacha",
+            "revision", "unresolved",
+            "kind", "unknown_code",
+            "detail", "99",
+            "where", "drop",
+            "seen", "2026-10-01");
+    private static final Map<String, Map<String, Object>> VALID_LOG = FinioWatch.observe(Map.of(), VALID_OBS);
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void fullGeneratedNativeMatrixHasZeroMismatchesAndZeroRawExceptions() throws Exception {
+        List<String[]> rows = loadMatrix();
+        Finio.Document baseDoc = Finio.readFile(REG, PAYROLL, Map.of());
+        List<String> mismatches = new ArrayList<>();
+        int rawExceptions = 0;
+
+        for (String[] expected : rows) {
+            String id = expected[0];
+            String method = expected[1];
+            int expExit = Integer.parseInt(expected[2]);
+            int expCode = Integer.parseInt(expected[3]);
+            String expSource = expected[4];
+            int expLine = Integer.parseInt(expected[5]);
+            int expCol = Integer.parseInt(expected[6]);
+            String expMessage = expected[7];
+            String expStdout = new String(decode(expected[8]), StandardCharsets.UTF_8);
+            String expStderr = new String(decode(expected[9]), StandardCharsets.UTF_8);
+            String argToken = new String(decode(expected[10]), StandardCharsets.UTF_8);
+
+            int actExit = 0;
+            int actCode = 0;
+            String actSource = "";
+            int actLine = 0;
+            int actCol = 0;
+            String actMessage = "";
+            String actStdout = "";
+            String actStderr = "";
+
+            Path fixture = null;
+            try {
+                if (id.startsWith("malformed.")) {
+                    fixture = createMalformedFixture(id, argToken);
+                }
+                actStdout = invoke(method, argToken, baseDoc, fixture) + "\n";
+            } catch (GbRuntimeException ex) {
+                actExit = 1;
+                actCode = ex.code();
+                actSource = ex.source() == null ? "" : ex.source();
+                actLine = ex.line();
+                actCol = ex.column();
+                actMessage = normalize(ex.getMessage(), fixture);
+                GbRuntimeException diagEx = ex.addCallerFrame(
+                        new GbRuntimeException.Frame("main", null, "<matrix caller>", 15, 1));
+                actStderr = normalize(diagEx.diagnostic(), fixture) + "\n";
+            } catch (GbError ex) {
+                actExit = 1;
+                actCode = (int) ex.code();
+                actSource = ex.source() == null ? "" : ex.source();
+                actLine = (int) ex.line();
+                actCol = (int) ex.column();
+                actMessage = normalize(ex.getMessage(), fixture);
+                actStderr = normalize(
+                        new GbRuntimeException(actCode, ex.getMessage(), actSource, actLine, actCol).diagnostic(),
+                        fixture) + "\n";
+            } catch (Finio.FileException ex) {
+                actExit = 1;
+                actCode = ex.code();
+                actSource = ex.source();
+                actLine = ex.line();
+                actCol = ex.column();
+                actMessage = normalize(ex.getMessage(), fixture);
+                actStderr = normalize(ex.diagnostic(), fixture) + "\n";
+            } catch (Throwable raw) {
+                rawExceptions++;
+                actExit = 99;
+                actMessage = "RAW " + raw.getClass().getSimpleName() + ": " + raw.getMessage();
+            }
+
+            boolean match = expExit == actExit
+                    && expCode == actCode
+                    && expSource.equals(actSource)
+                    && expLine == actLine
+                    && expCol == actCol
+                    && expMessage.equals(actMessage)
+                    && expStdout.equals(actStdout)
+                    && expStderr.equals(actStderr);
+
+            if (!match) {
+                mismatches.add(String.format(
+                        "%s | EXP(exit=%d,code=%d,%s:%d:%d,msg=%s,out=%s,err=%s) | ACT(exit=%d,code=%d,%s:%d:%d,msg=%s,out=%s,err=%s)",
+                        id,
+                        expExit, expCode, expSource, expLine, expCol, expMessage,
+                        expStdout.replace("\n", "\\n"), expStderr.replace("\n", "\\n"),
+                        actExit, actCode, actSource, actLine, actCol, actMessage,
+                        actStdout.replace("\n", "\\n"), actStderr.replace("\n", "\\n")));
+            }
+        }
+
+        if (!mismatches.isEmpty() || rawExceptions > 0) {
+            StringBuilder sb = new StringBuilder();
+            sb.append("Matrix mismatches: ").append(mismatches.size()).append("/").append(rows.size())
+                    .append(" (rawExceptions=").append(rawExceptions).append(")\n");
+            for (int i = 0; i < Math.min(25, mismatches.size()); i++) {
+                sb.append("  ").append(mismatches.get(i)).append('\n');
+            }
+            throw new AssertionError(sb.toString());
+        }
+        assertEquals(0, rawExceptions);
+        assertEquals(559, rows.size());
+    }
+
+    @SuppressWarnings("unchecked")
+    private String invoke(String method, String argToken, Finio.Document baseDoc, Path fixture) throws Exception {
+        Object val = value(argToken);
+        return switch (method) {
+            case "set_field_pos0" -> {
+                Object r = FinioNacha.setField(val, GbNumber.integer(2), "individual_name", "ALICE MERCER          ");
+                yield String.valueOf(docAdapter(r));
+            }
+            case "set_field_pos1" -> {
+                Object r = FinioNacha.setField(baseDoc, val, "individual_name", "ALICE MERCER          ");
+                yield String.valueOf(docAdapter(r));
+            }
+            case "set_field_pos2" -> {
+                Object r = FinioNacha.setField(baseDoc, GbNumber.integer(2), val, "ALICE MERCER          ");
+                yield String.valueOf(docAdapter(r));
+            }
+            case "set_field_pos3" -> {
+                Object r = FinioNacha.setField(baseDoc, GbNumber.integer(2), "individual_name", val);
+                yield String.valueOf(docAdapter(r));
+            }
+            case "set_field_nested_records" -> {
+                Map<String, Object> d = mutableDoc(baseDoc);
+                d.put("records", val);
+                Object r = FinioNacha.setField(d, GbNumber.integer(2), "individual_name", "ALICE MERCER          ");
+                yield String.valueOf(docAdapter(r));
+            }
+            case "set_field_nested_rec2" -> {
+                Map<String, Object> d = mutableDoc(baseDoc);
+                List<Object> recs = new ArrayList<>((List<?>) d.get("records"));
+                recs.set(2, val);
+                d.put("records", recs);
+                Object r = FinioNacha.setField(d, GbNumber.integer(2), "individual_name", "ALICE MERCER          ");
+                yield String.valueOf(docAdapter(r));
+            }
+            case "set_field_nested_rec2_kind" -> {
+                Map<String, Object> d = mutableDocWithRec2Field(baseDoc, "kind", val);
+                Object r = FinioNacha.setField(d, GbNumber.integer(2), "individual_name", "ALICE MERCER          ");
+                yield String.valueOf(docAdapter(r));
+            }
+            case "set_field_nested_rec2_raw" -> {
+                Map<String, Object> d = mutableDocWithRec2Field(baseDoc, "raw", val);
+                Object r = FinioNacha.setField(d, GbNumber.integer(2), "individual_name", "ALICE MERCER          ");
+                yield String.valueOf(docAdapter(r));
+            }
+            case "set_field_nested_rec2_fields" -> {
+                Map<String, Object> d = mutableDocWithRec2Field(baseDoc, "fields", val);
+                Object r = FinioNacha.setField(d, GbNumber.integer(2), "individual_name", "ALICE MERCER          ");
+                yield String.valueOf(docAdapter(r));
+            }
+            case "set_field_combo" -> invokeSetFieldCombo(argToken, baseDoc);
+            case "write_doc_pos0" -> {
+                Map<String, Object> w = FinioNacha.writeDoc(val);
+                yield String.valueOf(((Finio.Raw) w.get("text")).bytes().length);
+            }
+            case "write_doc_nested_source" -> {
+                Map<String, Object> d = mutableDoc(baseDoc);
+                d.put("source", val);
+                Map<String, Object> w = FinioNacha.writeDoc(d);
+                yield String.valueOf(((Finio.Raw) w.get("text")).bytes().length);
+            }
+            case "write_doc_nested_records" -> {
+                Map<String, Object> d = mutableDoc(baseDoc);
+                d.put("records", val);
+                Map<String, Object> w = FinioNacha.writeDoc(d);
+                yield String.valueOf(((Finio.Raw) w.get("text")).bytes().length);
+            }
+            case "write_doc_nested_terminators" -> {
+                Map<String, Object> d = mutableDoc(baseDoc);
+                Map<String, Object> src = new LinkedHashMap<>((Map<String, Object>) d.get("source"));
+                src.put("terminators", val);
+                d.put("source", src);
+                Map<String, Object> w = FinioNacha.writeDoc(d);
+                yield String.valueOf(((Finio.Raw) w.get("text")).bytes().length);
+            }
+            case "write_doc_nested_rec0" -> {
+                Map<String, Object> d = mutableDoc(baseDoc);
+                List<Object> recs = new ArrayList<>((List<?>) d.get("records"));
+                recs.set(0, val);
+                d.put("records", recs);
+                Map<String, Object> w = FinioNacha.writeDoc(d);
+                yield String.valueOf(((Finio.Raw) w.get("text")).bytes().length);
+            }
+            case "write_doc_nested_rec0_raw" -> {
+                Map<String, Object> d = mutableDoc(baseDoc);
+                List<Object> recs = new ArrayList<>((List<?>) d.get("records"));
+                Map<String, Object> r0 = new LinkedHashMap<>((Map<String, Object>) recs.get(0));
+                r0.put("raw", val);
+                recs.set(0, r0);
+                d.put("records", recs);
+                Map<String, Object> w = FinioNacha.writeDoc(d);
+                yield String.valueOf(((Finio.Raw) w.get("text")).bytes().length);
+            }
+            case "write_doc_combo" -> invokeWriteDocCombo(argToken, baseDoc);
+            case "scan_pos0" -> String.valueOf(Finio.scan(val, FOREIGN).examined());
+            case "scan_pos1" -> String.valueOf(Finio.scan(REG, val).examined());
+            case "read_file_pos0" -> Finio.readFile(val, PAYROLL, Map.of()).adapter();
+            case "read_file_pos1" -> Finio.readFile(REG, val, Map.of()).adapter();
+            case "read_file_pos2" -> Finio.readFile(REG, PAYROLL, val).adapter();
+            case "read_file_opt_adapter" -> Finio.readFile(REG, PAYROLL, orderedMap("adapter", val)).adapter();
+            case "read_file_opt_revision" -> Finio.readFile(REG, PAYROLL, orderedMap("revision", val)).adapter();
+            case "read_file_combo" -> invokeReadFileCombo(argToken);
+            case "validate_pos0" -> String.valueOf(Finio.validate(val, baseDoc).size());
+            case "validate_pos1" -> String.valueOf(Finio.validate(REG, val).size());
+            case "validate_nested_adapter" -> {
+                Map<String, Object> d = mutableDoc(baseDoc);
+                d.put("adapter", val);
+                yield String.valueOf(Finio.validate(REG, d).size());
+            }
+            case "validate_nested_records" -> {
+                Map<String, Object> d = mutableDoc(baseDoc);
+                d.put("records", val);
+                yield String.valueOf(Finio.validate(REG, d).size());
+            }
+            case "validate_nested_entities" -> {
+                Map<String, Object> d = mutableDoc(baseDoc);
+                d.put("entities", val);
+                yield String.valueOf(Finio.validate(REG, d).size());
+            }
+            case "validate_combo" -> invokeValidateCombo(argToken);
+            case "watch_observe_pos0" -> String.valueOf(FinioWatch.observe(val, VALID_OBS).size());
+            case "watch_observe_pos1" -> String.valueOf(FinioWatch.observe(Map.of(), val).size());
+            case "watch_obs_for_pos0" -> String.valueOf(FinioWatch.observationsFor(val, "aba.nacha").size());
+            case "watch_obs_for_pos1" -> String.valueOf(FinioWatch.observationsFor(VALID_LOG, val).size());
+            case "watch_review_queue_pos0" -> String.valueOf(FinioWatch.reviewQueue(val, VALID_LOG, "2027-10-01").size());
+            case "watch_review_queue_pos1" -> String.valueOf(FinioWatch.reviewQueue(ENTRIES, val, "2027-10-01").size());
+            case "watch_review_queue_pos2" -> String.valueOf(FinioWatch.reviewQueue(ENTRIES, VALID_LOG, val).size());
+            case "registry_all_pos0" -> String.valueOf(FinioRegistry.all(val).size());
+            case "watch_observe_nested_adapter", "watch_observe_nested_revision",
+                    "watch_observe_nested_kind", "watch_observe_nested_detail",
+                    "watch_observe_nested_where", "watch_observe_nested_seen" -> {
+                String field = method.substring("watch_observe_nested_".length());
+                Map<String, Object> obs = new LinkedHashMap<>(VALID_OBS);
+                obs.put(field, val);
+                yield String.valueOf(FinioWatch.observe(Map.of(), obs).size());
+            }
+            case "watch_observe_combo" -> {
+                Map<String, Object> obs = new LinkedHashMap<>(VALID_OBS);
+                obs.put("detail", "01234567890123456789012345678901234567890123456789012345678901234");
+                yield String.valueOf(FinioWatch.observe(Map.of(), obs).size());
+            }
+            case "malformed_read_file" -> {
+                Map<String, Object> opts = "wrong_format_pinned_nacha".equals(argToken)
+                        ? orderedMap("adapter", "aba.nacha")
+                        : Map.of();
+                Finio.Document d = Finio.readFile(REG, fixture, opts);
+                List<?> recs = (List<?>) d.records();
+                yield d.adapter() + "|" + recs.size() + "|" + Finio.validate(REG, d).size();
+            }
+            case "malformed_scan" -> {
+                Finio.Scan s = Finio.scan(REG, fixture);
+                yield s.examined() + "|" + s.unknown().size() + "|" + s.ambiguous().size() + "|" + s.unreadable().size();
+            }
+            default -> throw new IllegalStateException("Unhandled method: " + method);
+        };
+    }
+
+    @SuppressWarnings("unchecked")
+    private String invokeSetFieldCombo(String combo, Finio.Document baseDoc) {
+        return switch (combo) {
+            case "valid_edit" -> {
+                Finio.Document r = (Finio.Document) FinioNacha.setField(
+                        baseDoc, GbNumber.integer(2), "individual_name", "ALICE MERCER          ");
+                Map<String, Object> r2 = ((List<Map<String, Object>>) r.records()).get(2);
+                Map<String, Object> d2 = ((List<Map<String, Object>>) baseDoc.records()).get(2);
+                String rv = String.valueOf(((Map<String, Object>) ((Map<String, Object>) r2.get("fields")).get("individual_name")).get("value"));
+                String dv = String.valueOf(((Map<String, Object>) ((Map<String, Object>) d2.get("fields")).get("individual_name")).get("value"));
+                yield rv + "|" + dv;
+            }
+            case "short_text" -> String.valueOf(docAdapter(
+                    FinioNacha.setField(baseDoc, GbNumber.integer(2), "individual_name", "ALICE MERCER")));
+            case "long_text" -> String.valueOf(docAdapter(
+                    FinioNacha.setField(baseDoc, GbNumber.integer(2), "individual_name", "ALICE MERCER EXTRA LONG")));
+            case "oob_and_bad_concept_and_text" -> String.valueOf(docAdapter(
+                    FinioNacha.setField(baseDoc, GbNumber.integer(999), "no_such", "x")));
+            case "padding_kind_and_bad_concept" -> {
+                Map<String, Object> d = mutableDocWithRec2Field(baseDoc, "kind", "padding");
+                yield String.valueOf(docAdapter(FinioNacha.setField(d, GbNumber.integer(2), "no_such", "x")));
+            }
+            case "unknown_kind_and_bad_concept" -> {
+                Map<String, Object> d = mutableDocWithRec2Field(baseDoc, "kind", "unknown");
+                yield String.valueOf(docAdapter(FinioNacha.setField(d, GbNumber.integer(2), "no_such", "x")));
+            }
+            case "missing_records_and_bad_index" -> String.valueOf(docAdapter(
+                    FinioNacha.setField(Map.of(), GbNumber.integer(-5), "no_such", "x")));
+            case "bad_concept_and_bad_text" -> String.valueOf(docAdapter(
+                    FinioNacha.setField(baseDoc, GbNumber.integer(2), "no_such_concept", GbNumber.integer(123))));
+            default -> throw new IllegalStateException("Unhandled set_field combo: " + combo);
+        };
+    }
+
+    private String invokeWriteDocCombo(String combo, Finio.Document baseDoc) {
+        return switch (combo) {
+            case "valid" -> {
+                Map<String, Object> w = FinioNacha.writeDoc((Object) baseDoc);
+                yield ((Finio.Raw) w.get("text")).bytes().length + "|" + ((List<?>) w.get("loss")).size();
+            }
+            case "missing_source_and_bad_records" -> {
+                Map<String, Object> w = FinioNacha.writeDoc(orderedMap("records", GbNumber.integer(123)));
+                yield String.valueOf(((Finio.Raw) w.get("text")).bytes().length);
+            }
+            case "bad_source_and_missing_records" -> {
+                Map<String, Object> w = FinioNacha.writeDoc(orderedMap("source", GbNumber.integer(123)));
+                yield String.valueOf(((Finio.Raw) w.get("text")).bytes().length);
+            }
+            default -> throw new IllegalStateException("Unhandled write_doc combo: " + combo);
+        };
+    }
+
+    private String invokeReadFileCombo(String combo) throws Exception {
+        return switch (combo) {
+            case "unknown_option_key" -> Finio.readFile(REG, PAYROLL, orderedMap("bogus_opt", GbNumber.integer(1))).adapter();
+            case "pinned_adapter_and_bad_revision" -> Finio.readFile(
+                    REG, PAYROLL, orderedMap("adapter", "aba.nacha", "revision", "2099")).adapter();
+            case "bad_adapter_and_bad_revision" -> Finio.readFile(
+                    REG, PAYROLL, orderedMap("adapter", "no.such", "revision", "2099")).adapter();
+            default -> throw new IllegalStateException("Unhandled read_file combo: " + combo);
+        };
+    }
+
+    private String invokeValidateCombo(String combo) {
+        return switch (combo) {
+            case "missing_adapter_and_bad_records" -> String.valueOf(
+                    Finio.validate(REG, orderedMap("records", GbNumber.integer(123))).size());
+            case "unknown_adapter_and_bad_records" -> String.valueOf(
+                    Finio.validate(REG, orderedMap("adapter", "no.such", "records", GbNumber.integer(123))).size());
+            default -> throw new IllegalStateException("Unhandled validate combo: " + combo);
+        };
+    }
+
+    private Path createMalformedFixture(String id, String kind) throws IOException {
+        Path caseDir = Files.createTempDirectory(tempDir, id.replace('.', '_') + "_");
+        Path fixture = caseDir.resolve("fixture");
+        byte[] payroll = Files.readAllBytes(PAYROLL);
+        switch (kind) {
+            case "bom" -> {
+                byte[] bom = new byte[3 + payroll.length];
+                bom[0] = (byte) 0xEF;
+                bom[1] = (byte) 0xBB;
+                bom[2] = (byte) 0xBF;
+                System.arraycopy(payroll, 0, bom, 3, payroll.length);
+                Files.write(fixture, bom);
+            }
+            case "invalid_utf8" -> {
+                byte[] mut = payroll.clone();
+                int off = 95 * 2 + 54;
+                mut[off] = (byte) 0xFF;
+                mut[off + 1] = (byte) 0xFE;
+                mut[off + 2] = (byte) 0x80;
+                mut[off + 3] = (byte) 0x81;
+                Files.write(fixture, mut);
+            }
+            case "truncated" -> {
+                byte[] trunc = new byte[40];
+                System.arraycopy(payroll, 0, trunc, 0, 40);
+                Files.write(fixture, trunc);
+            }
+            case "wrong_format", "wrong_format_pinned_nacha" ->
+                    Files.write(fixture, "not a financial file at all\njust plain text\n".getBytes(StandardCharsets.UTF_8));
+            case "missing_file", "missing_dir" -> { /* do not create */ }
+            case "directory" -> Files.createDirectories(fixture);
+            case "file_as_dir" -> Files.write(fixture, "hello\n".getBytes(StandardCharsets.UTF_8));
+            case "mixed_malformed_dir" -> {
+                Files.createDirectories(fixture);
+                byte[] bom = new byte[3 + payroll.length];
+                bom[0] = (byte) 0xEF;
+                bom[1] = (byte) 0xBB;
+                bom[2] = (byte) 0xBF;
+                System.arraycopy(payroll, 0, bom, 3, payroll.length);
+                Files.write(fixture.resolve("01_bom.ach"), bom);
+                byte[] mut = payroll.clone();
+                int off = 95 * 2 + 54;
+                mut[off] = (byte) 0xFF;
+                mut[off + 1] = (byte) 0xFE;
+                mut[off + 2] = (byte) 0x80;
+                mut[off + 3] = (byte) 0x81;
+                Files.write(fixture.resolve("02_bad_utf8.ach"), mut);
+                byte[] trunc = new byte[40];
+                System.arraycopy(payroll, 0, trunc, 0, 40);
+                Files.write(fixture.resolve("03_truncated.ach"), trunc);
+                Files.write(fixture.resolve("04_wrong.txt"), "not a financial file at all\n".getBytes(StandardCharsets.UTF_8));
+            }
+            default -> throw new IllegalStateException("Unknown malformed kind: " + kind);
+        }
+        return fixture;
+    }
+
+    private static Object value(String token) {
+        return switch (token) {
+            case "unknown" -> UNKNOWN;
+            case "nothing" -> NOTHING;
+            case "array" -> List.of();
+            case "record" -> Map.of();
+            case "string" -> "bad";
+            case "money_usd" -> Money.of("USD", "5.00");
+            case "money_eur" -> Money.of("EUR", "5.00");
+            case "exact_int" -> GbNumber.integer(1);
+            case "exact_dec" -> GbNumber.parse("1.5");
+            case "binary64" -> GbNumber.parse("1.5e0");
+            case "wide_31" -> GbNumber.parse("2147483648");
+            case "wide_53" -> GbNumber.parse("9007199254740993");
+            case "wide_63" -> GbNumber.parse("9223372036854775808");
+            case "neg_int" -> GbNumber.integer(-1);
+            default -> token;
+        };
+    }
+
+    private static Object docAdapter(Object doc) {
+        if (doc instanceof Finio.Document d) return d.adapter();
+        if (doc instanceof Map<?, ?> m) return m.get("adapter");
+        return doc;
+    }
+
+    private static Map<String, Object> mutableDoc(Finio.Document doc) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("adapter", doc.adapter());
+        m.put("revision", doc.revision());
+        m.put("classification", doc.classification());
+        m.put("reasons", doc.reasons());
+        Map<String, Object> src = new LinkedHashMap<>();
+        src.put("text", doc.source().text());
+        src.put("terminators", doc.source().terminators());
+        src.put("format", doc.source().format());
+        src.put("revision", doc.source().revision());
+        src.put("framing", doc.source().framing());
+        src.put("record_length", doc.source().recordLength());
+        src.put("record_terminator", doc.source().recordTerminator());
+        src.put("origin", doc.source().origin());
+        m.put("source", src);
+        m.put("records", new ArrayList<>((List<?>) doc.records()));
+        m.put("entities", doc.entities());
+        m.put("loss", doc.loss());
+        m.put("byte_fidelity", doc.byteFidelity());
+        return m;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> mutableDocWithRec2Field(Finio.Document baseDoc, String field, Object val) {
+        Map<String, Object> d = mutableDoc(baseDoc);
+        List<Object> recs = new ArrayList<>((List<?>) d.get("records"));
+        Map<String, Object> r2 = new LinkedHashMap<>((Map<String, Object>) recs.get(2));
+        r2.put(field, val);
+        recs.set(2, r2);
+        d.put("records", recs);
+        return d;
+    }
+
+    private static Map<String, Object> orderedMap(Object... kv) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        for (int i = 0; i < kv.length; i += 2) {
+            m.put((String) kv[i], kv[i + 1]);
+        }
+        return m;
+    }
+
+    private static String normalize(String text, Path fixture) {
+        if (text == null) return "";
+        if (fixture != null) {
+            return text.replace(fixture.toString(), "<fixture>");
+        }
+        return text;
+    }
+
+    private static byte[] decode(String b64) {
+        return Base64.getDecoder().decode(b64);
+    }
+
+    private List<String[]> loadMatrix() throws IOException {
+        try (var reader = new BufferedReader(new InputStreamReader(
+                getClass().getResourceAsStream("/wave-4-04-finio-tutorial-native-matrix.tsv"),
+                StandardCharsets.UTF_8))) {
+            return reader.lines().skip(1).map(l -> l.split("\t", -1)).toList();
+        }
+    }
+}

@@ -2,6 +2,7 @@ package org.gbasic.migration.stdlib;
 
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbOps;
+import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
 
 import java.io.IOException;
@@ -381,7 +382,7 @@ public final class Finio {
         var reasons = new ArrayList<>();
         Adapter chosen;
         if (options.containsKey("adapter")) {
-            chosen = findAdapter(registry, (String) options.get("adapter"));
+            chosen = findAdapterValue(registry, options.get("adapter"));
             reasons.add("the caller pinned adapter '" + chosen.id + "'");
             if (framing == UNKNOWN) {
                 var r = dispatch("read_text", 819, 13, () -> chosen.recognise.apply(text));
@@ -600,6 +601,163 @@ public final class Finio {
         }
         return new Scan(files.size(), files, java.util.Collections.unmodifiableMap(counts), List.copyOf(unknown),
                 List.copyOf(ambiguous), List.copyOf(unreadable));
+    }
+
+    public static Scan scan(Object registry, Object directory) throws FileException {
+        Path dir;
+        if (directory instanceof Path p) {
+            dir = p;
+        } else if (directory instanceof String s) {
+            dir = Path.of(s);
+        } else {
+            throw site(1123, 5).error(1003, "files expects a string or directory reference");
+        }
+        if (registry instanceof Registry reg) {
+            return scan(reg, dir);
+        }
+        if (registry instanceof List<?> list && list.isEmpty()) {
+            return scan(new Registry(List.of()), dir);
+        }
+        // Scan opens directory first, then calls identify(reg, text) on first file -> line 755
+        List<Path> files;
+        try (var paths = Files.list(dir)) {
+            files = paths.filter(path -> !Files.isDirectory(path)).sorted().toList();
+        } catch (IOException error) {
+            throw new FileException("files could not read directory", 1123, dir, fileReason(error), error);
+        } catch (UncheckedIOException error) {
+            IOException cause = error.getCause();
+            throw new FileException("files could not read directory", 1123, dir, fileReason(cause), cause);
+        }
+        if (files.isEmpty()) {
+            return new Scan(0, List.of(), Map.of(), List.of(), List.of(), List.of());
+        }
+        GbOps.field(registry, "adapters", site(755, 22), site(755, 5));
+        throw site(755, 5).error(1003, "field access expects a record");
+    }
+
+    @SuppressWarnings("unchecked")
+    public static Document readFile(Object registry, Object path, Object options) throws ReadException {
+        Path filePath;
+        if (path instanceof Path p) {
+            filePath = p;
+        } else if (path instanceof String s) {
+            filePath = Path.of(s);
+        } else {
+            throw site(895, 5).error(1003, "file modifier expects a path string");
+        }
+        Raw raw = new Raw(readBytes(filePath));
+        if (!(options instanceof Map<?, ?> optMap)) {
+            throw site(901, 5).error(1003, "has: first argument must be a record");
+        }
+        Map<String, Object> merged = new LinkedHashMap<>();
+        for (var e : optMap.entrySet()) {
+            merged.put(String.valueOf(e.getKey()), e.getValue());
+        }
+        merged.putIfAbsent("origin", filePath.toString());
+        return readTextValue(registry, raw, merged);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Document readTextValue(Object registry, Raw text, Map<String, Object> options) {
+        String label = "finio.read_text";
+        check(options, label, "adapter revision asof framing record_length record_terminator origin");
+        Object revision = options.getOrDefault("revision", UNKNOWN);
+        Object framing = options.getOrDefault("framing", UNKNOWN);
+        Object len = options.getOrDefault("record_length", UNKNOWN);
+        Object term = options.getOrDefault("record_terminator", UNKNOWN);
+        if (options.containsKey("adapter")) {
+            Adapter chosen = findAdapterValue(registry, options.get("adapter"));
+            List<Object> reasons = new ArrayList<>();
+            reasons.add("the caller pinned adapter '" + chosen.id + "'");
+            if (framing == UNKNOWN) {
+                var r = dispatch("read_text", 819, 13, () -> chosen.recognise.apply(text));
+                framing = r.getOrDefault("framing", "lines");
+                len = r.getOrDefault("record_length", 0);
+                term = r.getOrDefault("record_terminator", "");
+            }
+            if (revision == UNKNOWN) {
+                revision = chosen.revisions.get(0);
+                reasons.add("the source carries no revision evidence; read under '" + revision + "', the adapter's default");
+            }
+            if (!chosen.revisions.contains(revision)) {
+                throw new GbRuntimeException(2000,
+                        label + ": adapter '" + chosen.id + "' does not implement revision '" + GbPrint.format(revision) + "' -- it has "
+                                + String.join(", ", chosen.revisions.stream().map(GbPrint::format).toList()),
+                        "stdlib/finio.bas", 859, 9);
+            }
+            Source source = openText(text, Map.of("format", chosen.id, "revision", revision,
+                    "framing", framing == UNKNOWN ? "lines" : framing,
+                    "record_length", len == UNKNOWN ? 0 : len,
+                    "record_terminator", term == UNKNOWN ? "" : term,
+                    "origin", options.getOrDefault("origin", "")));
+            Object resolvedRevision = revision;
+            Map<String, Object> body = dispatch("read_text", 875, 5, () -> chosen.read.apply(source, resolvedRevision));
+            return new Document(chosen.id, revision, "exact", List.copyOf(reasons), source,
+                    body.getOrDefault("records", List.of()),
+                    body.getOrDefault("entities", Map.of()),
+                    body.getOrDefault("loss", List.of()), chosen.byteFidelity);
+        }
+        if (registry instanceof Registry reg) {
+            return readText(reg, text, options);
+        }
+        if (registry instanceof List<?> list && list.isEmpty()) {
+            throw new GbRuntimeException(2000,
+                    label + ": no registered adapter recognised this source -- the registry holds . Pin one with { adapter: ... } if you know what it is.",
+                    "stdlib/finio.bas", 827, 13);
+        }
+        GbOps.field(registry, "adapters", site(755, 22), site(755, 5));
+        throw site(755, 5).error(1003, "field access expects a record");
+    }
+
+    private static Adapter findAdapterValue(Object registry, Object id) {
+        if (!(registry instanceof Registry reg)) {
+            if (registry instanceof List<?> list && list.isEmpty()) {
+                throw errorAt("finio: no adapter '" + GbPrint.format(id) + "' in this registry -- it holds ", 738, 5);
+            }
+            GbOps.field(registry, "adapters", site(733, 22), site(733, 5));
+            throw site(733, 5).error(1003, "field access expects a record");
+        }
+        for (Adapter a : reg.adapters) {
+            if (GbOps.condition(GbOps.compare(GbOps.Comparison.EQ, a.id, id, site(734, 17)), site(734, 9))) {
+                return a;
+            }
+        }
+        throw errorAt("finio: no adapter '" + GbPrint.format(id) + "' in this registry -- it holds "
+                + String.join(", ", reg.ids()), 738, 5);
+    }
+
+    public static List<Map<String, Object>> validate(Object registry, Object doc) {
+        Object adapterId;
+        if (doc instanceof Document d) {
+            adapterId = d.adapter;
+        } else {
+            adapterId = GbOps.field(doc, "adapter", site(916, 30), site(916, 5));
+        }
+        Adapter adapter = findAdapterValue(registry, adapterId);
+        if (adapter.validate == null) {
+            throw errorAt("finio.validate: adapter '" + GbPrint.format(adapterId)
+                    + "' declares no validator, so it cannot say whether this source conforms -- an empty issue list would claim that it does",
+                    923, 9);
+        }
+        List<Map<String, Object>> issues;
+        if ("aba.nacha".equals(adapter.id)) {
+            issues = dispatch("validate", 926, 5, () -> FinioNacha.validateDoc(doc));
+        } else if (doc instanceof Document d) {
+            issues = dispatch("validate", 926, 5, () -> adapter.validate.apply(d));
+        } else {
+            throw site(926, 5).error(1003, "field access expects a record");
+        }
+        for (var issue : issues) {
+            check(issue, "finio.validate issue", "code severity message record concept expected found");
+            required(issue, "finio.validate issue", "code severity message");
+            if (!List.of("error", "warning", "note").contains(issue.get("severity"))) {
+                throw errorAt("finio.validate: adapter '" + GbPrint.format(adapterId) + "' used severity '"
+                        + GbPrint.format(issue.get("severity"))
+                        + "'; the format-conformance vocabulary is error, warning, note (Axiom 9 -- operational severity is the consumer's)",
+                        941, 13);
+            }
+        }
+        return List.copyOf(issues);
     }
 
     private static void check(Map<String, ?> record, String label, String fields) {
