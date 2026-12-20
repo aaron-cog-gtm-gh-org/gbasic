@@ -631,6 +631,16 @@ The native final-rollup gate remains open.
 
 ## Wave 1 known divergences
 
+- **Pre-existing native gate failures (PR #46 review):** Reproduced on
+  integration base `cb02d594`, before applying PR #46. `./tests/run_csv.sh`
+  fails its Python-to-gBASIC round trip: `csv.records` reads 800 records
+  after Python writes 770 (1 of 22 checks failed). With the checkout on
+  `PATH`, `./tests/run_doc_examples.sh` fails its two stale-exemption checks:
+  the `needs-context` examples at `docs/tutorial.md:1537` and `:1614` and
+  `docs/reference.md:6352` run without context (2 of 14 checks failed).
+  Without the checkout on `PATH`, the reference example at line 8447 also
+  cannot launch `gbasic`. These are separate from the Java parity checks.
+
 - **Ownership fixture with malformed XML (PR #41, OST-R12):**
   `examples/ownership_stakes_test.bas` reports libxml2's detailed parser
   diagnostic, while the Java port reports `xml: parse error` from the shared
