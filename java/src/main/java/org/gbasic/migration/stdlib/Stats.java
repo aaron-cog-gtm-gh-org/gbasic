@@ -74,6 +74,14 @@ public final class Stats {
         StatsSemantics.seedRandom(seed);
     }
 
+    public static GbNumber random() {
+        return StatsSemantics.random(0);
+    }
+
+    public static GbNumber randomInt(GbNumber lower, GbNumber upper, String source, int line, int column) {
+        return StatsSemantics.randomInt(source, line * 1000 + column, lower, upper);
+    }
+
     // BEGIN GENERATED STATS EXPORTS
     public static Object normalPdf(Object x, Object mu, Object sigma) {
         return StatsDistributions.normalPdf(x, mu, sigma);

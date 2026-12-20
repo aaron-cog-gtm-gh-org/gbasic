@@ -534,24 +534,34 @@ final class StatsSemantics {
         return result;
     }
 
-    static synchronized Object random(int at) {
+    static synchronized GbNumber random(int at) {
         return inexact((randomBits() >>> 11) * 0x1.0p-53);
     }
 
-    static synchronized Object randomInt(int at, Object lower, Object upper) {
+    static synchronized GbNumber randomInt(int at, Object lower, Object upper) {
+        return randomInt(SOURCE, at, lower, upper);
+    }
+
+    static synchronized GbNumber randomInt(String source, int at, Object lower, Object upper) {
         double lo = math(at, lower, "random_int"), hi = math(at, upper, "random_int");
         if (lo != Math.floor(lo) || hi != Math.floor(hi)) {
-            throw error(at, 1003, "random_int bounds must be whole numbers");
+            throw error(source, at, 1003, "random_int bounds must be whole numbers");
         }
-        if (hi < lo) throw error(at, 1003, "random_int upper bound is below the lower bound");
-        long span = (long) (hi - lo) + 1;
+        if (hi < lo) throw error(source, at, 1003, "random_int upper bound is below the lower bound");
+        double width = hi - lo;
+        // The native Linux build converts widths at or above 2^64 to zero.
+        long unsignedWidth = width >= 0x1.0p64 ? 0 : width >= 0x1.0p63
+                ? (long) (width - 0x1.0p63) | Long.MIN_VALUE : (long) width;
+        long span = unsignedWidth + 1;
         if (span == 0) return inexact(lo);
         long threshold = Long.remainderUnsigned(-span, span);
         long bits;
         do {
             bits = randomBits();
         } while (Long.compareUnsigned(bits, threshold) < 0);
-        return inexact(lo + Long.remainderUnsigned(bits, span));
+        long offset = Long.remainderUnsigned(bits, span);
+        double magnitude = offset >= 0 ? (double) offset : ((offset >>> 1) | (offset & 1)) * 2.0;
+        return inexact(lo + magnitude);
     }
 
     @SuppressWarnings("unchecked")
