@@ -605,3 +605,26 @@ commit (`./tests/run_all.sh`, then `GBASIC_COMPILE=all ./tests/run_all.sh`).
   across redirects and body reads. The loopback regression covers the
   audit's four 250 ms responses with a 0.60 s budget and a 3 s control.
 - The two approved crypto program deferrals above are unchanged.
+
+## 2026-12-20 — Wave 0 integrated
+
+Java is green at the audited tip `d0cb2ec0`: `cd java && mvn -B verify`
+ran **810 tests** with 0 failures, 0 errors, and 0 skipped. PR #33 merged the
+[independent re-audit](../docs/audit/wave-0.md): **PASS WITH GAPS**,
+0 blocking findings (235 passed, 3 untested, 2 accepted divergences).
+
+Untested gaps:
+
+1. Live WebClient/httpbin contract: loopback tests do not cover public-service
+   availability, live payloads, or TLS negotiation.
+2. `examples/crypto_kdf_test.bas`: approved deferral pending crypto library approval.
+3. `examples/password_hash_test.bas`: approved deferral pending crypto library approval.
+
+Accepted divergences:
+
+1. **W0-01 — exact money multiplication:** Java retains `9007199254.740993`;
+   native returns `9007199254.740992` because it uses the scalar's cached binary64 value.
+2. **W0-05 — XLSX XML escaping:** Java preserves `Brant & Sons` without the
+   native libxml2 unterminated-entity diagnostic.
+
+The native final-rollup gate remains open.
