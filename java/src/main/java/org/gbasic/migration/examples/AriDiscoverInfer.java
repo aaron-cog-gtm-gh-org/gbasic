@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Map;
 import org.gbasic.migration.runtime.GbCodec;
 import org.gbasic.migration.runtime.GbError;
+import org.gbasic.migration.runtime.GbKinds;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbText;
@@ -129,11 +130,29 @@ public final class AriDiscoverInfer {
     }
 
     private static Object field(Object value, String field, int line, int recordColumn, int fieldColumn) {
+        if (value instanceof List<?> rows) {
+            List<Object> projected = new ArrayList<>(rows.size());
+            for (int i = 0; i < rows.size(); i++) {
+                Object row = rows.get(i);
+                if (!(row instanceof Map<?, ?> record)) {
+                    throw error("projection `." + field + "` expects every element to be a record; element "
+                            + i + " is " + kindPhrase(row), line, recordColumn);
+                }
+                projected.add(record.containsKey(field) ? record.get(field) : GbPrint.Missing.UNKNOWN);
+            }
+            return projected;
+        }
         if (!(value instanceof Map<?, ?> record)) {
             throw error("field access expects a record", line, recordColumn);
         }
         if (!record.containsKey(field)) throw error("unknown record field: " + field, line, fieldColumn);
         return record.get(field);
+    }
+
+    private static String kindPhrase(Object value) {
+        if (value instanceof GbPrint.Missing) return GbPrint.format(value);
+        String kind = value instanceof Number ? "number" : GbKinds.type(value);
+        return (value instanceof List<?> ? "an " : "a ") + kind;
     }
 
     private static GbError error(String message, int line, int column) {

@@ -4,8 +4,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.net.URI;
 import java.nio.ByteBuffer;
-import java.nio.CharBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 
@@ -90,14 +91,7 @@ public final class GbFs {
     }
 
     public String readLenient(FileRef file) throws IOException {
-        var bytes = ByteBuffer.wrap(readBytes(file));
-        var text = CharBuffer.allocate(bytes.remaining());
-        var decoder = StandardCharsets.UTF_8.newDecoder();
-        while (decoder.decode(bytes, text, true).isError()) {
-            // One unpaired surrogate per malformed byte keeps native byte and character counts.
-            text.put((char) (0xdc00 + Byte.toUnsignedInt(bytes.get())));
-        }
-        return text.flip().toString();
+        return GbText.decodeUtf8(readBytes(file));
     }
 
     public List<String> readLines(FileRef file) throws IOException {
@@ -356,7 +350,20 @@ public final class GbFs {
         if (name.isEmpty()) {
             throw new NoSuchFileException(name);
         }
-        return base.resolve(checkPath(name, "file operation"));
+        return resolvePath(name);
+    }
+
+    public Path resolvePath(String name) {
+        checkPath(name, "file operation");
+        if (!GbText.hasEscapedBytes(name)) return base.resolve(name);
+        String absolute = name.startsWith("/") ? name : base.toAbsolutePath() + "/" + name;
+        StringBuilder uri = new StringBuilder("file://");
+        if (absolute.startsWith("//")) uri.append('/');
+        for (byte b : GbText.encodeUtf8(absolute)) {
+            if (b == '/') uri.append('/');
+            else uri.append('%').append(HexFormat.of().toHexDigits(b));
+        }
+        return Path.of(URI.create(uri.toString()));
     }
 
     private static String type(BasicFileAttributes attributes) {

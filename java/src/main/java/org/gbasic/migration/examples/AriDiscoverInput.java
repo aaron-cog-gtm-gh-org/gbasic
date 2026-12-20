@@ -32,12 +32,16 @@ final class AriDiscoverInput {
     }
 
     private static GbFs fileSystem(Path cwd, String path) throws IOException {
-        if (cwd.equals(CWD) && !Files.exists(cwd.resolve(path))) cwd = GbFs.defaultBase();
-        Path resolved = cwd.resolve(path);
+        GbFs fs = new GbFs(cwd);
+        Path resolved = fs.resolvePath(path);
+        if (cwd.equals(CWD) && !Files.exists(resolved)) {
+            fs = new GbFs(GbFs.defaultBase());
+            resolved = fs.resolvePath(path);
+        }
         if (path.endsWith("/") && Files.exists(resolved) && !Files.isDirectory(resolved)) {
             throw new FileSystemException(path, null, "Not a directory");
         }
-        return new GbFs(cwd);
+        return fs;
     }
 
     private static GbError fileError(String path, String source, int line, int column, IOException error) {

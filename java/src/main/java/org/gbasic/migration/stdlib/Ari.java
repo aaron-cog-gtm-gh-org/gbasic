@@ -16,14 +16,15 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbText;
 
 /**
  * Anchor-relative report extraction (stdlib/ari.bas).
  * Caller patterns and replacements use Java 17 regex syntax; PCRE2-only syntax
  * (such as branch-reset groups, recursion and \K) is not translated. Java
  * character classes, newline, Unicode, and zero-width matching semantics and
- * replacement escaping/group references apply. Java strings cannot represent
- * the source's invalid UTF-8 bytes, and Java has no PCRE2 match-limit API.
+ * replacement escaping/group references apply. Malformed bytes read by GbFs
+ * survive as escaped bytes; Java has no PCRE2 match-limit API.
  * Output positions and column locators count code points, not UTF-16 units.
  */
 public final class Ari {
@@ -481,9 +482,9 @@ public final class Ari {
     }
 
     private static Located columns(String text, int lo, int hi) {
-        int length = text.codePointCount(0, text.length());
-        int start = text.offsetByCodePoints(0, Math.min(lo, length));
-        int end = hi >= length ? text.length() : text.offsetByCodePoints(0, hi + 1);
+        int length = GbText.length(text);
+        int start = GbText.offsetByCodePoints(text, 0, Math.min(lo, length));
+        int end = hi >= length ? text.length() : GbText.offsetByCodePoints(text, 0, hi + 1);
         return new Located(text.substring(start, Math.max(start, end)), start, List.of());
     }
 
@@ -736,7 +737,7 @@ public final class Ari {
         Extent e = at.extent;
         String text = at.row.text;
         return new Claim(path, field, kind, rule, type, text.substring(e.start, e.end), at.row.line,
-                text.codePointCount(0, e.start), text.codePointCount(e.start, e.end));
+                GbText.codePointCount(text, 0, e.start), GbText.codePointCount(text, e.start, e.end));
     }
 
     public static Trace trace(String reportText, String specText) {
@@ -753,10 +754,10 @@ public final class Ari {
         int content = 0;
         int claimed = 0;
         for (Grid row : evaluation.grid) {
-            int[] points = row.text.codePoints().toArray();
+            int[] offsets = GbText.characterOffsets(row.text);
             int lineChars = 0;
-            for (int point : points) {
-                if (!blank(point)) {
+            for (int i = 0; i < offsets.length - 1; i++) {
+                if (!blank(GbText.codeAt(row.text, offsets[i]))) {
                     lineChars++;
                 }
             }
@@ -765,15 +766,15 @@ public final class Ari {
             int start = -1;
             int end = 0;
             int chars = 0;
-            for (int i = 0; i < points.length; i++) {
-                if (blank(points[i])) {
+            for (int i = 0; i < offsets.length - 1; i++) {
+                if (blank(GbText.codeAt(row.text, offsets[i]))) {
                     continue;
                 }
                 int at = i;
                 if (lineClaims.stream().anyMatch(c -> c.start <= at && at < c.start + c.length)) {
                     claimed++;
                     if (start >= 0) {
-                        unclaimed.add(unclaimed(row, points, start, end, chars, lineChars));
+                        unclaimed.add(unclaimed(row, offsets, start, end, chars, lineChars));
                         start = -1;
                         chars = 0;
                     }
@@ -786,7 +787,7 @@ public final class Ari {
                 }
             }
             if (start >= 0) {
-                unclaimed.add(unclaimed(row, points, start, end, chars, lineChars));
+                unclaimed.add(unclaimed(row, offsets, start, end, chars, lineChars));
             }
         }
 
@@ -803,8 +804,8 @@ public final class Ari {
                     int start = Math.max(a.start, b.start);
                     int end = Math.min(a.start + a.length, b.start + b.length);
                     if (start < end) {
-                        int from = a.text.offsetByCodePoints(0, start - a.start);
-                        int to = a.text.offsetByCodePoints(from, end - start);
+                        int from = GbText.offsetByCodePoints(a.text, 0, start - a.start);
+                        int to = GbText.offsetByCodePoints(a.text, from, end - start);
                         collisions.add(new Collision(a.line, start, end - start, a.text.substring(from, to),
                                 List.of(a.path, b.path)));
                         hits.add(a.path);
@@ -832,8 +833,8 @@ public final class Ari {
         return point == ' ' || point < 32;
     }
 
-    private static Unclaimed unclaimed(Grid row, int[] points, int start, int end, int chars, int lineChars) {
-        return new Unclaimed(row.line, start, end - start, new String(points, start, end - start), chars, lineChars);
+    private static Unclaimed unclaimed(Grid row, int[] offsets, int start, int end, int chars, int lineChars) {
+        return new Unclaimed(row.line, start, end - start, row.text.substring(offsets[start], offsets[end]), chars, lineChars);
     }
 
     private static Object fraction(int numerator, int denominator) {

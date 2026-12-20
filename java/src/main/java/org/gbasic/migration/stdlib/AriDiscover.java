@@ -2,7 +2,6 @@ package org.gbasic.migration.stdlib;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -18,6 +17,7 @@ import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbKinds;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
+import org.gbasic.migration.runtime.GbText;
 import org.gbasic.migration.runtime.GbValues;
 
 import static org.gbasic.migration.runtime.GbPrint.Missing.NOTHING;
@@ -121,13 +121,13 @@ public final class AriDiscover {
         chosen.sort(Comparator.comparingInt(Claim::start));
         return chosen.stream().map(c -> {
             String value = text.substring(c.start, c.end);
-            return new Span(c.recognizer.kind, value, text.codePointCount(0, c.start), length(value),
+            return new Span(c.recognizer.kind, value, GbText.codePointCount(text, 0, c.start), length(value),
                     bytes(text.substring(0, c.start)), bytes(value), List.copyOf(c.alternatives), c.recognizer.needsDialect);
         }).toList();
     }
 
-    private static int length(String s) { return s.codePointCount(0, s.length()); }
-    private static int bytes(String s) { return s.getBytes(StandardCharsets.UTF_8).length; }
+    private static int length(String s) { return GbText.length(s); }
+    private static int bytes(String s) { return GbText.byteCount(s); }
     private static String upper(String s) { return s.toUpperCase(Locale.ROOT); }
     private static String marker(Span span) { return "<" + upper(span.kind) + ">"; }
     private static String words(String line) {
@@ -502,9 +502,7 @@ public final class AriDiscover {
     }
 
     private static String slice(String text, int start, int count) {
-        int size = length(text);
-        int from = Math.min(size, start);
-        return text.substring(text.offsetByCodePoints(0, from), text.offsetByCodePoints(0, Math.min(size, from + count)));
+        return GbText.mid(text, start, count);
     }
 
     public static Inferred inferFields(List<GridRow> rows, Family family, List<Integer> furniture) {
@@ -792,7 +790,7 @@ public final class AriDiscover {
             case "Illegal character range" -> {
                 if (at == size && pattern.endsWith("-")) {
                     reason = "missing terminating ] for character class";
-                } else if (at > 0 && at < size && pattern.codePointAt(pattern.offsetByCodePoints(0, at - 1)) == '\\') {
+                } else if (at > 0 && at < size && GbText.codeAt(pattern, GbText.offsetByCodePoints(pattern, 0, at - 1)) == '\\') {
                     reason = "invalid range in character class";
                     at++;
                 } else {
@@ -803,7 +801,7 @@ public final class AriDiscover {
             case "\\k is not followed by '<' for named capturing group" ->
                 reason = "\\k is not followed by a braced, angle-bracketed, or quoted name";
             case "Illegal hexadecimal escape sequence" -> {
-                if (at >= 0 && at < size && pattern.codePointAt(pattern.offsetByCodePoints(0, at)) == '{') {
+                if (at >= 0 && at < size && GbText.codeAt(pattern, GbText.offsetByCodePoints(pattern, 0, at)) == '{') {
                     reason = "non-hex character in \\x{} (closing brace missing?)";
                     at++;
                 }

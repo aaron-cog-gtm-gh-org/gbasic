@@ -1,6 +1,10 @@
 package org.gbasic.migration.runtime;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -87,12 +91,12 @@ public final class GbText {
         if (text.isEmpty()) {
             throw new IllegalArgumentException("code: string must not be empty");
         }
-        return text.codePointAt(0);
+        return codeAt(text, 0);
     }
 
     public static OptionalInt find(String text, String needle) {
         int match = text.indexOf(needle);
-        return match < 0 ? OptionalInt.empty() : OptionalInt.of(text.codePointCount(0, match));
+        return match < 0 ? OptionalInt.empty() : OptionalInt.of(codePointCount(text, 0, match));
     }
 
     public static OptionalInt find(List<String> items, String needle) {
@@ -127,15 +131,103 @@ public final class GbText {
     }
 
     public static int byteCount(String text) {
-        return text.getBytes(StandardCharsets.UTF_8).length;
+        return encodeUtf8(text).length;
     }
 
     public static int byteAt(String text, int index) {
-        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = encodeUtf8(text);
         if (index < 0 || index >= bytes.length) {
             throw new IllegalArgumentException("byte_at: index out of range");
         }
         return Byte.toUnsignedInt(bytes[index]);
+    }
+
+    public static String decodeUtf8(byte[] input) {
+        var bytes = ByteBuffer.wrap(input);
+        var text = CharBuffer.allocate(bytes.remaining());
+        var decoder = StandardCharsets.UTF_8.newDecoder();
+        while (decoder.decode(bytes, text, true).isError()) {
+            // Unpaired low surrogates cannot occur in valid UTF-8.
+            text.put((char) (0xdc00 + Byte.toUnsignedInt(bytes.get())));
+        }
+        return text.flip().toString();
+    }
+
+    public static byte[] encodeUtf8(String text) {
+        int start = 0;
+        ByteArrayOutputStream output = null;
+        for (int i = 0; i < text.length(); i++) {
+            if (Character.isHighSurrogate(text.charAt(i)) && i + 1 < text.length()
+                    && Character.isLowSurrogate(text.charAt(i + 1))) {
+                i++;
+            } else if (escapedByte(text.charAt(i)) >= 0) {
+                if (output == null) output = new ByteArrayOutputStream();
+                output.writeBytes(text.substring(start, i).getBytes(StandardCharsets.UTF_8));
+                output.write(escapedByte(text.charAt(i)));
+                start = i + 1;
+            }
+        }
+        if (output == null) return text.getBytes(StandardCharsets.UTF_8);
+        output.writeBytes(text.substring(start).getBytes(StandardCharsets.UTF_8));
+        return output.toByteArray();
+    }
+
+    private static int escapedByte(char ch) {
+        return ch >= 0xdc80 && ch <= 0xdcff ? ch - 0xdc00 : -1;
+    }
+
+    public static boolean hasEscapedBytes(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            if (Character.isHighSurrogate(text.charAt(i)) && i + 1 < text.length()
+                    && Character.isLowSurrogate(text.charAt(i + 1))) i++;
+            else if (escapedByte(text.charAt(i)) >= 0) return true;
+        }
+        return false;
+    }
+
+    private static int width(String text, int at, int end) {
+        char ch = text.charAt(at);
+        if (Character.isHighSurrogate(ch) && at + 1 < end && Character.isLowSurrogate(text.charAt(at + 1))) return 2;
+        // Native character indexing checks continuation bytes but not the scalar range.
+        int first = escapedByte(ch);
+        if (first < 0xc0 || first >= 0xf8) return 1;
+        int width = first < 0xe0 ? 2 : first < 0xf0 ? 3 : 4;
+        if (end - at < width) return 1;
+        for (int i = 1; i < width; i++) {
+            int next = escapedByte(text.charAt(at + i));
+            if (next < 0x80 || next >= 0xc0) return 1;
+        }
+        return width;
+    }
+
+    public static int codeAt(String text, int at) {
+        int first = escapedByte(text.charAt(at));
+        if (first < 0) return text.codePointAt(at);
+        int width = width(text, at, text.length());
+        if (width == 1) return first;
+        int code = first & (0x7f >> width);
+        for (int i = 1; i < width; i++) code = (code << 6) | (escapedByte(text.charAt(at + i)) & 0x3f);
+        return code;
+    }
+
+    public static int[] characterOffsets(String text) {
+        int[] offsets = new int[text.length() + 1];
+        int count = 0;
+        for (int at = 0; at < text.length(); at += width(text, at, text.length())) offsets[count++] = at;
+        offsets[count++] = text.length();
+        return Arrays.copyOf(offsets, count);
+    }
+
+    public static int codePointCount(String text, int start, int end) {
+        int count = 0;
+        for (int at = start; at < end; at += width(text, at, end)) count++;
+        return count;
+    }
+
+    public static int offsetByCodePoints(String text, int start, int count) {
+        int at = start;
+        for (int i = 0; i < count && at < text.length(); i++) at += width(text, at, text.length());
+        return at;
     }
 
     public static byte[] fromBytes(int... values) {
@@ -222,7 +314,7 @@ public final class GbText {
     }
 
     public static int length(String text) {
-        return text.codePointCount(0, text.length());
+        return codePointCount(text, 0, text.length());
     }
 
     public static String left(String text, int count) {
@@ -245,8 +337,8 @@ public final class GbText {
         int size = length(text);
         int first = Math.min(Math.max(start, 0), size);
         int span = Math.min(Math.max(count, 0), size - first);
-        int from = text.offsetByCodePoints(0, first);
-        int to = text.offsetByCodePoints(from, span);
+        int from = offsetByCodePoints(text, 0, first);
+        int to = offsetByCodePoints(text, from, span);
         return replacement == null ? text.substring(from, to)
                 : text.substring(0, from) + replacement + text.substring(to);
     }
