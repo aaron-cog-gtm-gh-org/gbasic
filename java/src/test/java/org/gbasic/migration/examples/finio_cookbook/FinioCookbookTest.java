@@ -70,6 +70,7 @@ class FinioCookbookTest {
             case "watch" -> watch(row);
             case "write" -> write(cwd, row);
             case "io" -> io(cwd, row);
+            case "dispatch" -> dispatch(cwd, row);
             case "registry" -> registry(row);
             case "registry-audit" -> assertStreams(row, GbText.encodeUtf8(FinioRegistryAudit.run()), new byte[0], 0);
             case "call" -> call(row);
@@ -577,8 +578,8 @@ class FinioCookbookTest {
                         var written = Finio.writeText(registryArg, arg, position.equals("allow_lossy") ?
                                 value == null ? false : value : true);
                         byte[] bytes;
-                        if (written.text() instanceof Finio.Raw raw) bytes = raw.bytes();
-                        else if (written.text() instanceof String text) bytes = GbText.encodeUtf8(text);
+                        if (written.get("text") instanceof Finio.Raw raw) bytes = raw.bytes();
+                        else if (written.get("text") instanceof String text) bytes = GbText.encodeUtf8(text);
                         else throw new GbOps.Site("probe.bas", 9, 1).error(1004,
                                 "write expects a path string or file reference, and the text to write");
                         Files.write(artifact, bytes);
@@ -597,6 +598,36 @@ class FinioCookbookTest {
         } catch (Finio.ReadException error) {
             assertDiagnostic(row, error.code(), error.source(), error.line(), error.column(), error.getMessage());
             assertStreams(row, new byte[0], GbText.encodeUtf8(error.diagnostic() + "\n"), 1);
+        }
+    }
+
+    private static void dispatch(Path cwd, String[] row) throws Exception {
+        var registry = FinioAll.registry();
+        Path fixture = row[1].equals("nacha") ? PAYROLL : PAIN.resolve("payments.xml");
+        var doc = Finio.readFile(registry, REPO.resolve(fixture), Map.of());
+        var source = doc.source();
+        var input = record("adapter", doc.adapter(), "revision", doc.revision(),
+                "records", doc.records(), "entities", doc.entities(), "source",
+                record("text", source.text(), "terminators", source.terminators(),
+                        "framing", source.framing(), "record_terminator", source.recordTerminator()));
+        Path artifact = cwd.resolve("artifact.xml");
+        String stdout = switch (row[2]) {
+            case "validate" -> Finio.validate(registry, input).size() + "\n";
+            case "classify_write" -> Finio.classifyWrite(registry, input).get("classification") + "\n";
+            case "write_text" -> {
+                Object text = Finio.writeText(registry, input, true).get("text");
+                Files.write(artifact, text instanceof Finio.Raw raw ? raw.bytes() : GbText.encodeUtf8((String) text));
+                yield "";
+            }
+            case "write_file" -> {
+                Finio.writeFile(registry, input, artifact, true);
+                yield "";
+            }
+            default -> throw new AssertionError(row[2]);
+        };
+        assertStreams(row, GbText.encodeUtf8(stdout), new byte[0], 0);
+        if (row[2].startsWith("write_")) {
+            assertArrayEquals(decode(row[11]), Files.readAllBytes(artifact), "artifact");
         }
     }
 

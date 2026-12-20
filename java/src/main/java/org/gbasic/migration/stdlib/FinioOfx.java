@@ -1,5 +1,7 @@
 package org.gbasic.migration.stdlib;
 
+import org.gbasic.migration.runtime.GbOps;
+
 import org.gbasic.migration.runtime.Money;
 
 import java.util.ArrayList;
@@ -196,11 +198,20 @@ public final class FinioOfx {
     }
 
     public static List<Map<String, Object>> validateDoc(Finio.Document doc) {
+        return validateDoc((Object) doc);
+    }
+
+    public static List<Map<String, Object>> validateDoc(Object doc) {
         var issues = new ArrayList<Map<String, Object>>();
-        var records = rows(doc.records());
-        for (var row : records) {
-            if (!row.get("kind").equals("status")) continue;
-            var fields = map(row.get("fields"));
+        Object recs = Finio.documentField(doc, "records", ofxSite(519, 15), ofxSite(519, 5));
+        var records = GbOps.iterable(recs, ofxSite(520, 5));
+        for (Object record : records) {
+            Object kind = GbOps.field(record, "kind", ofxSite(521, 14), ofxSite(521, 19));
+            if (!GbOps.condition(GbOps.compare(GbOps.Comparison.EQ, kind, "status", ofxSite(521, 19)), ofxSite(521, 9))) continue;
+            var row = map(record);
+            Object fieldsValue = GbOps.field(record, "fields", ofxSite(522, 18), ofxSite(522, 13));
+            if (!(fieldsValue instanceof Map<?, ?>)) throw ofxSite(523, 13).error(1003, "has: first argument must be a record");
+            var fields = map(fieldsValue);
             if (!fields.containsKey("CODE")) {
                 issues.add(issue("status_missing_code", row.get("index"), "a STATUS aggregate carries no CODE"));
                 continue;
@@ -215,12 +226,18 @@ public final class FinioOfx {
             }
         }
 
-        var statements = rows(map(doc.entities()).get("statements"));
+        Object ent = Finio.documentField(doc, "entities", ofxSite(553, 24), ofxSite(553, 5));
+        Object stmts = GbOps.field(ent, "statements", ofxSite(553, 32), ofxSite(553, 5));
+        var statements = GbOps.iterable(stmts, ofxSite(553, 5));
         var attached = new HashSet<>();
-        for (var statement : statements) attached.addAll((List<?>) statement.get("transactions"));
+        for (Object statement : statements) {
+            Object txs = GbOps.field(statement, "transactions", ofxSite(554, 27), ofxSite(554, 9));
+            attached.addAll(GbOps.iterable(txs, ofxSite(554, 9)));
+        }
         int orphans = 0;
         Object first = UNKNOWN;
-        for (var row : records) {
+        for (var value : records) {
+            var row = map(value);
             if (row.get("kind").equals("transaction") && !attached.contains(row.get("index"))) {
                 if (orphans++ == 0) first = row.get("index");
             }
@@ -231,11 +248,15 @@ public final class FinioOfx {
                             + " -- their amounts are in no statement, and a reader taking this file as a bank statement"
                             + " sees an account with no activity", "found", Integer.toString(orphans)));
         }
-        for (var statement : statements) {
+        for (var value : statements) {
+            var statement = map(value);
             var seen = new HashSet<String>();
             for (Object index : (List<?>) statement.get("transactions")) {
-                int i = (int) index;
-                var fields = map(records.get(i).get("fields"));
+                Object rec = GbOps.index(recs, index, ofxSite(581, 21));
+                Object fieldsValue = GbOps.field(rec, "fields", ofxSite(581, 26), ofxSite(581, 13));
+                if (!(fieldsValue instanceof Map<?, ?>)) throw ofxSite(582, 13).error(1003, "has: first argument must be a record");
+                var fields = map(fieldsValue);
+                int i = (int) GbOps.number(index).doubleValue();
                 if (fields.containsKey("FITID")) {
                     var fitid = map(fields.get("FITID"));
                     String id = (String) fitid.get("value");
@@ -259,7 +280,7 @@ public final class FinioOfx {
                     }
                 }
                 if (statement.get("period") != UNKNOWN && fields.containsKey("DTPOSTED")) {
-                    var period = map(records.get((int) statement.get("period")).get("fields"));
+                    var period = map(map(records.get((int) statement.get("period"))).get("fields"));
                     if (period.containsKey("DTSTART") && period.containsKey("DTEND")) {
                         byte[] posted = date8(fields.get("DTPOSTED")), start = date8(period.get("DTSTART")), end = date8(period.get("DTEND"));
                         if (posted.length == 8 && start.length == 8 && end.length == 8
@@ -289,7 +310,12 @@ public final class FinioOfx {
     }
 
     public static Map<String, Object> writeDoc(Finio.Document doc) {
-        return record("text", doc.source().text(), "loss", List.of());
+        return writeDoc((Object) doc);
+    }
+
+    public static Map<String, Object> writeDoc(Object doc) {
+        return record("text", Finio.documentSourceText(doc, ofxSite(691, 23), ofxSite(691, 30), ofxSite(691, 5)),
+                "loss", List.of());
     }
 
     public static Map<String, Object> registryEntry() {
@@ -348,7 +374,12 @@ public final class FinioOfx {
 
     public static Finio.Adapter adapter() {
         return Finio.adapter(new Finio.Adapter("ofx", revisions(), FinioOfx::recognise, FinioOfx::readSource,
-                FinioOfx::validateDoc, FinioOfx::writeDoc, null, registryEntry(), true, true));
+                FinioOfx::validateDoc, FinioOfx::writeDoc, null, registryEntry(), true, true)
+                .withDocuments(FinioOfx::validateDoc, FinioOfx::writeDoc, null));
+    }
+
+    private static GbOps.Site ofxSite(int line, int column) {
+        return new GbOps.Site("stdlib/finio_ofx.bas", line, column);
     }
 
     private static int find(byte[] bytes, byte needle, int from) {

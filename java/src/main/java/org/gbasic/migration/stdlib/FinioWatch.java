@@ -3,6 +3,7 @@ package org.gbasic.migration.stdlib;
 import org.gbasic.migration.runtime.GbCalendar;
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbDuration;
+import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbOps;
@@ -122,10 +123,16 @@ public final class FinioWatch {
         return copyRecord(opts);
     }
 
+    @SuppressWarnings("unchecked")
     public static Map<String, Map<String, Object>> observe(Map<String, ? extends Map<String, ?>> log, Object input) {
+        return (Map<String, Map<String, Object>>) (Map<?, ?>) observe((Object) log, input);
+    }
+
+    public static Map<String, Object> observe(Object log, Object input) {
         return observe(log, input, System.err::println);
     }
 
+    @SuppressWarnings("unchecked")
     public static Map<String, Map<String, Object>> observe(Map<String, ? extends Map<String, ?>> log, Object input,
                                                             Consumer<String> warning) {
         var result = new LinkedHashMap<String, Map<String, Object>>();
@@ -215,6 +222,10 @@ public final class FinioWatch {
 
     public static List<Map<String, Object>> reviewQueue(List<? extends Map<String, ?>> entries,
                                                          Map<String, ? extends Map<String, ?>> log, Object today) {
+        return reviewQueue((Object) entries, log, today);
+    }
+
+    public static List<Map<String, Object>> reviewQueue(Object entries, Object log, Object today) {
         return reviewQueue(entries, log, today, System.err::println);
     }
 
@@ -304,6 +315,10 @@ public final class FinioWatch {
         } catch (GbRuntimeException error) {
             throw runtimeError(error.line(), error.column(), error.getMessage());
         }
+    }
+
+    private static Object field(Object value, String key, int line, int column, int statementColumn) {
+        return field(value, key, line, column, line, statementColumn);
     }
 
     private static Map<String, Object> record(Object... fields) {

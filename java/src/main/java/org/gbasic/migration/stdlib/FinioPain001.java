@@ -1,5 +1,7 @@
 package org.gbasic.migration.stdlib;
 
+import org.gbasic.migration.runtime.GbOps;
+
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
@@ -143,25 +145,32 @@ public final class FinioPain001 {
     }
 
     public static List<Map<String, Object>> validateDoc(Finio.Document doc) {
+        return validateDoc((Object) doc);
+    }
+
+    public static List<Map<String, Object>> validateDoc(Object doc) {
         List<Map<String, Object>> issues = new ArrayList<>();
-        List<?> records = (List<?>) doc.records();
-        Map<?, ?> ent = (Map<?, ?>) doc.entities();
-        Object header = ent.get("header");
-        List<?> blocks = (List<?>) ent.get("blocks");
+        Object recs = Finio.documentField(doc, "records", painSite(154, 15), painSite(154, 5));
+        Object ent = Finio.documentField(doc, "entities", painSite(155, 15), painSite(155, 5));
+        Object header = GbOps.field(ent, "header", painSite(156, 22), painSite(156, 5));
         if (header == UNKNOWN) issues.add(rec("code", "missing_group_header", "severity", "error", "message", "the message has no GrpHdr"));
-        if (blocks.isEmpty()) issues.add(rec("code", "no_payment_information", "severity", "error", "message",
+        Object blocks = GbOps.field(ent, "blocks", painSite(160, 18), painSite(160, 5));
+        if (GbOps.count(blocks, painSite(160, 26)) == 0) issues.add(rec("code", "no_payment_information", "severity", "error", "message",
                 "the message carries no PmtInf block, so it instructs nothing"));
         long nt = 0;
         Money total = null;
         String currency = "";
         boolean usable = true;
-        for (Object obj : blocks) {
-            Map<?, ?> block = (Map<?, ?>) obj;
-            int index = index(block.get("payment_info"));
-            Map<?, ?> pf = fields(records, index);
-            List<?> txs = (List<?>) block.get("transactions");
+        for (Object block : GbOps.iterable(blocks, painSite(168, 5))) {
+            Object idx = GbOps.field(block, "payment_info", painSite(169, 21), painSite(169, 9));
+            Map<?, ?> pf = (Map<?, ?>) fieldAt(recs, idx, 169, 18, 35);
+            int index = index(idx);
+            List<?> records = (List<?>) recs;
+            Object transactions = GbOps.field(block, "transactions", painSite(171, 42), painSite(171, 9));
+            int txCount = GbOps.count(transactions, painSite(171, 33));
+            List<?> txs = GbOps.iterable(transactions, painSite(233, 5));
             BlockTotal t = blockTotal(records, txs);
-            nt += txs.size();
+            nt += txCount;
             issues.addAll(t.problems);
             if (!t.usable) usable = false;
             checkCount(issues, pf, txs.size(), index, "block_transaction_count", "this payment block counts");
@@ -188,8 +197,8 @@ public final class FinioPain001 {
             }
         }
         if (header != UNKNOWN) {
+            Map<?, ?> hf = (Map<?, ?>) fieldAt(recs, header, 217, 18, 31);
             int h = index(header);
-            Map<?, ?> hf = fields(records, h);
             checkCount(issues, hf, nt, h, "message_transaction_count", "the group header counts");
             if (usable && total != null)
                 checkSum(issues, hf, total, currency, h, "message_control_sum", "the group header's control sum is");
@@ -280,10 +289,14 @@ public final class FinioPain001 {
                 "instruction_id", 35, "payment_info_id", 35, "message_id", 35);
     }
 
+    public static Map<String, Object> classifyWrite(Finio.Document doc) {
+        return classifyWrite((Object) doc);
+    }
+
     public static Map<String, Object> classifyWrite(Object doc) {
         List<Map<String, Object>> losses = new ArrayList<>(), impossible = new ArrayList<>();
-        Object records = writeDocumentField(doc, "records", 339, 15, 5);
-        Object entities = writeDocumentField(doc, "entities", 341, 14, 5);
+        Object records = Finio.documentField(doc, "records", writeSite(339, 15), writeSite(339, 5));
+        Object entities = Finio.documentField(doc, "entities", writeSite(341, 14), writeSite(341, 5));
         Object h = writeField(entities, "header", 349, 26, 5);
         if (h != UNKNOWN) tooLong(losses, recordFields(records, h, 350, 45, 57), h, "message_id", 35);
         for (Object block : GbOps.iterable(writeField(entities, "blocks", 352, 22, 5), writeSite(352, 5))) {
@@ -331,6 +344,10 @@ public final class FinioPain001 {
                         + "; writing it would truncate " + (n - limit)));
     }
 
+    public static Map<String, Object> writeDoc(Finio.Document doc) {
+        return writeDoc((Object) doc);
+    }
+
     public static Map<String, Object> writeDoc(Object doc) {
         var c = classifyWrite(doc);
         if ("impossible".equals(c.get("classification"))) throw new GbRuntimeException(2000,
@@ -341,18 +358,11 @@ public final class FinioPain001 {
             Map<?, ?> l = (Map<?, ?>) obj;
             notes.add(Finio.lossNote("narrowed", rec("record", l.get("record"), "concept", l.get("concept"), "why", l.get("why"))));
         }
-        Object source = writeDocumentField(doc, "source", 453, 23, 5);
-        return rec("text", source instanceof Finio.Source typed ? typed.text()
-                : writeField(source, "text", 453, 30, 5), "loss", notes);
+        return rec("text", Finio.documentSourceText(doc, writeSite(453, 23), writeSite(453, 30), writeSite(453, 5)), "loss", notes);
     }
 
     private static Object recordFields(Object records, Object index, int line, int indexColumn, int fieldColumn) {
         return writeField(GbOps.index(records, index, writeSite(line, indexColumn)), "fields", line, fieldColumn, 13);
-    }
-
-    private static Object writeDocumentField(Object doc, String key, int line, int column, int statement) {
-        if (doc instanceof Finio.Document) return Finio.documentField(doc, key, line, column, statement);
-        return writeField(doc, key, line, column, statement);
     }
 
     private static GbOps.Site writeSite(int line, int column) {
@@ -404,12 +414,21 @@ public final class FinioPain001 {
 
     public static Finio.Adapter adapter() {
         return Finio.adapter(new Finio.Adapter(ID, revisions(), FinioPain001::recognise, FinioPain001::readSource,
-                FinioPain001::validateDoc, (Finio.DocumentOperation) FinioPain001::writeDoc,
-                (Finio.DocumentOperation) FinioPain001::classifyWrite, registryEntry(), true, true));
+                FinioPain001::validateDoc, FinioPain001::writeDoc, FinioPain001::classifyWrite, registryEntry(), true, true)
+                .withDocuments(FinioPain001::validateDoc, FinioPain001::writeDoc, FinioPain001::classifyWrite));
     }
 
     private static int index(Object value) {
-        return ((Number) value).intValue();
+        return (int) GbOps.number(value).doubleValue();
+    }
+
+    private static Object fieldAt(Object records, Object index, int line, int subscript, int field) {
+        return GbOps.field(GbOps.index(records, index, painSite(line, subscript)), "fields",
+                painSite(line, field), painSite(line, 9));
+    }
+
+    private static GbOps.Site painSite(int line, int column) {
+        return new GbOps.Site("stdlib/finio_pain001.bas", line, column);
     }
 
     private static Map<?, ?> fields(List<?> records, int index) {

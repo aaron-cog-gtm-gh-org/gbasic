@@ -115,12 +115,13 @@ class FinioNachaTest {
         assertTrue(doc.byteFidelity());
         assertEquals(new Finio.Raw(payroll), Finio.writeText(REG, doc).text());
 
-        // setField rewrites in place and refuses wrong width
+        // setField returns an updated copy without mutating doc and refuses wrong width
         assertThrows(IllegalArgumentException.class,
                 () -> FinioNacha.setField(doc, 2, "amount", "123"));
-        FinioNacha.setField(doc, 2, "amount", "0000099900");
-        assertNotEquals(new Finio.Raw(payroll), Finio.writeText(REG, doc).text());
-        assertTrue(Finio.validate(REG, doc).stream().anyMatch(i -> "batch_credit_total".equals(i.get("code"))));
+        Finio.Document updated = FinioNacha.setField(doc, 2, "amount", "0000099900");
+        assertEquals(new Finio.Raw(payroll), Finio.writeText(REG, doc).text());
+        assertNotEquals(new Finio.Raw(payroll), Finio.writeText(REG, updated).text());
+        assertTrue(Finio.validate(REG, updated).stream().anyMatch(i -> "batch_credit_total".equals(i.get("code"))));
 
         // Cross-adapter non-ambiguity
         Finio.Identification ni = Finio.identify(ALL, new Finio.Raw(payroll));

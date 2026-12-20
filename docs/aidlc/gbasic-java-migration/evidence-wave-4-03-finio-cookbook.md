@@ -3,7 +3,7 @@
 ## Scope and traceability
 
 - Batch: `wave-4-03-finio-cookbook`, under the approved [gBASIC-to-Java plan](plan.md).
-- Branch: `devin/java-migration-wave-4-03-finio-cookbook`; merge target: `devin/1797735878-java-migration`. The expanded capture and Maven results below were measured before integrating the shared FINIO refactor from PR #68.
+- Branch: `devin/java-migration-wave-4-03-finio-cookbook`; merge target: `devin/1797735878-java-migration` at `9d149575`. The cookbook uses the shared general-value dispatch from PR #68.
 - Only examples 02, 07, 08, 09 and 10 were ported. Each has a Java 17 entry point in `org.gbasic.migration.examples.finio_cookbook` and a corresponding source-cited spec in `docs/specs/`. Java does not load BASIC sources or invoke the interpreter. No original BASIC sources, fixtures or goldens changed.
 - The ports reuse the integrated FINIO classes. The follow-up adds general-value entry points and native diagnostic sites for layout, provenance, registry and watch operations. It also preserves the XML reader's caller frame on malformed input.
 
@@ -22,7 +22,7 @@ Each tracked run matched the original stdout golden byte for byte, with empty st
 `FinioCookbookTest` reads `java/src/test/resources/wave-4-03-native.tsv`. Direct callers compare native-captured structured code, source, line, column and exact message on refusal. All 15 nonzero-exit CLI rows compare those fields individually as well as the formatted diagnostic. The standalone harness reported:
 
 ```text
-Captured 4306 native cases; CLI mismatches=0 raw Java exceptions=0
+Captured 4314 native cases; CLI mismatches=0 raw Java exceptions=0
 ```
 
 | Direct call | Cases | Direct call | Cases |
@@ -39,8 +39,10 @@ Captured 4306 native cases; CLI mismatches=0 raw Java exceptions=0
 | `Finio.readText` | 267 | `Finio.classifyWrite` | 754 |
 | `Finio.writeText` (type matrix) | 826 | `FinioWatch.observe` | 268 |
 | `FinioWatch.reviewQueue` | 195 | Custom registry audit | 1 |
+| `Finio.validate` (general dispatch) | 2 | `Finio.classifyWrite` (general dispatch) | 2 |
+| `Finio.writeText` (general dispatch) | 2 | `Finio.writeFile` (general dispatch) | 2 |
 
-The write type matrix compares 280 successful artifacts byte for byte and checks that none of its 546 refusals creates an artifact. The five additional artifact probes exercise the original representable, lossy and impossible fixtures.
+The write type matrix compares 280 successful artifacts byte for byte and checks that none of its 546 refusals creates an artifact. The five additional artifact probes exercise the original representable, lossy and impossible fixtures. Eight general-record dispatch probes exercise `validate`, `classifyWrite`, `writeText` and `writeFile` for NACHA and Pain.001, including four byte-exact write artifacts. The separate tutorial matrix covers general-record dispatch for all five shared formats.
 
 ## Reproduction
 
@@ -65,11 +67,11 @@ Use a new output directory outside the checkout. The generator sets `GBASIC_PATH
 `cd java && env -u JDK_JAVA_OPTIONS mvn -B verify`:
 
 ```text
-[INFO] Tests run: 13086, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 19613, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
 
-The 4,306 FINIO cookbook tests finished with zero failures and zero errors.
+The 4,314 FINIO cookbook tests finished with zero failures and zero errors.
 
 ```text
 run_finio_cookbook: PASS=30 SKIP=0
@@ -94,6 +96,6 @@ Valgrind tiers in the registry, watch, and NACHA suites skipped because Valgrind
 
 ## Limits and rollback
 
-- The generated matrix omits wide positive `Finio.coverage` lengths: native allocates one mark per record position and walks the full field length, so 2³¹ and larger would require billions of iterations and, for record length, billions of array slots. File reads exercise ACH and Pain.001 fixture mutations; value mutations exercise Pain.001 with an explicit adapter. Registry probes mutate container shape and adapter IDs, not every callable or metadata field of a matching custom adapter. General-record dispatch still needs integration with PR #68.
+- The generated matrix omits wide positive `Finio.coverage` lengths: native allocates one mark per record position and walks the full field length, so 2³¹ and larger would require billions of iterations and, for record length, billions of array slots. File reads exercise ACH and Pain.001 fixture mutations; value mutations exercise Pain.001 with an explicit adapter. Registry probes mutate container shape and adapter IDs, not every callable or metadata field of a matching custom adapter.
 - Revert the batch commits to roll back the standalone ports, specs and narrowly scoped shared fixes. The original examples remain runnable throughout.
 - AI disclosure: authored by Devin under the approved migration plan; human review is required before merge.

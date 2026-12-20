@@ -526,6 +526,24 @@ def main():
                 rows.append(row("io", name, f"{function}/{position}", captured, diagnostic)
                             + [b64(artifact.read_bytes()) if artifact.exists() else ""])
 
+    for name, fixture in (("nacha", PAYROLL), ("pain", PAIN / "payments.xml")):
+        for function, statement in (
+                ("validate", "print count(finio.validate(reg, doc))\n"),
+                ("classify_write", "print finio.classify_write(reg, doc).classification\n"),
+                ("write_text", 'out = finio.write_text(reg, doc, true)\nf {file}= "artifact.xml"\nwrite(f, out.text)\n'),
+                ("write_file", 'out = finio.write_file(reg, doc, "artifact.xml", true)\n')):
+            cwd = work / f"dispatch-{name}-{function}"
+            cwd.mkdir()
+            fixtures(cwd)
+            (cwd / "probe.bas").write_text(
+                "load finio\nload finio_all\nreg = finio_all.registry()\n"
+                f'doc = finio.read_file(reg, "{fixture}", {{}})\n' + statement, encoding="utf-8")
+            captured, diagnostic = checked_run(cwd, "probe.bas")
+            assert captured[2] == 0, captured
+            artifact = cwd / "artifact.xml"
+            rows.append(row("dispatch", name, function, captured, diagnostic)
+                        + [b64(artifact.read_bytes()) if artifact.exists() else ""])
+
     for name, allow in (("payments.xml", False), ("long_name.xml", False), ("long_name.xml", True),
                         ("mixed_currency.xml", False), ("mixed_currency.xml", True)):
         cwd = work / f"write-{name}-{allow}"
