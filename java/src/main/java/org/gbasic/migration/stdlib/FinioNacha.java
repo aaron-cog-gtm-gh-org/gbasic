@@ -1,5 +1,6 @@
 package org.gbasic.migration.stdlib;
 
+import org.gbasic.migration.runtime.GbText;
 import org.gbasic.migration.runtime.Money;
 
 import java.io.ByteArrayOutputStream;
@@ -880,7 +881,7 @@ public final class FinioNacha {
             return "";
         }
         int end = Math.min(bytes.length, offset + length);
-        return new String(bytes, offset, end - offset, StandardCharsets.UTF_8);
+        return GbText.decodeUtf8(Arrays.copyOfRange(bytes, offset, end));
     }
 
     private static int codePointLength(byte[] bytes) {

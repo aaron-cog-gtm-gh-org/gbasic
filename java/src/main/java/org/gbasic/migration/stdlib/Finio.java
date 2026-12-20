@@ -512,10 +512,10 @@ public final class Finio {
         if (a.write == null) throw fail(label, "adapter '" + doc.adapter + "' declares no writer");
         var c = dispatch("write_text", 996, 5, () -> classifyWrite(registry, doc));
         String classification = (String) c.get("classification");
-        if (classification.equals("impossible")) throw fail(label, "this document CANNOT be written as " + doc.adapter + " -- "
-                + c.get("why") + ". There is no override: the target format does not carry it.");
-        if (classification.equals("lossy") && !allowLossy) throw fail(label, "writing this document as " + doc.adapter
-                + " would LOSE information -- " + c.get("why") + ". Pass allow_lossy to write it anyway; the loss is reported either way.");
+        if (classification.equals("impossible")) throw failAt(label, "this document CANNOT be written as " + doc.adapter + " -- "
+                + c.get("why") + ". There is no override: the target format does not carry it.", 998, 9);
+        if (classification.equals("lossy") && !allowLossy) throw failAt(label, "writing this document as " + doc.adapter
+                + " would LOSE information -- " + c.get("why") + ". Pass allow_lossy to write it anyway; the loss is reported either way.", 1002, 9);
         var out = dispatch("write_text", 1007, 5, () -> a.write.apply(doc));
         if (!out.containsKey("text")) throw fail(label, "adapter '" + doc.adapter + "' returned no text");
         return new Written(raw(out.get("text")), out.getOrDefault("loss", List.of()), classification, doc.adapter, doc.revision, a.byteFidelity);
