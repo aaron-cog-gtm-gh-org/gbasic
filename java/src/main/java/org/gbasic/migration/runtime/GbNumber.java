@@ -1,6 +1,7 @@
 package org.gbasic.migration.runtime;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Objects;
 import java.util.function.IntConsumer;
 import java.util.regex.Pattern;
@@ -85,6 +86,16 @@ public final class GbNumber {
 
     public double doubleValue() {
         return kind == Kind.INEXACT ? inexact : exactValue().doubleValue();
+    }
+
+    public GbNumber roundExact(int places) {
+        BigDecimal value = exactValue();
+        int digits = Math.max(0, places);
+        if (digits >= scale) {
+            return this;
+        }
+        long rounded = value.setScale(digits, RoundingMode.HALF_UP).unscaledValue().longValueExact();
+        return digits == 0 ? integer(rounded) : decimal(rounded, digits);
     }
 
     public GbNumber calculate(Operator op, GbNumber right, IntConsumer warning) {
