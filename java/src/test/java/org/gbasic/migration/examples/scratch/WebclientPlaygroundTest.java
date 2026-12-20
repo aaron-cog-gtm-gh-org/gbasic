@@ -26,6 +26,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * webclient_playground.bas talks to https://httpbin.org, whose bodies vary by
@@ -81,6 +83,58 @@ class WebclientPlaygroundTest {
         ex.sendResponseHeaders(status, data.length == 0 ? -1 : data.length);
         try (OutputStream os = ex.getResponseBody()) {
             os.write(data);
+        }
+    }
+
+    @Test
+    void timeoutBudgetIsSharedByAllRedirects() {
+        server.createContext("/redirect/", ex -> {
+            try (ex) {
+                int step = Integer.parseInt(ex.getRequestURI().getPath().substring("/redirect/".length()));
+                delayResponse();
+                if (step < 3) {
+                    ex.getResponseHeaders().set("Location", "/redirect/" + (step + 1));
+                }
+                ex.sendResponseHeaders(step < 3 ? 302 : 200, -1);
+            }
+        });
+        var client = GbWebClient.jdk();
+        String url = base + "/redirect/0";
+        var control = client.request(Map.of("url", url, "timeout", 3));
+        assertEquals("200", control.status().toString());
+        assertEquals("OK", control.reason());
+        assertEquals("webclient request failed: Timeout was reached",
+                assertThrows(GbError.class, () -> client.request(Map.of("url", url, "timeout", 0.60))).getMessage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "PATCH"})
+    void timeoutBudgetIncludesTheEntireResponseBody(String method) {
+        server.createContext("/slow-body", ex -> {
+            try (ex) {
+                ex.sendResponseHeaders(200, 4);
+                var body = ex.getResponseBody();
+                for (int i = 0; i < 4; i++) {
+                    delayResponse();
+                    body.write('x');
+                    body.flush();
+                }
+            }
+        });
+        var client = GbWebClient.jdk();
+        String url = base + "/slow-body";
+        assertEquals("xxxx", client.request(Map.of("url", url, "method", method, "timeout", 3)).body());
+        assertEquals("webclient request failed: Timeout was reached",
+                assertThrows(GbError.class,
+                        () -> client.request(Map.of("url", url, "method", method, "timeout", 0.60))).getMessage());
+    }
+
+    private static void delayResponse() throws IOException {
+        try {
+            Thread.sleep(250);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException(e);
         }
     }
 
