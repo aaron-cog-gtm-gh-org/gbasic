@@ -1,5 +1,6 @@
 package org.gbasic.migration.runtime;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -162,6 +163,43 @@ class GbXmlTest {
         assertEquals("Ax y \u00a0©€'A 🙂 &nope;onetwoa < b && c", GbXml.text(root));
         assertEquals("xml: could not parse HTML", error(() -> GbXml.parseHtml("")));
         assertEquals("xml: HTML document has no root element", error(() -> GbXml.parseHtml("  <!-- x --> ")));
+    }
+
+    @Test
+    void htmlBytesHonorMetaCharsetAndHttpEquiv() {
+        assertEquals("€", htmlByteText("<META CHARSET='WiNdOwS-1252'>", "\u0080"));
+        assertEquals("€", htmlByteText(
+                "<meta content='text/html; CHARSET = \"windows-1252\"' http-equiv=Content-Type>", "\u0080"));
+        assertEquals("é\u0080", htmlByteText("<meta charset=iso-8859-1>", "\u00e9\u0080"));
+        assertEquals("€", htmlByteText("<meta charset=utf-8>", "\u00e2\u0082\u00ac"));
+        assertEquals("x", htmlByteText("<meta charset=windows-1252>", "x\u0081suffix"));
+    }
+
+    @Test
+    void htmlBytesIgnoreXmlEncodingWithoutMetaCharset() {
+        assertEquals("\u0080", htmlByteText("<?xml version='1.0' encoding='windows-1252'?>", "\u0080"));
+    }
+
+    @Test
+    void htmlBytesHonorFirstMetaCharsetDespiteConflictingXmlEncoding() {
+        assertEquals("€", htmlByteText("<?xml version='1.0' encoding='iso-8859-1'?>"
+                + "<meta charset=windows-1252><meta charset=iso-8859-1>", "\u0080"));
+    }
+
+    @Test
+    void htmlBytesIgnoreCharsetDecoysAndUseLenientUtf8Fallback() {
+        assertEquals("€", htmlByteText("<!-- <meta charset=iso-8859-1> -->"
+                + "<meta charset=windows-1252>", "\u0080"));
+        assertEquals("\u0080", htmlByteText("<meta content='text/html; charset=windows-1252'>", "\u0080"));
+        assertEquals("é cafÃ© ÿ", htmlByteText("<meta charset=utf-8>", "\u00e9 caf\u00c3\u00a9 \u00ff"));
+        assertEquals("é", htmlByteText("<meta charset='unknown-charset'>", "\u00e9"));
+        assertEquals("é", htmlByteText("<meta charset='invalid/name'>", "\u00e9"));
+        assertEquals("éÿ", htmlByteText("", "\u00c3\u00a9\u00ff"));
+    }
+
+    private static String htmlByteText(String declaration, String bytes) {
+        return GbXml.text(GbXml.parseHtmlBytes(
+                (declaration + "<p>" + bytes + "</p>").getBytes(StandardCharsets.ISO_8859_1)));
     }
 
     private static String error(Runnable action) {
