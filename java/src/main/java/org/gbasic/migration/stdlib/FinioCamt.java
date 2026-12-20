@@ -1,7 +1,10 @@
 package org.gbasic.migration.stdlib;
 
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbOps;
+import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbXml;
+import org.gbasic.migration.runtime.GbXmlException;
 import org.gbasic.migration.runtime.Money;
 
 import java.math.BigInteger;
@@ -443,19 +446,26 @@ public final class FinioCamt {
         return FinioIso20022.trimAscii(GbXml.text(n));
     }
 
-    @SuppressWarnings("unchecked")
     public static List<Map<String, Object>> validateDoc(Finio.Document doc) {
-        List<Map<String, Object>> issues = new ArrayList<>();
-        List<Map<String, Object>> recs = (List<Map<String, Object>>) doc.records();
-        Map<String, Object> ent = (Map<String, Object>) doc.entities();
-        List<Map<String, Object>> stmts = (List<Map<String, Object>>) ent.get("statements");
+        return validateDoc((Object) doc);
+    }
 
-        for (Map<String, Object> st : stmts) {
-            int stmtIdx = (int) st.get("statement");
-            Map<String, Object> sr = recs.get(stmtIdx);
-            Map<String, Object> srFields = (Map<String, Object>) sr.get("fields");
-            String label = String.valueOf(((Map<String, Object>) srFields.get("statement_id")).get("value"));
-            String ccy = (String) st.get("currency");
+    @SuppressWarnings("unchecked")
+    public static List<Map<String, Object>> validateDoc(Object doc) {
+        List<Map<String, Object>> issues = new ArrayList<>();
+        Object records = Finio.documentField(doc, "records", camtSite(596, 15), camtSite(596, 5));
+        Object ent = Finio.documentField(doc, "entities", camtSite(597, 24), camtSite(597, 5));
+        Object stmts = GbOps.field(ent, "statements", camtSite(597, 32), camtSite(597, 5));
+        for (Object statement : GbOps.iterable(stmts, camtSite(597, 5))) {
+            Object ix = GbOps.field(statement, "statement", camtSite(598, 22), camtSite(598, 9));
+            Object sr = GbOps.index(records, ix, camtSite(598, 18));
+            Object srFields = GbOps.field(sr, "fields", camtSite(599, 26), camtSite(599, 9));
+            Object sid = GbOps.field(srFields, "statement_id", camtSite(599, 33), camtSite(599, 9));
+            String label = GbPrint.format(GbOps.field(sid, "value", camtSite(599, 46), camtSite(599, 9)));
+            String ccy = GbPrint.format(GbOps.field(statement, "currency", camtSite(600, 18), camtSite(600, 9)));
+            int stmtIdx = (int) GbOps.number(ix).doubleValue();
+            Map<String, Object> st = (Map<String, Object>) statement;
+            List<Map<String, Object>> recs = (List<Map<String, Object>>) records;
 
             Map<String, Object> opening = balanceOf(recs, st, "OPBD");
             Map<String, Object> closing = balanceOf(recs, st, "CLBD");
@@ -647,7 +657,20 @@ public final class FinioCamt {
     }
 
     public static Map<String, Object> writeDoc(Finio.Document doc) {
-        String encoded = GbXml.encode(GbXml.parse(doc.source().text().toString()), false);
+        return writeDoc((Object) doc);
+    }
+
+    public static Map<String, Object> writeDoc(Object doc) {
+        Object text = Finio.documentSourceText(doc, camtSite(848, 44), camtSite(848, 51), camtSite(848, 5));
+        if (!(text instanceof String || text instanceof Finio.Raw)) {
+            throw camtSite(848, 5).error(5001, "xml.parse expects a string");
+        }
+        String encoded;
+        try {
+            encoded = GbXml.encode(GbXml.parse(text.toString()), false);
+        } catch (GbXmlException e) {
+            throw camtSite(848, 5).error(5001, e.getMessage());
+        }
         return mapOf("text", encoded,
                 "loss", List.of(Finio.lossNote("narrowed", mapOf(
                         "why", "this document was re-serialized from its parsed form: "
@@ -716,7 +739,11 @@ public final class FinioCamt {
                 FinioCamt::writeDoc,
                 null,
                 registryEntry(),
-                false));
+                false).withDocuments(FinioCamt::validateDoc, FinioCamt::writeDoc, null));
+    }
+
+    private static GbOps.Site camtSite(int line, int column) {
+        return new GbOps.Site("stdlib/finio_camt.bas", line, column);
     }
 
     private static Map<String, Object> mapOf(Object... kv) {
