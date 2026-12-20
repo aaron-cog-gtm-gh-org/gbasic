@@ -29,7 +29,8 @@ public final class Finance {
     private static final BigDecimal FIRST = new BigDecimal("-0.999999");
     private static final BigDecimal EPS = new BigDecimal("1e-36");
     private static final BigDecimal LN2 = new BigDecimal("0.6931471805599453094172321214581766");
-    private static final Set<Integer> SYD_WARNING_SITES = ConcurrentHashMap.newKeySet();
+    private static final Set<Integer> EXACTNESS_WARNING_SITES = ConcurrentHashMap.newKeySet();
+    private static final GbNumber INT_ONE = GbNumber.integer(1);
 
     private Finance() {}
 
@@ -180,13 +181,20 @@ public final class Finance {
         return Math.log(argument);
     }
 
-    private static double binaryGrowth(BigDecimal rate, Object originalRate, double count) {
-        return rate != null && rate.signum() == 0 ? 1 : binaryPower(onePlus(originalRate, rate), count);
+    private static GbNumber nativeNumber(Object original, BigDecimal value) {
+        if (original instanceof GbNumber n) return n;
+        return GbNumber.parse(value.toPlainString());
     }
 
-    private static BigDecimal growth(BigDecimal rate, Periods n, double nativeGrowth) {
-        if (rate != null && rate.signum() == 0) return ONE;
-        if (nativeGrowth == 0) return ZERO;
+    private static GbNumber nativeGrowth(GbNumber rate, GbNumber count) {
+        if (rate.doubleValue() == 0) return INT_ONE;
+        GbNumber base = nativeCalculate(INT_ONE, GbNumber.Operator.ADD, rate, 55, 22, "sum");
+        return base.pow(count, code -> warnExactness(55, 9, "power", "integers"));
+    }
+
+    private static BigDecimal exactGrowth(BigDecimal rate, Periods n, GbNumber nativeGrowth) {
+        if (nativeGrowth.kind() != GbNumber.Kind.INEXACT) return nativeGrowth.exactValue();
+        if (nativeGrowth.doubleValue() == 0) return ZERO;
         if (n.exact == null) return ONE;
         return wholePower(ONE.add(rate), n.exact);
     }
@@ -222,12 +230,12 @@ public final class Finance {
         Periods n = periods(count, who);
         BigDecimal t = flag(timing, who);
         Pair amounts = pair(a, b, who);
-        double g = binaryGrowth(r, rate, n.binary());
-        Supplier<BigDecimal> exactGrowth = () -> growth(r, n, g);
+        GbNumber nativeRate = nativeNumber(rate, r), nativeCount = nativeNumber(count, n.exact);
+        GbNumber nativeGrowth = nativeGrowth(nativeRate, nativeCount);
+        double g = nativeGrowth.doubleValue();
+        Supplier<BigDecimal> exactGrowth = () -> exactGrowth(r, n, nativeGrowth);
         boolean zeroRate = r != null && r.signum() == 0;
-        double binaryRate = binary(rate, r);
-        double af = zeroRate ? n.binary()
-                : divide(g - 1, binaryRate, 97, 37) * timedRate(rate, r, t);
+        double af = zeroRate ? nativeCount.doubleValue() : nativeAnnuity(nativeRate, nativeGrowth, t);
         Supplier<BigDecimal> exactAnnuity = () -> zeroRate ? n.exact
                 : ratio(exactGrowth.get().subtract(ONE), r).multiply(ONE.add(r.multiply(t)), MC);
         Money result = switch (solver) {
@@ -243,6 +251,14 @@ public final class Finance {
             case PV -> mul(result, ONE.negate(), 127, 65);
             case FV -> mul(result, ONE.negate(), 141, 64);
         };
+    }
+
+    private static double nativeAnnuity(GbNumber rate, GbNumber growth, BigDecimal timing) {
+        GbNumber delta = nativeCalculate(growth, GbNumber.Operator.SUBTRACT, INT_ONE, 97, 32, "difference");
+        double annuity = divide(delta.doubleValue(), rate.doubleValue(), 97, 37);
+        GbNumber timedRate = nativeCalculate(rate, GbNumber.Operator.MULTIPLY,
+                GbNumber.integer(timing.longValueExact()), 97, 51, "product");
+        return annuity * nativeCalculate(INT_ONE, GbNumber.Operator.ADD, timedRate, 97, 47, "sum").doubleValue();
     }
 
     public static Money pmt(Object r, Object n, Object pv) { return pmt(r, n, pv, 0, "end"); }
@@ -441,11 +457,13 @@ public final class Finance {
         BigDecimal r = checkedRate(rate, who);
         var values = nonempty(flows, who);
         Money total = zero(flow(values.get(0), who));
+        GbNumber nativeRate = nativeNumber(rate, r);
         for (int i = 0; i < values.size(); i++) {
             Money amount = flow(values.get(i), who);
             var periods = new Periods(BigDecimal.valueOf(i + 1L));
-            double g = binaryGrowth(r, rate, periods.binary());
-            total = combineMoney(total, div(amount, g, () -> growth(r, periods, g), 431, 32), false, 431, 27);
+            GbNumber growth = nativeGrowth(nativeRate, GbNumber.integer(i + 1L));
+            total = combineMoney(total, div(amount, growth.doubleValue(), () -> exactGrowth(r, periods, growth),
+                    431, 32), false, 431, 27);
         }
         return total;
     }
@@ -606,16 +624,22 @@ public final class Finance {
         else if (life instanceof GbNumber n && n.kind() == GbNumber.Kind.INTEGER) value = n.exactValue().longValueExact();
         else return;
         GbNumber years = GbNumber.integer(value);
-        GbNumber next = years.calculate(GbNumber.Operator.ADD, GbNumber.integer(1),
-                code -> warnSyd(31, "sum"));
-        years.calculate(GbNumber.Operator.MULTIPLY, next, code -> warnSyd(23, "product"));
+        GbNumber next = nativeCalculate(years, GbNumber.Operator.ADD, INT_ONE, 705, 31, "sum");
+        nativeCalculate(years, GbNumber.Operator.MULTIPLY, next, 705, 23, "product");
     }
 
-    private static void warnSyd(int column, String operation) {
-        if (SYD_WARNING_SITES.add(column)) {
+    private static GbNumber nativeCalculate(GbNumber left, GbNumber.Operator operation, GbNumber right,
+            int line, int column, String name) {
+        String kind = left.kind() == GbNumber.Kind.INTEGER && right.kind() == GbNumber.Kind.INTEGER
+                ? "integers" : "numbers";
+        return left.calculate(operation, right, code -> warnExactness(line, column, name, kind));
+    }
+
+    private static void warnExactness(int line, int column, String operation, String kind) {
+        if (EXACTNESS_WARNING_SITES.add(line * 1000 + column)) {
             GbPrint.print(System.err, "warning: this " + operation
-                    + " of two exact integers does not fit a whole number the runtime can hold,"
-                    + " so the answer is approximate from here on at stdlib/finance.bas:705:" + column + " [2112]");
+                    + " of two exact " + kind + " does not fit a whole number the runtime can hold,"
+                    + " so the answer is approximate from here on at stdlib/finance.bas:" + line + ":" + column + " [2112]");
         }
     }
 

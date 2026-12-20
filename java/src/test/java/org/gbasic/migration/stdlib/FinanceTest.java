@@ -149,6 +149,39 @@ class FinanceTest {
     }
 
     @Test
+    void onePeriodTinyRateKeepsTheExactGrowthDifference() {
+        var principal = usd("250000");
+        var tiny = GbNumber.parse("0.00000000000000001");
+        assertEquals(usd("-250000"), Finance.pmt(tiny, 1, principal));
+        assertEquals(usd("-250000"), Finance.pmt(tiny, 1, principal, 0, "begin"));
+        assertEquals(usd("-250000"), Finance.pmt(GbNumber.parse("0.0000000000000001"), 1, principal));
+        assertEquals(List.of(new Finance.Installment(1, principal, usd("0"), principal, usd("0"))),
+                Finance.schedule(tiny, 1, principal));
+        assertEquals(usd("100"), Finance.pv(tiny, 1, usd("-100")));
+        assertEquals(usd("100"), Finance.fv(tiny, 1, usd("-100")));
+        assertLocated("117:59: division by zero", () -> Finance.pmt(tiny, 2, principal));
+        assertLocated("117:59: division by zero", () -> Finance.pmt(tiny, GbNumber.parse("1.0"), principal));
+    }
+
+    @Test
+    void sharedGrowthWarnsOnceAtTheNativeIntegerPowerSite() {
+        var stderr = new ByteArrayOutputStream();
+        var original = System.err;
+        try (var capture = new PrintStream(stderr, true, StandardCharsets.UTF_8)) {
+            System.setErr(capture);
+            assertLocated("117:26: money value is out of range", () -> Finance.pmt(1, 64, usd("250000")));
+            assertEquals("warning: this power of two exact integers does not fit a whole number the runtime can hold,"
+                    + " so the answer is approximate from here on at stdlib/finance.bas:55:9 [2112]\n",
+                    stderr.toString(StandardCharsets.UTF_8));
+            assertLocated("431:32: money value is out of range",
+                    () -> Finance.npv(3037000500L, List.of(usd("-1000"), usd("300"))));
+        } finally {
+            System.setErr(original);
+        }
+        assertEquals(1, stderr.toString(StandardCharsets.UTF_8).lines().count());
+    }
+
+    @Test
     void errorsCarryNativeSourceLocations() {
         var rate = assertThrows(GbError.class, () -> Finance.pmt(-1, 1, usd("0.01")));
         assertEquals("stdlib/finance.bas:38:13: finance.pmt needs a period rate above -100%",
