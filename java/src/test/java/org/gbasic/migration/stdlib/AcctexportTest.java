@@ -267,14 +267,15 @@ class AcctexportTest {
         Map<String, Object> okVal = Acctexport.validate(okBundle);
         assertEquals(true, okVal.get("ok"), "problems: " + okVal.get("problems"));
 
-        // Passing .01 is rejected with the exact unrounded net value in the diagnostic.
+        // Passing .01 is rejected with the exact Money-scale-quantized net value (1000000000000.004999) in the diagnostic.
         Map<String, Object> wrongBundle = singleLineInvoiceBundle("half_up", qtyBelowHalf, usd("1.00"), usd("1000000000000.01"));
         Map<String, Object> wrongVal = Acctexport.validate(wrongBundle);
         assertEquals(false, wrongVal.get("ok"));
         List<Map<String, Object>> problems = (List<Map<String, Object>>) wrongVal.get("problems");
         assertEquals(1, problems.size());
-        assertTrue(String.valueOf(problems.get(0).get("why")).contains("1000000000000.00499949"));
-        assertTrue(String.valueOf(problems.get(0).get("why")).contains("rounds half_up to 1000000000000.00"));
+        assertEquals(
+                "quantity x unit_price - discount is 1000000000000.004999, which rounds half_up to 1000000000000.00, and the line says 1000000000000.01",
+                problems.get(0).get("why"));
 
         // Exact half boundary at 10^12 scale: half_up -> .01, half_even -> .00 (tie to even).
         BigDecimal qtyExactHalf = new BigDecimal("1000000000000.00500000");
@@ -283,9 +284,18 @@ class AcctexportTest {
         assertEquals(true, Acctexport.validate(
                 singleLineInvoiceBundle("half_even", qtyExactHalf, usd("1.00"), usd("1000000000000.00"))).get("ok"));
 
-        // No double rounding through 4-guard-digit Money quantization: 0.00499999 * 1.00 rounds half_up to 0.00, not 0.01.
+        // Native parity on exact Money guard-digit quantization: 0.00499999 * USD 1.00 quantizes to Money's
+        // 6-digit scale (0.005000, HALF_EVEN), then rounds half_up to USD 0.01 and rejects USD 0.00.
+        Map<String, Object> smallReject = Acctexport.validate(
+                singleLineInvoiceBundle("half_up", new BigDecimal("0.00499999"), usd("1.00"), usd("0.00")));
+        assertEquals(false, smallReject.get("ok"));
+        List<Map<String, Object>> smallProblems = (List<Map<String, Object>>) smallReject.get("problems");
+        assertEquals(1, smallProblems.size());
+        assertEquals(
+                "quantity x unit_price - discount is 0.005, which rounds half_up to 0.01, and the line says 0.00",
+                smallProblems.get(0).get("why"));
         assertEquals(true, Acctexport.validate(
-                singleLineInvoiceBundle("half_up", new BigDecimal("0.00499999"), usd("1.00"), usd("0.00"))).get("ok"));
+                singleLineInvoiceBundle("half_up", new BigDecimal("0.00499999"), usd("1.00"), usd("0.01"))).get("ok"));
 
         // Xero discount percentage stays exact with high-precision BigDecimal quantity (no double fallback).
         Map<String, Object> exactXeroLine = Map.of(

@@ -621,7 +621,8 @@ public final class Acctexport {
                 Money lineAmt = (Money) l.get("amount");
                 Money disc = (Money) get(l, "discount", zero(ccy));
                 Money tax = (Money) get(l, "tax", zero(ccy));
-                BigDecimal gross = unitPrice.amount().multiply(qDec);
+                BigDecimal gross = unitPrice.amount().multiply(qDec)
+                        .setScale(unitPrice.currency().minorDigits() + 4, RoundingMode.HALF_EVEN);
                 BigDecimal net = gross.subtract(disc.amount());
                 Money want = roundAmount(net, unitPrice.currency(), mode);
                 if (!atMinor(lineAmt)) {
@@ -988,7 +989,8 @@ public final class Acctexport {
         if (q == null) {
             return null;
         }
-        BigDecimal gross = unitPrice.amount().multiply(q);
+        int moneyScale = unitPrice.currency().minorDigits() + 4;
+        BigDecimal gross = unitPrice.amount().multiply(q).setScale(moneyScale, RoundingMode.HALF_EVEN);
         Money z = zero(unitPrice.currency().code());
         Money disc = (Money) get(l, "discount", z);
         if (gross.signum() <= 0) {
@@ -998,7 +1000,8 @@ public final class Acctexport {
                 .divide(gross, 2, RoundingMode.HALF_UP);
         BigDecimal stripped = pct.stripTrailingZeros();
         String text = stripped.scale() <= 0 ? stripped.toBigIntegerExact().toString() : stripped.toPlainString();
-        if (gross.multiply(pct).compareTo(disc.amount().multiply(BigDecimal.valueOf(100))) == 0) {
+        BigDecimal back = gross.multiply(pct).divide(BigDecimal.valueOf(100), moneyScale, RoundingMode.HALF_EVEN);
+        if (back.compareTo(disc.amount()) == 0) {
             return text;
         }
         return null;
