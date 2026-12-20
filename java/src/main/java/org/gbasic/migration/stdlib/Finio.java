@@ -13,8 +13,6 @@ import org.gbasic.migration.runtime.Money;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
-import java.math.BigInteger;
-import java.math.RoundingMode;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
@@ -57,7 +55,7 @@ public final class Finio {
         @Override public int hashCode() { return Arrays.hashCode(bytes); }
     }
 
-    public record Source(Raw text, List<Raw> records, List<Integer> offsets, List<Raw> terminators,
+    public record Source(Raw text, List<Raw> records, List<?> offsets, List<Raw> terminators,
                          String framing, Object recordLength, Object recordTerminator, Object format, Object revision, Object origin) {
         public Source {
             records = List.copyOf(records);
@@ -84,33 +82,37 @@ public final class Finio {
             throw failAt(label, "framing '" + GbPrint.format(mode) + "' is not one of lines, fixed, terminated", 122, 13);
         }
         String framing = fixed ? "fixed" : terminated ? "terminated" : "lines";
-        var records = new ArrayList<Raw>(); var offsets = new ArrayList<Integer>(); var terms = new ArrayList<Raw>();
+        var records = new ArrayList<Raw>(); var offsets = new ArrayList<Object>(); var terms = new ArrayList<Raw>();
         byte[] bytes = raw.bytes;
-        for (int at = 0; at < bytes.length;) {
+        if (fixed) {
+            Object pos = 0;
+            while (test(GbOps.Comparison.LT, pos, bytes.length, 67, 15, 67, 9)) {
+                Object take = length;
+                if (test(GbOps.Comparison.GT, GbOps.arithmetic(GbOps.Arithmetic.ADD, pos, take, site(69, 20)),
+                        bytes.length, 69, 27, 69, 13))
+                    take = GbOps.arithmetic(GbOps.Arithmetic.SUBTRACT, bytes.length, pos, site(70, 30));
+                records.add(new Raw(GbOps.byteSlice(bytes, pos, take, site(72, 13))));
+                var position = GbOps.number(pos);
+                offsets.add(position.kind() == GbNumber.Kind.INTEGER ? position.exactValue().intValueExact() : position);
+                terms.add(new Raw(EMPTY));
+                pos = GbOps.arithmetic(GbOps.Arithmetic.ADD, pos, take, site(75, 23));
+            }
+        } else for (int at = 0; at < bytes.length;) {
             int start = at, end, after;
             byte[] sep = EMPTY;
-            if (framing.equals("fixed")) {
-                Object take = GbOps.arithmetic(GbOps.Arithmetic.ADD, at, length, site(69, 20));
-                if (test(GbOps.Comparison.GT, take, bytes.length, 69, 27, 69, 13))
-                    take = bytes.length - at;
-                else take = length;
-                end = at + sliceLength(GbOps.number(at), GbOps.number(take), bytes.length, site(72, 13));
-                after = end;
-            } else {
-                end = at;
-                while (end < bytes.length && bytes[end] != '\n'
-                        && (!framing.equals("terminated") || bytes[end] != term.bytes[0])) end++;
-                after = end;
-                if (end < bytes.length) {
-                    after++;
-                    if (framing.equals("lines") && end > start && bytes[end - 1] == '\r') end--;
-                    sep = Arrays.copyOfRange(bytes, end, after);
-                }
-                if (framing.equals("terminated")) {
-                    while (start < end && (bytes[start] == ' ' || bytes[start] == '\t' || bytes[start] == '\r')) start++;
-                }
+            end = at;
+            while (end < bytes.length && bytes[end] != '\n'
+                    && (!terminated || bytes[end] != term.bytes[0])) end++;
+            after = end;
+            if (end < bytes.length) {
+                after++;
+                if (!terminated && end > start && bytes[end - 1] == '\r') end--;
+                sep = Arrays.copyOfRange(bytes, end, after);
             }
-            if (start != end || !framing.equals("terminated")) {
+            if (terminated) {
+                while (start < end && (bytes[start] == ' ' || bytes[start] == '\t' || bytes[start] == '\r')) start++;
+            }
+            if (start != end || !terminated) {
                 records.add(new Raw(Arrays.copyOfRange(bytes, start, end)));
                 offsets.add(start);
                 terms.add(new Raw(sep));
@@ -176,23 +178,53 @@ public final class Finio {
     }
 
     public static Raw render(List<Field> layout, Map<String, ?> values) {
+        return render((Object) layout, values);
+    }
+
+    public static Raw render(Object layout, Object values) {
         String label = "finio.render";
-        for (String key : values.keySet()) {
-            if (!concepts(layout).contains(key)) throw fail(label, "'" + key + "' is not a concept of this layout");
+        if (!(layout instanceof List<?> fields)) throw errorAt(label + " expects a layout from finio.layout", 217, 9);
+        var record = asRecord(values);
+        if (record == null) throw errorAt(label + " expects a record of values, one per concept", 220, 9);
+        for (Object key : record.keySet()) {
+            if (!concepts(layout).contains(key))
+                throw failAt(label, "'" + key + "' is not a concept of this layout", 224, 13);
         }
-        byte[] out = new byte[layout.stream().mapToInt(f -> f.offset + f.length).max().orElse(0)];
-        Arrays.fill(out, (byte) ' ');
-        for (Field f : layout) {
-            var value = values.get(f.concept);
-            if (!values.containsKey(f.concept)) throw failAt(label, "no value for '" + f.concept + "' (" + f.length + " bytes at offset " + f.offset + ")", 241, 13);
+        Object width = 0;
+        for (Object field : fields) {
+            Object spec = view(field);
+            Object end = GbOps.arithmetic(GbOps.Arithmetic.ADD, GbOps.field(spec, "offset", site(229, 14)),
+                    GbOps.field(spec, "length", site(229, 25)), site(229, 21));
+            if (test(GbOps.Comparison.GT, end, width, 229, 33, 229, 9)) width = end;
+        }
+        var slots = new ArrayList<Byte>();
+        for (int i = 0; test(GbOps.Comparison.LT, i, width, 235, 13, 235, 5); i++) slots.add((byte) ' ');
+        for (Object field : fields) {
+            Object spec = view(field);
+            Object concept = GbOps.field(spec, "concept", site(240, 29));
+            if (!(concept instanceof String name))
+                throw site(240, 16).error(1003, "has: second argument must be a string");
+            boolean present = record.containsKey(name);
+            Object offset = GbOps.field(spec, "offset", site(241, 106));
+            Object length = GbOps.field(spec, "length", site(241, 68));
+            String size = GbPrint.format(length);
+            if (!present) throw failAt(label, "no value for '" + name + "' (" + size + " bytes at offset "
+                    + GbPrint.format(offset) + ")", 241, 13);
+            Object value = GbOps.index(values, concept, site(243, 19));
             if (!(value instanceof String || value instanceof Raw)) {
-                throw fail(label, "'" + f.concept + "' must be text of " + f.length + " bytes; format it first");
+                throw failAt(label, "'" + name + "' must be text of " + size + " bytes; format it first", 245, 13);
             }
             byte[] bytes = raw(value).bytes;
-            if (bytes.length != f.length) throw fail(label, "'" + f.concept + "' is " + f.length + " bytes and the value given is "
-                    + bytes.length + " -- it is refused, never padded or cut");
-            System.arraycopy(bytes, 0, out, f.offset, f.length);
+            if (test(GbOps.Comparison.NE, bytes.length, length, 247, 26, 247, 9))
+                throw failAt(label, "'" + name + "' is " + size + " bytes and the value given is "
+                        + bytes.length + " -- it is refused, never padded or cut", 248, 13);
+            for (int j = 0; test(GbOps.Comparison.LT, j, length, 252, 17, 252, 9); j++) {
+                Object index = GbOps.arithmetic(GbOps.Arithmetic.ADD, offset, j, site(253, 28));
+                slots.set(GbOps.arrayIndex(slots, index, site(253, 13)), bytes[j]);
+            }
         }
+        byte[] out = new byte[slots.size()];
+        for (int i = 0; i < out.length; i++) out[i] = slots.get(i);
         return new Raw(out);
     }
 
@@ -325,54 +357,8 @@ public final class Finio {
         var site = site(390, 5);
         if (!(line instanceof String || line instanceof Raw))
             throw site.error(1003, "byte_slice: expects a string, a number and an optional number");
-        var start = GbOps.number(offset);
-        var count = GbOps.number(length);
         byte[] bytes = line instanceof Raw raw ? raw.bytes : GbText.encodeUtf8((String) line);
-        int size = sliceLength(start, count, bytes.length, site);
-        int first = boundedSliceIndex(start, bytes.length);
-        return new Raw(Arrays.copyOfRange(bytes, first, first + size));
-    }
-
-    private static int sliceLength(GbNumber start, GbNumber count, int size, GbOps.Site site) {
-        if (start == null || count == null)
-            throw site.error(1003, "byte_slice: expects a string, a number and an optional number");
-        boolean negativeCount = negative(count);
-        boolean nanCount = count.kind() == GbNumber.Kind.INEXACT && Double.isNaN(count.doubleValue());
-        if (!wholeSliceNumber(start) || !negativeCount && !nanCount && !wholeSliceNumber(count))
-            throw site.error(1003, "byte_slice: the start and count must be whole numbers");
-        if (negative(start)) throw site.error(1003, "byte_slice: the start may not be negative");
-        int available = size - boundedSliceIndex(start, size);
-        return negativeCount || nanCount ? available : boundedSliceIndex(count, available);
-    }
-
-    private static boolean negative(GbNumber number) {
-        return number.kind() == GbNumber.Kind.INEXACT ? number.doubleValue() < 0 : number.exactValue().signum() < 0;
-    }
-
-    private static boolean wholeSliceNumber(GbNumber number) {
-        if (number.kind() != GbNumber.Kind.INEXACT) {
-            BigDecimal value = number.exactValue().abs();
-            if (value.stripTrailingZeros().scale() <= 0) return true;
-            // Native accepts fractions that round to whole numbers at binary64 precision.
-            BigInteger nearest = value.setScale(0, RoundingMode.HALF_EVEN).toBigIntegerExact();
-            if (nearest.signum() == 0) return false;
-            int exponent = nearest.bitLength() - 1;
-            if (exponent >= 52 && value.compareTo(new BigDecimal(BigInteger.ONE.shiftLeft(52))) >= 0) return true;
-            BigDecimal delta = value.subtract(new BigDecimal(nearest));
-            int halfUlpPower = 53 - exponent + (delta.signum() < 0 && nearest.bitCount() == 1 ? 1 : 0);
-            BigDecimal halfUlp = BigDecimal.ONE.divide(new BigDecimal(BigInteger.ONE.shiftLeft(halfUlpPower)));
-            int comparison = delta.abs().compareTo(halfUlp);
-            return comparison < 0 || comparison == 0 && (exponent < 52 || !nearest.testBit(0));
-        }
-        double value = number.doubleValue();
-        return value == Math.floor(value);
-    }
-
-    private static int boundedSliceIndex(GbNumber number, int limit) {
-        if (number.kind() != GbNumber.Kind.INEXACT)
-            return number.exactValue().min(BigDecimal.valueOf(limit)).setScale(0, RoundingMode.HALF_EVEN).intValueExact();
-        double value = number.doubleValue();
-        return value >= 0x1p64 ? 0 : (int) Math.min(limit, value);
+        return new Raw(GbOps.byteSlice(bytes, offset, length, site));
     }
 
     public static SourceValue sourceValue(Source src, List<Field> layout, int record, String concept) {
@@ -389,6 +375,10 @@ public final class Finio {
     public record ReadField(String status, Object value, Raw raw, String reason, SourceValue source) {}
 
     public static ReadField readField(Source source, List<Field> layout, int record, String concept, String kind) {
+        return readField((Object) source, layout, record, concept, kind);
+    }
+
+    public static ReadField readField(Object source, Object layout, Object record, Object concept, Object kind) {
         SourceValue sv = sourceValue(source, layout, record, concept);
         byte[] bytes = sv.raw.bytes;
         int lo = 0, hi = bytes.length;
@@ -396,8 +386,9 @@ public final class Finio {
         while (hi > lo && whitespace(bytes[hi - 1])) hi--;
         if (lo == hi) return new ReadField("unknown", UNKNOWN, sv.raw, null, sv);
         var body = new Raw(Arrays.copyOfRange(bytes, lo, hi));
-        if (kind.equals("text")) return new ReadField("ok", body, sv.raw, null, sv);
-        if (!kind.equals("digits")) throw failAt("finio.read_field", "unknown field kind '" + kind + "'", 457, 5);
+        if (test(EQ, kind, "text", 434, 13, 434, 5)) return new ReadField("ok", body, sv.raw, null, sv);
+        if (!test(EQ, kind, "digits", 437, 13, 437, 5))
+            throw failAt("finio.read_field", "unknown field kind '" + GbPrint.format(kind) + "'", 457, 5);
         for (int i = lo; i < hi; i++) if (bytes[i] < '0' || bytes[i] > '9') {
             return new ReadField("invalid", UNKNOWN, sv.raw,
                     "expected digits; byte " + (i - lo) + " of the trimmed field is " + Byte.toUnsignedInt(bytes[i]), sv);
@@ -646,7 +637,7 @@ public final class Finio {
     private static Document document(Map<String, Object> value) {
         var src = (Map<?, ?>) value.get("source");
         @SuppressWarnings("unchecked") var records = (List<Raw>) src.get("records");
-        @SuppressWarnings("unchecked") var offsets = (List<Integer>) src.get("offsets");
+        var offsets = (List<?>) src.get("offsets");
         @SuppressWarnings("unchecked") var terminators = (List<Raw>) src.get("terminators");
         var source = new Source((Raw) src.get("text"), records, offsets, terminators, (String) src.get("framing"),
                 src.get("record_length"), src.get("record_terminator"), src.get("format"), src.get("revision"), src.get("origin"));

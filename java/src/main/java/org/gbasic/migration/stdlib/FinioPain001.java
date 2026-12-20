@@ -290,10 +290,6 @@ public final class FinioPain001 {
                 .withDocuments(FinioPain001::validateDoc, FinioPain001::writeDoc, FinioPain001::classifyWrite));
     }
 
-    private static int index(Object value) {
-        return (int) GbOps.number(value).doubleValue();
-    }
-
     private static Object fieldAt(Object records, Object index, int line, int subscript, int field) {
         return GbOps.field(GbOps.index(records, index, painSite(line, subscript)), "fields",
                 painSite(line, field), painSite(line, 9));

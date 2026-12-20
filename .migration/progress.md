@@ -854,3 +854,32 @@ all matched in single-call processes with native errors uncaught: 64/64
 per chunk, including all 11 cases that emitted a warning. Comparison
 included stdout, stderr, status, and terminal diagnostic code where
 present. No new parity fixes were needed.
+
+### F7/F8 re-audit follow-up
+
+The [latest PR #70 bundle](https://github.com/aaron-cog-gtm-gh-org/gbasic/tree/3ca89f64/docs/audit/wave-4-probes)
+reported seven unaccepted F7/F8 differences at `5130e810`. Native array
+reads and writes and `byte_slice` use the stored binary64 value for all
+number kinds, including exact integers. The preceding guards, offset sums
+and framing cursor arithmetic still operate on the original gBASIC
+numbers. Java now does the same: only array and byte access narrow the
+values; fixed framing retains its exact cursor between slices.
+
+The follow-up adds 370 isolated native captures (all 273 original captures
+unchanged). The boundary sweep includes the neighboring decimals on
+either side of binary64 rounding, inexact controls, integers around
+2^53 and 2^63, NaN, and infinities, with actual NACHA reads and writes.
+Positive wide/infinite widths for `coverage` and `render` (and positive
+wide coverage lengths) are not runnable on bounded fixtures: native
+allocates or iterates once per byte.
+
+| Probe set | Rows | Exact matches | Accepted W4-F4 | Unresolved |
+| --- | ---: | ---: | ---: | ---: |
+| Bulk | 9,744 | 9,743 | 1 | 0 |
+| Strict | 1,275 | 1,275 | 0 | 0 |
+| Focused | 130 | 129 | 1 | 0 |
+| Fresh | 1,140 | 1,139 | 1 | 0 |
+
+These sets overlap. Native was run one call per process with uncaught
+errors; again, all 256 formerly unresolved cases matched. F4 is the same
+accepted exact-Money divergence in three sets, not three distinct cases.
