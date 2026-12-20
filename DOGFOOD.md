@@ -14767,3 +14767,9 @@ fumble"), so each mistake below is a finding about where a newcomer trips.
 - **Severity:** low
 - **What:** With `m{USD}= "0.000001"`, native `money.text(m * 9007199254740993)` returns `9007199254.740992`. Multiplication takes the scalar's cached binary64 value despite its exact tag.
 - **Workaround:** The standalone Java port retains exact fixed-point multiplication and deliberately returns `9007199254.740993`. The migration conventions document and the Java tests pin that divergence.
+
+## 2026-12-20 — Codex — while: comparing Finance Money operator refusals
+- **Type:** language-surprise
+- **Severity:** medium
+- **What:** With `m{USD}= "300.00"`, native `m / 9223372036854775806` refuses with `money value is out of range`: the cached binary64 scalar rounds to 2^63. A factor of that size also refuses when multiplied by zero Money.
+- **Workaround:** Check the native scalar and operator before calculating a successful result with exact Java Money arithmetic.

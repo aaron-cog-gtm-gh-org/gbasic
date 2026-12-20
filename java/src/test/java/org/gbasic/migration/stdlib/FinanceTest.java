@@ -101,6 +101,54 @@ class FinanceTest {
     }
 
     @Test
+    void moneyDivisionChecksTheNativeFactorBeforeTheExactCalculation() {
+        var principal = usd("250000");
+        var payment = usd("-100");
+        for (String rate : List.of("0.00000000000000001", "-0.00000000000000001", "0.0000000000000001")) {
+            assertLocated("117:59: division by zero", () -> Finance.pmt(GbNumber.parse(rate), 12, principal));
+        }
+        var tiny = GbNumber.parse("0.00000000000000001");
+        assertLocated("117:59: division by zero", () -> Finance.pmt(tiny, 12, principal, 0, "begin"));
+        assertLocated("117:59: division by zero", () -> Finance.schedule(tiny, 12, principal));
+        assertLocated("127:42: division by zero", () -> Finance.pv(GbNumber.parse("-0.99"), 10, payment));
+        assertLocated("127:42: money value is out of range", () -> Finance.pv(GbNumber.parse("1e19"), 1, payment));
+        assertLocated("431:32: money value is out of range", () -> Finance.npv(GbNumber.parse("1e19"), List.of(principal)));
+        assertLocated("117:59: money value is out of range", () -> Finance.pmt(0, Long.MAX_VALUE, principal));
+
+        var cost = usd("1000");
+        var salvage = usd("200");
+        assertLocated("692:33: money value is out of range", () -> Finance.sln(cost, salvage, Long.MAX_VALUE - 1));
+        assertLocated("692:33: money value is out of range", () -> Finance.sln(cost, salvage, Long.MAX_VALUE));
+        assertEquals(usd("0"), Finance.sln(cost, salvage, 0x4000_0000_0000_0000L));
+        var flows = List.of(usd("-1000"), usd("300"));
+        var dates = List.of(GbDateTime.parseCivil("2026-01-01"), GbDateTime.parseCivil("2500-01-01"));
+        assertLocated("629:40: money value is out of range", () -> Finance.xnpv(GbNumber.parse("0.1"), flows, dates));
+    }
+
+    @Test
+    void moneyMultiplicationChecksTheNativeFactorInEvaluationOrder() {
+        var payment = usd("-100");
+        assertLocated("141:26: money value is out of range", () -> Finance.fv(GbNumber.parse("0.005"), 10000, payment));
+        assertLocated("141:58: money value is out of range", () -> Finance.fv(0, Long.MAX_VALUE, payment));
+        var start = GbDateTime.parseCivil("2026-01-01");
+        var end = GbDateTime.parseCivil("2027-01-01");
+        assertLocated("413:24: money value is out of range",
+                () -> Finance.accrue(usd("0"), GbNumber.parse("1e19"), start, end, "actual/365"));
+        assertLocated("722:27: money value is out of range",
+                () -> Finance.ddb(usd("5000000000000"), usd("0"), 1, 1));
+    }
+
+    @Test
+    void successfulMoneySolvesKeepExactTinyRateFactors() {
+        var payment = usd("-100");
+        assertEquals("1200.00", Finance.fv(GbNumber.parse("0.00000000000000001"), 12, payment).toString());
+        assertEquals("1200.00", Finance.fv(GbNumber.parse("0.0000000000000001"), 12, payment).toString());
+        var near = GbNumber.parse("0.0000000000000002");
+        assertEquals("1200.00", Finance.pv(near, 12, payment).toString());
+        assertEquals("-20833.33", Finance.pmt(near, 12, usd("250000")).toString());
+    }
+
+    @Test
     void errorsCarryNativeSourceLocations() {
         var rate = assertThrows(GbError.class, () -> Finance.pmt(-1, 1, usd("0.01")));
         assertEquals("stdlib/finance.bas:38:13: finance.pmt needs a period rate above -100%",
