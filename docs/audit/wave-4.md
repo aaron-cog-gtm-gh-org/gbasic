@@ -1,6 +1,8 @@
 # Wave 4 independent parity audit
 
-**Verdict: FAIL** at `75cd7ff1b381e3fb5aba55a73e5fb3fd8f74683f` on `devin/1797735878-java-migration` (PRs #66–#69). All 21 example programs match their goldens, but independent probes found differences in FINIO framing, field extraction, and registry validation. The audit made no implementation or test changes.
+**Final verdict: FAIL** at `5130e8108e531742ef98f2fdd8a9bed556d75ffe`. All 21 example programs still match, but fresh probes found unaccepted differences in exact-decimal FINIO indexing and framing. See the [re-audit](#re-audit-at-5130e810) below. The audit made no implementation or test changes.
+
+**Original verdict: FAIL** at `75cd7ff1b381e3fb5aba55a73e5fb3fd8f74683f` on `devin/1797735878-java-migration` (PRs #66–#69). All 21 example programs matched their goldens, but independent probes found differences in FINIO framing, field extraction, and registry validation. The original results are retained below.
 
 ## Method and evidence
 
@@ -81,3 +83,55 @@ At rate `9007199254740993`, four periods, USD `-25.000001` payment and USD zero 
 - No malformed-file cross-product over every adapter, every option or every write path; no general round-trip byte comparison for the mutated files. Some API success assertions compare selected fields only. `Finio.Raw.toString()` uses ordinary UTF-8 decoding rather than the driver's byte-preserving projection; these probes do not establish byte parity for each application path that calls `toString()` on malformed input.
 - Broad trapped batches do not establish untrapped stderr or exit parity for every case. Warnings in 256 broad rows remain unresolved. No guarantee of behavior on other native architectures or locales.
 - No full native gate rerun; pre-existing gate failures are recorded in `.migration/progress.md`. No separate full earlier-wave CLI sweep beyond what Maven exercises.
+
+## Re-audit at `5130e810`
+
+Merged the migration tip into PR #70's branch in signed merge `0ed4679d`. Rebuilt with `make` and reran all 21 programs: **21/21** matched native stdout, full stderr and exit status and both stdout streams matched their checked-in goldens. `git diff --name-status 4554ab36..5130e810 -- '*.bas' '*.gb' '*.gbas' '*.out'` returned no paths. The fix range `75cd7ff1..5130e810` added `Wave4AuditMatrixTest.java` and its native TSV and did not modify any existing Java test or test resource. The added matrix checks status, stdout, raw stderr, and diagnostic code, source, line, column and message on errors; the F4 row explicitly pins both outputs rather than ignoring the difference.
+
+```text
+$ cd java && mvn -B verify
+[INFO] Tests run: 26533, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+```
+
+### Probe replay and fix status
+
+Replayed the [retained bundle and fresh probes](wave-4-probes/README.md#re-audit-at-5130e810) with one untrapped native process per call (plus a separate single-call diagnostic capture for failures). Compared raw streams and status with the Java driver and checked diagnostic codes, normalizing only the generated caller filename in stderr. The strict rows repeat a subset of bulk; focused and fresh can also repeat inputs. Differences include the accepted F4 divergence.
+
+| Probe set | Rows | Match | Differ | Of which accepted (F4) | Unresolved |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Bulk | 9,744 | 9,743 | 1 | 1 | 0 |
+| Strict | 1,275 | 1,275 | 0 | 0 | 0 |
+| Focused | 130 | 129 | 1 | 1 | 0 |
+| Fresh | 1,140 | 1,132 | 8 | 1 | 0 |
+
+All 256 previously unresolved rows now have individual native results. The seven unaccepted differences are all in the fresh set (three F7 and four F8).
+
+| Finding | Re-audit result |
+| --- | --- |
+| F1 | Original NaN slice length and fixed-framing cases match. Fresh NaN and infinity probes also match; see F8 for a separate exact-decimal framing issue. |
+| F2 | Original validation and diagnostics match. All 204 new registry calls match, including numeric and boolean permission values, absent, unknown, nothing, Money, non-record inputs to the entry validator, and three entry states. |
+| F3 | Original ordered fallback record matches, as do five fresh adapter classifications. |
+| F4 | Accepted in [`.migration/progress.md`](../../.migration/progress.md). Still native `17650551237.528869` vs Java `17650551237.528871`, both exit 0 with empty stderr. |
+| F5 | The nine fresh overflowing calls (three each of `pv`, `pmt`, `fv`) each emit `[2112]` in both engines. Native runs separately; Java makes the calls in one JVM in separate `GbWarnings.inNewRun` scopes. Three non-overflowing controls emit no warning. |
+| F6 | Original source-level exact-to-binary64 narrowing removed on the reviewed Java paths; bounded wide probes did not show large-index corruption. The new F7 and F8 differences mean that exact conversion alone does not establish native parity. |
+
+**F6 code review.** `Finio.sliceSource` uses `wholeSliceNumber` and `boundedSliceIndex`: exact inputs are checked and bounded with integer/decimal arithmetic before conversion to a bounded byte index; the binary64 path is for inexact numbers. `Finio.openText` shares the slicing helpers but steps its cursor by integer bytes consumed; native steps by the original numeric `take`. `Finio.coverage` indexes marks through `GbOps.arrayIndex`. `FinioNacha.setField` uses `GbOps.index` for the record read and `GbOps.arrayIndex` for the replacement. For exact inputs, `arrayIndex` truncates the decimal, verifies the range, then narrows to an int; native indexes the binary64 representation with a C integer cast. Fresh cases include exact and inexact values at or above 2^53 and provenance base offsets on small sources. They exercise bounds and diagnoses, not indexing into a physically large file or list.
+
+### W4-F7 — MEDIUM — Exact-decimal index selects a different record or byte
+
+Use `0.999999999999999945` as the record selector in `finio.source_value({records:["αbcdef","uvwxyz"],offsets:[13,21],format:"test",revision:"audit"},[{concept:"x",offset:1,length:3}],0.999999999999999945,"x")`. Native returns raw `vwx` at byte offset 22; Java selects the first record and returns bytes `b1 62 63` (hex) at offset 14. Both exit 0. Native evaluates the index from its binary64 representation, which rounds this input to 1 before the integer cast. Java's `GbOps.arrayIndex` truncates the exact decimal to 0. The same mechanism changes the gaps returned by `finio.coverage([{offset:0.999999999999999945,length:1}],4)` and the record kind reported by `finio_nacha.set_field` on the payroll fixture (native `batch_header`, Java `file_header`). The adjacent control `0.999999999999999944` matches for these calls.
+
+Sites: `src/eval.c:50187–50189`, `stdlib/finio.bas:389,394,1075`, and `stdlib/finio_nacha.bas:1042`; Java `runtime/GbOps.java:154–161`, `stdlib/Finio.java:284,288,837`, and `stdlib/FinioNacha.java:970` (paths under `java/src/main/java/org/gbasic/migration/`).
+
+### W4-F8 — MEDIUM — Exact fractional widths advance the native and Java framing cursors differently
+
+Print the records from `finio.open_text("αbcdef",{format:"test",revision:"audit",framing:"fixed",record_length:1.000000000000000111})`. Native exits 1 with code 1003 at `stdlib/finio.bas:72:13` (`byte_slice: the start and count must be whole numbers`); Java exits 0 and returns seven one-byte records. The width initially rounds to 1 for the native slice, but native adds the exact `take` to its cursor; the fourth start is `3.000000000000000333`, which reaches `byte_slice` as a non-whole binary64 value. Java advances by the integer slice length and does not encounter that start. At width `0.999999999999999945`, native similarly refuses its fractional final remainder, while Java stops at the end of the byte array. The `finio.read_text` and `finio.read_file` NACHA probes with width `1.000000000000000111` reproduce the same difference through both read paths. Positive integer width 2 matches.
+
+Sites: `stdlib/finio.bas:63–75` and `java/src/main/java/org/gbasic/migration/stdlib/Finio.java:90–98,118`.
+
+### Remaining untested gaps
+
+- No exhaustive nested fields, type combinations, adapter × malformed file × option/write cross-product, or behavior on other locales and architectures. Some success probes project only selected result fields; this is not a complete round-trip audit.
+- No huge materialized arrays or files at or above 2^53, no positive infinite or resource-prohibitive `coverage` widths, and no huge `Credit.observe` terms. Wide source/index probes are on bounded fixtures; positive wide coverage lengths may require an impractically long native loop. This is not exhaustive coverage of every numeric combination in every FINIO path.
+- No full Finance API sweep, full native gate rerun, or separate earlier-wave CLI sweep; the known native gate failures remain documented in `.migration/progress.md`. Warning replay covers scoped logical runs, not every embedding or concurrent use of the runtime.

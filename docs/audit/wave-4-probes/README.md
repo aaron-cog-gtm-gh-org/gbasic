@@ -1,5 +1,26 @@
 # Wave 4 probe evidence
 
+## Re-audit at `5130e810`
+
+The captures under [`reaudit-5130e810/`](reaudit-5130e810/) are the independent re-audit. The archives at the top level are the original evidence and remain unchanged. The [audit report](../wave-4.md) gives the final counts, findings and gaps.
+
+The four new archives each contain JSON Lines with `basic` and `java_expression` inputs, `native` and `java` results, and a row `status`. Streams are Base64-encoded raw bytes; unsuccessful native calls also carry the terminal structured diagnostic from a separate single-call process. **All** re-audit native results use a separate untrapped process per row, including the strict subset, which runs again independently of bulk. The Java driver uses a fresh warning-run scope per row and shares the bulk Java captures for the strict subset. For comparison, the generated native and Java caller filenames are normalized to `<PROBE>.bas`; stdout and all other stderr bytes and frames are compared as captured. A differing row carries its finding and, for F4, `accepted: true`.
+
+To reproduce the re-audit from a checkout containing the audited sources and this directory, run `make` at repository root and `(cd java && mvn -B verify)`. Then:
+
+```sh
+export PYTHONDONTWRITEBYTECODE=1
+export WAVE4_WORK="$HOME/wave4-final-reproduction"  # use a fresh scratch path
+PROBES=docs/audit/wave-4-probes
+python3 "$PROBES/reaudit.py" native bulk strict focused fresh
+python3 "$PROBES/reaudit.py" java bulk focused fresh
+python3 "$PROBES/reaudit.py" collect bulk strict focused fresh --output "$WAVE4_WORK/bundle"
+```
+
+`reaudit.py` reuses the exact archived BASIC and Java inputs (updating only scratch paths) and malformed file bytes. `fresh.py` generates the additional cases independently of the implementation's committed matrix. `WAVE4_JOBS` controls concurrency (default 8); it does not batch multiple BASIC calls into one process.
+
+## Historical audit at `75cd7ff1`
+
 These are the retained inputs and captures behind the [Wave 4 audit](../wave-4.md) at `75cd7ff1b381e3fb5aba55a73e5fb3fd8f74683f`. They are independent of the committed native test matrices. The three sets overlap: the strict set reruns a subset of bulk on native without an error trap; the focused set has its own IDs and repeats some inputs.
 
 | Capture archive | Rows | Match | Differ | Unresolved |
