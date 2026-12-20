@@ -137,7 +137,7 @@ class Wave301AutomationLabTest {
         var result = Example08WhatPrice.estimate(dec("-1.15"));
         assertEquals(false, result.get("defined"));
         assertSame(UNKNOWN, result.get("recommended"));
-        assertEquals("60.7", rounded(result.get("point_estimate_would_say"), 2));
+        assertEquals("60.700222053018145", text(result.get("point_estimate_would_say")));
         assertEquals("the parameter interval reaches -0.9977, where this model is undefined, so there is no quantity"
                 + " to recommend. A point estimate would have answered 60.7 with a straight face", result.get("why"));
     }
