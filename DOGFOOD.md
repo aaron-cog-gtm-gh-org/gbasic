@@ -14779,3 +14779,9 @@ fumble"), so each mistake below is a finding about where a newcomer trips.
 - **Severity:** low
 - **What:** Parsing empty FY2025 HTML immediately after the tracked FY2024 filing reports libxml2's previous `Tag ix:nonfraction invalid` error, not the empty-input error.
 - **Workaround:** Use valid synthetic FY2024 HTML to isolate the empty-input behavior. Record the tracked-fixture diagnostic difference separately.
+
+## 2026-12-20 — Codex — while: probing the credit cookbook percentage format
+- **Type:** language-surprise
+- **Severity:** low
+- **What:** On x86-64 Ubuntu, `round(9223372036854775808 * 100, 1)` prints `-9.223372036854776e+17`: the native binary64 round scales by ten then converts to a signed 64-bit integer even when it no longer fits. Using the exact integer one smaller produces the same result after warning 2112 on the multiplication.
+- **Workaround:** Match the measured out-of-range round in these two Java percentage formatters without changing the shared round behavior for other ports.
