@@ -25,6 +25,81 @@ class FinanceTest {
         assertEquals(expected, value.toString());
     }
 
+    private static void assertLocated(String expected, Runnable operation) {
+        var failure = assertThrows(GbError.class, operation::run);
+        assertEquals("stdlib/finance.bas:" + expected,
+                failure.source() + ":" + failure.line() + ":" + failure.column() + ": " + failure.getMessage());
+    }
+
+    @Test
+    void widePeriodsUseNativeNumbersAndMoneyRefusals() {
+        long wide = 2_147_483_648L;
+        var annual = GbNumber.parse("0.12");
+        var rate = GbNumber.parse("0.005");
+        var principal = usd("250000");
+        var payment = usd("-1498.88");
+        var cost = usd("1000");
+        var salvage = usd("200");
+        assertInexact("5.587935450294956e-11", Finance.periodic(annual, wide - 1));
+        assertInexact("5.587935447692871e-11", Finance.periodic(annual, wide));
+        assertInexact("1.3322676295501878e-17", Finance.periodic(annual, 9_007_199_254_740_993L));
+        assertInexact("1.2e-21", Finance.periodic(annual, GbNumber.parse("1e20")));
+        assertInexact("0.12749672254382816", Finance.effective(annual, wide));
+        assertInexact("0.11332845687866211", Finance.nominal(annual, wide));
+        assertInexact("10", Finance.rate(wide, payment, principal));
+        assertEquals(usd("0"), Finance.sln(cost, salvage, wide));
+        assertEquals(usd("0.000001"), Finance.syd(cost, salvage, wide, 1));
+        assertEquals(usd("0.000001"), Finance.ddb(cost, salvage, wide, 1));
+        assertLocated("700:13: finance.syd: the period is past the asset's life",
+                () -> Finance.syd(cost, salvage, wide, wide + 1));
+        assertLocated("117:26: money scale factor is not a number", () -> Finance.pmt(rate, wide, principal));
+        assertLocated("127:26: money scale factor is not a number", () -> Finance.pv(rate, wide, payment));
+        assertLocated("141:26: money scale factor is not a number", () -> Finance.fv(rate, wide, 0, principal));
+        assertLocated("117:26: money scale factor is not a number", () -> Finance.schedule(rate, wide, principal));
+        var negative = GbNumber.parse("-0.005");
+        assertEquals(usd("0"), Finance.pmt(negative, wide, principal));
+        assertEquals(usd("0"), Finance.fv(negative, wide, 0, principal));
+        assertLocated("127:42: division by zero", () -> Finance.pv(negative, wide, payment));
+    }
+
+    @Test
+    void rejectsZeroBinaryDivisorsButKeepsNativeNonfiniteResults() {
+        var tiny = GbNumber.parse("0.00000000000000001");
+        var principal = usd("250000");
+        assertLocated("166:35: division by zero", () -> Finance.nper(tiny, usd("-1498.88"), principal));
+        var amounts = List.of(usd("1000"), usd("200"));
+        var dates = List.of(GbDateTime.parseCivil("2000-01-01"), GbDateTime.parseCivil("2100-01-01"));
+        assertLocated("487:37: division by zero", () -> Finance.xirr(amounts, dates));
+        assertLocated("629:40: division by zero",
+                () -> Finance.xnpv(GbNumber.parse("-0.99999999999999999"), amounts, dates));
+        assertLocated("431:32: money scale factor is not a number",
+                () -> Finance.npv(GbNumber.parse("1e309"), List.of(principal)));
+        assertInexact("inf", Finance.fromContinuous(1000));
+        assertInexact("inf", Finance.effective(GbNumber.parse("1e308"), 2));
+    }
+
+    @Test
+    void wideSydWarnsAtNativeIntegerOverflowSites() {
+        var stderr = new ByteArrayOutputStream();
+        var original = System.err;
+        try (var capture = new PrintStream(stderr, true, StandardCharsets.UTF_8)) {
+            System.setErr(capture);
+            assertEquals(usd("0"), Finance.syd(usd("1000"), usd("200"), 9_007_199_254_740_993L, 1));
+            assertEquals(usd("0"), Finance.syd(usd("1000"), usd("200"), Long.MAX_VALUE, 1));
+        } finally {
+            System.setErr(original);
+        }
+        String tail = " of two exact integers does not fit a whole number the runtime can hold,"
+                + " so the answer is approximate from here on at stdlib/finance.bas:705:";
+        assertEquals("warning: this product" + tail + "23 [2112]\n" + "warning: this sum" + tail + "31 [2112]\n",
+                stderr.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void presentValueRetainsTinyExactRateForMoney() {
+        assertEquals(usd("1200"), Finance.pv(GbNumber.parse("0.00000000000000001"), 12, usd("-100")));
+    }
+
     @Test
     void errorsCarryNativeSourceLocations() {
         var rate = assertThrows(GbError.class, () -> Finance.pmt(-1, 1, usd("0.01")));

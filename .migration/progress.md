@@ -655,6 +655,21 @@ The native final-rollup gate remains open.
   Java intentionally preserves decimal Money arithmetic rather than collapsing
   the below-tie rate into the tie. See [the Finance spec](../docs/specs/finance.md).
 
+- **W1-F8 — Intentional divergence, exact present value:** For
+  `finance.pv(0.00000000000000001, 12, USD -100.00)`, native prints `0.00`
+  because binary64 rounds the growth base to 1 and collapses the annuity
+  factor to zero. Java computes the factor in decimal and prints `1200.00`.
+  Both exit 0 with empty stderr.
+
+- **W1-F7 — Accepted divergence, last-ulp transcendental rounding:** Standalone
+  Java retains `Math.exp` for raw `Fake.lognormal`: on a 3,065-draw comparison
+  with glibc, it differed in 8 results, while `StrictMath.exp` differed in 287.
+  E.g. `fake.lognormal(14, 0, 250, 1.25)` printed native `579.1674954986305`
+  and Java `579.1674954986304`. Both implementations' stderr and exit status
+  matched. This allowance also covers last-ulp rounding from other Java
+  binary64 transcendentals (such as Finance's `Math.pow` and `Math.log`),
+  not different diagnostics or decimal Money results.
+
 - **Known gap — ARI discovery regex diagnostics (PR #43):** The Java port
   translates the tested classes of regex compilation errors to native PCRE2
   wording. Unmapped errors may still differ in wording or reported position,
