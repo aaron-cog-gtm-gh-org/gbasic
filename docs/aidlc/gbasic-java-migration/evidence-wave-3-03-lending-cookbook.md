@@ -4,8 +4,8 @@
 
 - Ticket: `gbasic-java-migration`; [approved plan](plan.md), 2026-12-20.
 - Branch: `devin/java-migration-wave-3-03-lending-cookbook`; initial implementation commit `1bc87ef6e588b95cd3206513094adaf9355e785c`. The same branch also contains the requested public `Lending.apply` follow-up.
-- Base: `devin/1797735878-java-migration` at `7e47ca6094b184a3f6883b952525b7965594aa81`, the Wave 2 closeout. The final pre-check fetch and merge found the feature branch already current with that tip.
-- Seven standalone Java 17 entry points under `org.gbasic.migration.examples.lending_cookbook`. Reuse `Lending` and `Accounting`. The follow-up preserves public signatures and corrects three event cases in `Lending`; the cookbook callers still use ordinary Money amounts. No original source or golden changes, new runtime dependencies, adapters, persistence, or external services.
+- Base: `devin/1797735878-java-migration`, initially at Wave 2 closeout `7e47ca6094b184a3f6883b952525b7965594aa81`. Signed merge `8ad0246e` incorporates `1aca24b6`, still the base tip at the final fetch.
+- Seven standalone Java 17 entry points under `org.gbasic.migration.examples.lending_cookbook`. Reuse `Lending` and `Accounting`. The Lending follow-up retains typed entry points and adds general-value overloads. No original source or golden changes, new runtime dependencies, adapters, persistence, or external services.
 
 ## Verification
 
@@ -14,7 +14,7 @@
 | Native build | `make -j4` built `gbasic`; `make -j4 dev` also completed, including the docs gate. Required Ubuntu development packages were present. |
 | `./tests/run_lending_cookbook.sh` | `run_lending_cookbook: PASS=21 SKIP=0` |
 | `./tests/run_lending.sh` | `run_lending: 14 checks, 0 failed`; Valgrind tier skipped (not installed). |
-| `cd java && mvn -B verify` | `Tests run: 1616, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS` after merging `1aca24b6`. Includes 13 `LendingCookbookTest`, 47 `LendingEventParityTest`, eight existing `LendingTest`, and 10 `Wave2AuditRefusalsTest` cases. |
+| `cd java && mvn -B verify` | `Tests run: 4102, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`. Includes all 2,481 generated Lending cases. |
 | JaCoCo (initial batch and first follow-up) | Seven cookbook classes: 211/222 lines (95.0%), 26/40 branch outcomes (65.0%). First Lending follow-up: 38/39 changed executable lines (97.4%). The coverage tool reported no `.aidlc/config.yml`; measured line coverage exceeds the plan's default 80% threshold. |
 | Data handling | `data-handling scan: clean (base origin/devin/1797735878-java-migration)`. Fixtures are synthetic amounts/dates and sample account codes only. |
 | Security | Manual review: no dependency, network, persistence, process-launch, credential, or external input handling change in production code. No configured Snyk MCP or installed Snyk, Semgrep, or Gitleaks CLI; no automated security scan result. |
@@ -200,9 +200,34 @@ compare_matrix matrix_after_unknown_fee fee string &&
 compare_matrix matrix_after_unknown_fee fee nothing
 ```
 
+### Generated public-API field matrix (PR #58 follow-up)
+
+Lending uses PR #61's shared runtime `GbOps`. Commit `89c0e7f6` imports only that file verbatim from `fd265e2e` (present in PR #61 at `4299f554`), without bringing in Credit or Deposits changes. The extensions are additive; the earlier methods remain intact and there is no parallel helper.
+
+The additive API consists of `Site`, `Comparison`, `Arithmetic`, `type`, `field`, `index`, `condition`, `count`, `compare`, `arithmetic`, `floor`, and `number`. Lending uses these entry points rather than the older paths with known defects: string concatenation runs before unknown propagation, an array indexed by a string names both the array and expected numeric index, and a Money/number refusal names the actual currency. The legacy entry points are unchanged for reconciliation with PR #61.
+
+From the checkout root with the native interpreter built:
+
+```sh
+python3 tools/gen_lending_apply_matrix.py
+(cd java && mvn -B -Dtest=LendingApplyMatrixTest test)
+```
+
+The generator sweeps all 11 public Lending functions. It varies arguments as well as fields inside loan records, event rows, chart and account-role records, and the nested chart account. The apply/payoff sweep also covers empty, fee, payment and daily-simple folds and rate changes followed by accrual. Values cover missing, nothing, unknown, text, exact integer, exact decimal, binary64, USD and EUR Money, array, record, date, boolean, duration and wide literals at or above 2^53, 2^63 and 2^64. The capture contains **2,481 cases: 1,118 successes and 1,363 refusals**. JUnit compares stdout including state, history and payoff, stderr, exit status and each diagnostic field. Only the generated caller's temporary filename is normalized. The run had **0 mismatches and 0 raw Java exceptions**.
+
+| Reviewer probe | Native result |
+|---|---|
+| Money kind | 1003, `lending.bas:254:21`: `money comparison requires money values` |
+| Array fee | 1003, `lending.bas:258:47`: `cannot use '+' between money and array` |
+| EUR fee against USD dues | 1003, `lending.bas:258:47`: `cannot add money in different currencies (USD and EUR)` |
+| EUR payment against USD dues | 1003, `lending.bas:222:14`: `cannot order money in different currencies (EUR and USD)` |
+| Numeric principal 100, no events | Exit 0; balance 100, accrued 0, fees due 0 |
+| `opened: nothing`, numeric row | 1003, `lending.bas:243:28`: `indexing expected array or record but got number` |
+| Text rate, later fee | 2000, `finance.bas:35:13`: `finance.periodic expects the period rate as a number (0.05 is 5%)` |
+
 ## Remaining gaps and rollback
 
-No known differences remain in the requested event cases. There are no deferred programs or unrun adapter branches in this batch; no intentional Money divergence is introduced.
+The generated matrix varies one field at a time; it is not an exhaustive combination of malformed fields and event sequences. Wide schedule terms use a refusing principal to avoid generating quadrillions of installments, so the sweep does not check successful materialization of those schedules. There are no deferred programs or unrun adapter branches in this batch; no intentional Money divergence is introduced.
 
 Reviewed Java callers of `Lending.apply`, `payoff` and `entries`: production call sites are these fixed-input cookbook examples. Their event amounts remain Money and their seven original subprocess outputs are unchanged. The central servicing API also continues to return Money for ordinary fee states.
 
