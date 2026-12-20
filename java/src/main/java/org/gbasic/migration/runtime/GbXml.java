@@ -39,8 +39,24 @@ public final class GbXml {
         return GbHtml.parse(html);
     }
 
+    public static final class HtmlSession {
+        private String lastError;
+
+        public LinkedHashMap<String, Object> parse(String html) {
+            return GbHtml.parse(html, lastError, message -> lastError = message);
+        }
+
+        public LinkedHashMap<String, Object> parseBytes(byte[] html) {
+            return parse(decodeHtmlBytes(html));
+        }
+    }
+
     /** Parse file-backed HTML using only meta charset and Content-Type declarations. */
     public static LinkedHashMap<String, Object> parseHtmlBytes(byte[] html) {
+        return parseHtml(decodeHtmlBytes(html));
+    }
+
+    private static String decodeHtmlBytes(byte[] html) {
         String probe = new String(html, StandardCharsets.ISO_8859_1);
         int nul = probe.indexOf(0);
         if (nul >= 0) probe = probe.substring(0, nul);
@@ -51,9 +67,9 @@ public final class GbXml {
             var decoded = CharBuffer.allocate((int) Math.ceil(html.length * (double) decoder.maxCharsPerByte()));
             var result = decoder.decode(ByteBuffer.wrap(html), decoded, true);
             if (result.isUnderflow()) decoder.flush(decoded);
-            return parseHtml(decoded.flip().toString());
+            return decoded.flip().toString();
         }
-        return parseHtml(decodeHtmlUtf8(html));
+        return decodeHtmlUtf8(html);
     }
 
     private static Charset htmlCharset(String name) {
@@ -316,6 +332,18 @@ public final class GbXml {
             }
             throw new GbXmlException("xml: document has no root element");
         } catch (XMLStreamException e) {
+            String message = e.getMessage();
+            Location location = e.getLocation();
+            if (message != null && location != null) {
+                if (message.contains("Content is not allowed in prolog.")) {
+                    throw new GbXmlException("xml: Start tag expected, '<' not found (line " + location.getLineNumber()
+                            + ", column " + location.getColumnNumber() + ")", e);
+                }
+                if (message.contains("The markup in the document following the root element must be well-formed.")) {
+                    throw new GbXmlException("xml: Extra content at the end of the document (line " + location.getLineNumber()
+                            + ", column " + (location.getColumnNumber() - 1) + ")", e);
+                }
+            }
             throw translateStreamException(e, "xml: document is not well-formed");
         } finally {
             if (sr != null) {
@@ -354,7 +382,34 @@ public final class GbXml {
         boolean hasNonWsText = false;
 
         while (sr.hasNext()) {
-            int type = sr.next();
+            int type;
+            try {
+                type = sr.next();
+            } catch (XMLStreamException e) {
+                if (e.getLocation() != null && e.getMessage() != null
+                        && e.getMessage().contains("XML document structures must start and end within the same entity.")) {
+                    Location end = e.getLocation();
+                    throw new GbXmlException("xml: Premature end of data in tag " + qname + " line " + line
+                            + " (line " + end.getLineNumber() + ", column " + end.getColumnNumber() + ")", e);
+                }
+                if (e.getLocation() != null && e.getMessage() != null
+                        && e.getMessage().contains("must be terminated by the matching end-tag")) {
+                    Location end = e.getLocation();
+                    String[] lines = new String(bytes, StandardCharsets.UTF_8).split("\\r\\n|\\r|\\n", -1);
+                    int row = end.getLineNumber(), start = end.getColumnNumber() - 1;
+                    if (row > 0 && row <= lines.length && start >= 2 && start < lines[row - 1].length()) {
+                        String endLine = lines[row - 1];
+                        int close = endLine.indexOf('>', start);
+                        if (close > start && endLine.substring(start - 2, start).equals("</")) {
+                            String actual = endLine.substring(start, close).stripTrailing();
+                            throw new GbXmlException("xml: Opening and ending tag mismatch: " + qname + " line "
+                                    + line + " and " + actual + " (line " + row + ", column "
+                                    + (endLine.codePointCount(0, close + 1) + 1) + ")", e);
+                        }
+                    }
+                }
+                throw e;
+            }
             if (type == XMLStreamConstants.END_ELEMENT) {
                 if (textBuf != null) {
                     rawChildren.add(textBuf.toString());

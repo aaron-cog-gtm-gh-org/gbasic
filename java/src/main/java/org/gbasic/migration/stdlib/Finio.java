@@ -4,7 +4,9 @@ import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbRuntimeException;
 
 import java.io.IOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -45,12 +47,12 @@ public final class Finio {
         String framing = (String) options.getOrDefault("framing", "lines");
         int len = (int) options.getOrDefault("record_length", 0);
         Raw term = raw(options.getOrDefault("record_terminator", ""));
-        if (framing.equals("fixed") && len <= 0) throw fail(label, "framing 'fixed' requires a record_length greater than zero");
+        if (framing.equals("fixed") && len <= 0) throw failAt(label, "framing 'fixed' requires a record_length greater than zero", 64, 13);
         if (framing.equals("terminated") && term.bytes.length != 1) {
-            throw fail(label, "framing 'terminated' requires a one-byte record_terminator");
+            throw failAt(label, "framing 'terminated' requires a one-byte record_terminator", 88, 13);
         }
         if (!List.of("fixed", "terminated", "lines").contains(framing)) {
-            throw fail(label, "framing '" + framing + "' is not one of lines, fixed, terminated");
+            throw failAt(label, "framing '" + framing + "' is not one of lines, fixed, terminated", 122, 13);
         }
         var records = new ArrayList<Raw>(); var offsets = new ArrayList<Integer>(); var terms = new ArrayList<Raw>();
         byte[] bytes = raw.bytes;
@@ -320,7 +322,7 @@ public final class Finio {
 
     public static Adapter findAdapter(Registry registry, String id) {
         return registry.adapters.stream().filter(a -> a.id.equals(id)).findFirst().orElseThrow(
-                () -> fail("finio", "no adapter '" + id + "' in this registry -- it holds " + String.join(", ", registry.ids())));
+                () -> failAt("finio", "no adapter '" + id + "' in this registry -- it holds " + String.join(", ", registry.ids()), 738, 5));
     }
 
     public record Candidate(String adapter, Object revision, String classification, Object framing,
@@ -367,8 +369,10 @@ public final class Finio {
             }
         } else {
             var ident = identify(registry, text);
-            if (ident.classification.equals("unknown")) throw fail(label, "no registered adapter recognised this source -- the registry holds "
-                    + String.join(", ", registry.ids()) + ". Pin one with { adapter: ... } if you know what it is.");
+            if (ident.classification.equals("unknown")) throw new GbRuntimeException(2000,
+                    label + ": no registered adapter recognised this source -- the registry holds "
+                            + String.join(", ", registry.ids()) + ". Pin one with { adapter: ... } if you know what it is.",
+                    "stdlib/finio.bas", 827, 13);
             if (ident.classification.equals("ambiguous")) throw fail(label, ident.why + ". Pin one with { adapter: ... } -- a plausible reading is not chosen silently (Axiom 6).");
             var c = ident.candidates.get(0);
             chosen = findAdapter(registry, c.adapter);
@@ -389,7 +393,13 @@ public final class Finio {
         Source source = openText(text, Map.of("format", chosen.id, "revision", revision, "framing", framing == UNKNOWN ? "lines" : framing,
                 "record_length", len == UNKNOWN ? 0 : len, "record_terminator", term == UNKNOWN ? "" : term,
                 "origin", options.getOrDefault("origin", "")));
-        var body = chosen.read.apply(source, revision);
+        Map<String, Object> body;
+        try {
+            body = chosen.read.apply(source, revision);
+        } catch (GbRuntimeException e) {
+            if (e.source().isEmpty()) throw e;
+            throw e.addFrame(new GbRuntimeException.Frame("read_text", "finio", "stdlib/finio.bas", 875, 5));
+        }
         return new Document(chosen.id, revision, classification, List.copyOf(reasons), source, body.getOrDefault("records", List.of()),
                 body.getOrDefault("entities", Map.of()), body.getOrDefault("loss", List.of()), chosen.byteFidelity);
     }
@@ -397,7 +407,28 @@ public final class Finio {
     public static Document readFile(Registry registry, Path path, Map<String, Object> options) throws IOException {
         var merged = new LinkedHashMap<>(options);
         merged.putIfAbsent("origin", path.toString());
-        return readText(registry, new Raw(Files.readAllBytes(path)), merged);
+        return readText(registry, new Raw(readBytes(path)), merged);
+    }
+
+    public static final class ReadException extends IOException {
+        private ReadException(Path path, String reason, IOException cause) {
+            super("could not read file: " + path + " (" + reason + ")", cause);
+        }
+
+        public String source() { return "stdlib/finio.bas"; }
+        public int line() { return 896; }
+        public int column() { return 5; }
+    }
+
+    private static byte[] readBytes(Path path) throws IOException {
+        if (Files.isDirectory(path)) throw new ReadException(path, "Is a directory", null);
+        try {
+            return Files.readAllBytes(path);
+        } catch (NoSuchFileException ex) {
+            throw new ReadException(path, "No such file or directory", ex);
+        } catch (AccessDeniedException ex) {
+            throw new ReadException(path, "Permission denied", ex);
+        }
     }
 
     public static List<Map<String, Object>> validate(Registry registry, Document doc) {
@@ -514,7 +545,8 @@ public final class Finio {
     private static void check(Map<String, ?> record, String label, String fields) {
         List<String> known = List.of(fields.split(" "));
         for (String key : record.keySet()) {
-            if (!known.contains(key)) throw fail(label, "unknown field '" + key + "' (known: " + String.join(", ", known) + ")");
+            if (!known.contains(key))
+                throw failAt(label, "unknown field '" + key + "' (known: " + String.join(", ", known) + ")", 1187, 13);
         }
     }
 
@@ -528,4 +560,8 @@ public final class Finio {
     }
 
     private static IllegalArgumentException fail(String label, String message) { return new IllegalArgumentException(label + ": " + message); }
+
+    private static GbRuntimeException failAt(String label, String message, int line, int column) {
+        return new GbRuntimeException(2000, label + ": " + message, "stdlib/finio.bas", line, column);
+    }
 }

@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 import javax.swing.text.html.parser.DTD;
@@ -29,35 +30,43 @@ final class GbHtml {
     private static final Set<String> PARAGRAPH = Set.of("p");
     private static final Set<String> TABLE = Set.of("table");
     private static final Set<String> RAW_TEXT = Set.of("script", "style");
+    private static final Set<String> HTML4_ADDITIONS = Set.of("abbr", "acronym", "bdo", "button", "col", "colgroup",
+            "del", "fieldset", "iframe", "ins", "label", "legend", "object", "optgroup", "q", "tbody", "tfoot", "thead");
     private static final Pattern CONTENT_CHARSET = Pattern.compile(
             "(?:^|;)\\s*charset\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^;\\s]+))",
             Pattern.CASE_INSENSITIVE);
 
     private final String input;
+    private final Consumer<String> recoveredError;
     private final List<Frame> open = new ArrayList<>();
     private Frame root;
     private boolean hasHead;
     private boolean hasBody;
     private int next;
 
-    private GbHtml(String input) {
+    private GbHtml(String input, Consumer<String> recoveredError) {
         this.input = input;
+        this.recoveredError = recoveredError;
     }
 
     static LinkedHashMap<String, Object> parse(String html) {
+        return parse(html, null, null);
+    }
+
+    static LinkedHashMap<String, Object> parse(String html, String lastError, Consumer<String> recoveredError) {
         if (html == null) {
             throw new GbXmlException("xml.parse_html expects a string");
         }
         int nul = html.indexOf(0);
         String source = nul < 0 ? html : html.substring(0, nul);
         if (source.isEmpty()) {
-            throw new GbXmlException("xml: could not parse HTML");
+            throw new GbXmlException(lastError == null ? "xml: could not parse HTML" : lastError);
         }
-        return new GbHtml(source).parse();
+        return new GbHtml(source, recoveredError).parse();
     }
 
     static String metaCharset(String source) {
-        return new GbHtml(source).findMetaCharset();
+        return new GbHtml(source, null).findMetaCharset();
     }
 
     private String findMetaCharset() {
@@ -90,6 +99,8 @@ final class GbHtml {
     }
 
     private LinkedHashMap<String, Object> parse() {
+        String invalidTag = null;
+        int invalidOffset = -1;
         if (input.charAt(0) == '\uFEFF') {
             next++;
         }
@@ -112,9 +123,15 @@ final class GbHtml {
                 closeInScope(Set.of(name), Set.of());
             } else if (next + 1 < input.length() && asciiLetter(input.charAt(next + 1))) {
                 next++;
-                String name = localName(readName());
+                String tag = readName().toLowerCase(Locale.ROOT);
+                String name = localName(tag);
                 LinkedHashMap<String, Object> attributes = new LinkedHashMap<>();
                 boolean closed = readAttributes(attributes);
+                if (recoveredError != null && !Entities.TABLE.elementHash.containsKey(tag)
+                        && !HTML4_ADDITIONS.contains(tag)) {
+                    invalidTag = tag;
+                    invalidOffset = next > 0 && input.charAt(next - 1) == '>' ? next - (closed ? 2 : 1) : next;
+                }
                 startElement(name, attributes, closed);
                 if (!closed && RAW_TEXT.contains(name)) {
                     int end = rawTextEnd(name);
@@ -125,6 +142,13 @@ final class GbHtml {
                 next++;
                 text("<");
             }
+        }
+        if (invalidTag != null) {
+            int start = input.lastIndexOf('\n', invalidOffset - 1) + 1;
+            int line = 1;
+            for (int i = 0; i < start; i++) if (input.charAt(i) == '\n') line++;
+            int column = input.codePointCount(start, invalidOffset) + 1;
+            recoveredError.accept("xml: Tag " + invalidTag + " invalid (line " + line + ", column " + column + ")");
         }
         if (root == null) {
             throw new GbXmlException("xml: HTML document has no root element");
