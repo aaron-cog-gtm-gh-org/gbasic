@@ -1,5 +1,6 @@
 package org.gbasic.migration.runtime;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
@@ -11,6 +12,8 @@ final class XlsxFormatUtil {
 
     private static final LocalDate EPOCH_1900 = LocalDate.of(1899, 12, 30);
     private static final LocalDate EPOCH_1904 = LocalDate.of(1904, 1, 1);
+    private static final BigDecimal BD_MAX_SAFE_INT = BigDecimal.valueOf(9007199254740992L);
+    private static final BigDecimal BD_MIN_SAFE_INT = BigDecimal.valueOf(-9007199254740992L);
 
     private XlsxFormatUtil() {}
 
@@ -189,6 +192,49 @@ final class XlsxFormatUtil {
             return (long) d;
         }
         return d;
+    }
+
+    static BigDecimal tryParseDecimal(String s) {
+        if (s == null) {
+            return null;
+        }
+        String trimmed = s.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(trimmed);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    static String formatDecimal(BigDecimal bd) {
+        if (bd.signum() == 0) {
+            return "0";
+        }
+        return bd.stripTrailingZeros().toPlainString();
+    }
+
+    static Object normalizeNumeric(BigDecimal bd) {
+        if (bd.signum() == 0) {
+            return 0L;
+        }
+        BigDecimal norm = bd.stripTrailingZeros();
+        if (norm.scale() <= 0
+                && norm.compareTo(BD_MIN_SAFE_INT) >= 0
+                && norm.compareTo(BD_MAX_SAFE_INT) <= 0) {
+            return norm.longValueExact();
+        }
+        double d = norm.doubleValue();
+        if (Double.isFinite(d) && new BigDecimal(Double.toString(d)).compareTo(norm) == 0) {
+            return d;
+        }
+        try {
+            return GbNumber.parse(norm.toPlainString());
+        } catch (RuntimeException e) {
+            return d;
+        }
     }
 
     static boolean numDiffers15(double a, double b) {

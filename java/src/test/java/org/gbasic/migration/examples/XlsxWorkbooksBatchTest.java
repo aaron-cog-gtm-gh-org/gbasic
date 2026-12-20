@@ -268,4 +268,32 @@ class XlsxWorkbooksBatchTest {
         assertEquals("le", wb.evaluate("Edge", "B17"));
         assertEquals("ne", wb.evaluate("Edge", "B18"));
     }
+
+    @Test
+    void moneyAndDecimalSumUsesExactBigDecimal(@TempDir Path tmp) {
+        GbXlsx wb = GbXlsx.create("Money");
+        wb.set("Money", "A1", Money.of("USD", "0.10"));
+        wb.set("Money", "A2", Money.of("USD", "0.20"));
+        wb.setFormula("Money", "A3", "SUM(A1:A2)");
+        wb.setFormula("Money", "A4", "A1 + A2");
+        wb.setFormula("Money", "A5", "SUM(A1:A2) = 0.3");
+        wb.setFormula("Money", "A6", "A3 = 0.3");
+
+        assertEquals("0.3", GbPrint.format(wb.evaluate("Money", "A3")));
+        assertEquals("0.3", GbPrint.format(wb.evaluate("Money", "A4")));
+        assertEquals(true, wb.evaluate("Money", "A5"));
+
+        GbXlsx.RecalcResult r = wb.recalc();
+        assertEquals(4L, r.changed());
+        assertEquals(true, wb.evaluate("Money", "A6"));
+
+        Path out = tmp.resolve("money_sum.xlsx");
+        wb.save(out);
+        GbXlsx reopened = GbXlsx.open(out);
+        assertEquals("0.3", GbPrint.format(reopened.cell("Money", "A3").value()));
+        assertEquals("0.3", GbPrint.format(reopened.evaluate("Money", "A3")));
+        assertEquals(true, reopened.evaluate("Money", "A6"));
+        assertEquals(4L, reopened.check("Money").agree());
+        assertEquals(0L, reopened.check("Money").disagree());
+    }
 }

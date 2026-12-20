@@ -19,40 +19,58 @@ final class XlsxFormulaEngine {
         EMPTY, NUMBER, BOOLEAN, STRING, ERROR, RANGE
     }
 
-    record Val(ValKind kind, double num, boolean bool, String str, RangeRef range) {
-        static final Val EMPTY = new Val(ValKind.EMPTY, 0.0, false, "", null);
+    record Val(ValKind kind, double num, BigDecimal dec, boolean bool, String str, RangeRef range) {
+        static final Val EMPTY = new Val(ValKind.EMPTY, 0.0, null, false, "", null);
 
         static Val ofNum(double d) {
             if (!Double.isFinite(d)) {
                 return ofErr("#NUM!");
             }
-            return new Val(ValKind.NUMBER, d, false, "", null);
+            return new Val(ValKind.NUMBER, d, null, false, "", null);
+        }
+
+        static Val ofDec(BigDecimal bd) {
+            if (bd == null) {
+                return ofErr("#VALUE!");
+            }
+            double d = bd.doubleValue();
+            if (!Double.isFinite(d)) {
+                return ofErr("#NUM!");
+            }
+            BigDecimal norm = bd.signum() == 0 ? BigDecimal.ZERO : bd.stripTrailingZeros();
+            return new Val(ValKind.NUMBER, d, norm, false, "", null);
         }
 
         static Val ofBool(boolean b) {
-            return new Val(ValKind.BOOLEAN, b ? 1.0 : 0.0, b, "", null);
+            return new Val(ValKind.BOOLEAN, b ? 1.0 : 0.0, null, b, "", null);
         }
 
         static Val ofStr(String s) {
-            return new Val(ValKind.STRING, 0.0, false, s == null ? "" : s, null);
+            return new Val(ValKind.STRING, 0.0, null, false, s == null ? "" : s, null);
         }
 
         static Val ofErr(String code) {
-            return new Val(ValKind.ERROR, 0.0, false, code, null);
+            return new Val(ValKind.ERROR, 0.0, null, false, code, null);
         }
 
         static Val ofRange(RangeRef r) {
-            return new Val(ValKind.RANGE, 0.0, false, "", r);
+            return new Val(ValKind.RANGE, 0.0, null, false, "", r);
         }
 
         boolean isErr() {
             return kind == ValKind.ERROR;
         }
 
+        BigDecimal decimalValue() {
+            return dec != null ? dec : BigDecimal.valueOf(num);
+        }
+
         Object toGbasicValue() {
             return switch (kind) {
                 case EMPTY -> GbPrint.Missing.UNKNOWN;
-                case NUMBER -> XlsxFormatUtil.normalizeNumeric(num);
+                case NUMBER -> dec != null
+                        ? XlsxFormatUtil.normalizeNumeric(dec)
+                        : XlsxFormatUtil.normalizeNumeric(num);
                 case BOOLEAN -> bool;
                 case STRING, ERROR -> str;
                 case RANGE -> "#VALUE!";
@@ -62,7 +80,7 @@ final class XlsxFormulaEngine {
         String toDisplayText() {
             return switch (kind) {
                 case EMPTY -> "";
-                case NUMBER -> GbPrint.format(XlsxFormatUtil.normalizeNumeric(num));
+                case NUMBER -> GbPrint.format(toGbasicValue());
                 case BOOLEAN -> bool ? "true" : "false";
                 case STRING, ERROR -> str;
                 case RANGE -> "#VALUE!";
@@ -312,11 +330,11 @@ final class XlsxFormulaEngine {
                 if (val.isErr()) {
                     return val;
                 }
-                Double d = toNumber(val);
-                if (d == null) {
+                BigDecimal bd = toDecimal(val);
+                if (bd == null) {
                     return Val.ofErr("#VALUE!");
                 }
-                val = Val.ofNum(d / 100.0);
+                val = Val.ofDec(bd.movePointLeft(2));
             }
             return val;
         }
@@ -327,16 +345,16 @@ final class XlsxFormulaEngine {
                 if (v.isErr()) {
                     return v;
                 }
-                Double d = toNumber(v);
-                return d == null ? Val.ofErr("#VALUE!") : Val.ofNum(d);
+                BigDecimal bd = toDecimal(v);
+                return bd == null ? Val.ofErr("#VALUE!") : Val.ofDec(bd);
             }
             if (match(TokKind.MINUS)) {
                 Val v = parseUnary();
                 if (v.isErr()) {
                     return v;
                 }
-                Double d = toNumber(v);
-                return d == null ? Val.ofErr("#VALUE!") : Val.ofNum(-d);
+                BigDecimal bd = toDecimal(v);
+                return bd == null ? Val.ofErr("#VALUE!") : Val.ofDec(bd.negate());
             }
             return parsePrimary();
         }
@@ -346,7 +364,8 @@ final class XlsxFormulaEngine {
             switch (t.kind) {
                 case NUM -> {
                     next();
-                    return Val.ofNum(Double.parseDouble(t.text));
+                    BigDecimal bd = XlsxFormatUtil.tryParseDecimal(t.text);
+                    return bd != null ? Val.ofDec(bd) : Val.ofNum(Double.parseDouble(t.text));
                 }
                 case STR -> {
                     next();
@@ -491,8 +510,8 @@ final class XlsxFormulaEngine {
                 case "COUNT" -> fnCount(args);
                 case "COUNTA" -> fnCountA(args);
                 case "ROUND" -> fnRound(args);
-                case "ABS" -> fnUnaryNum(args, Math::abs);
-                case "INT" -> fnUnaryNum(args, Math::floor);
+                case "ABS" -> fnAbs(args);
+                case "INT" -> fnInt(args);
                 case "IF" -> fnIf(args);
                 case "IFERROR" -> fnIfError(args);
                 case "IFNA" -> fnIfNa(args);
@@ -599,65 +618,112 @@ final class XlsxFormulaEngine {
             return null;
         }
 
+        private Val collectDecimals(List<Val> args, List<BigDecimal> out, boolean skipErrors) {
+            for (Val a : args) {
+                if (a.kind == ValKind.RANGE) {
+                    for (Val cell : expandRange(a.range)) {
+                        if (cell.isErr()) {
+                            if (!skipErrors) {
+                                return cell;
+                            }
+                            continue;
+                        }
+                        if (cell.kind == ValKind.NUMBER) {
+                            out.add(cell.decimalValue());
+                        }
+                    }
+                } else if (a.isErr()) {
+                    if (!skipErrors) {
+                        return a;
+                    }
+                } else if (a.kind == ValKind.NUMBER) {
+                    out.add(a.decimalValue());
+                } else if (a.kind == ValKind.BOOLEAN) {
+                    out.add(a.bool ? BigDecimal.ONE : BigDecimal.ZERO);
+                } else if (a.kind == ValKind.STRING) {
+                    BigDecimal bd = XlsxFormatUtil.tryParseDecimal(a.str);
+                    if (bd != null) {
+                        out.add(bd);
+                    }
+                }
+            }
+            return null;
+        }
+
+        private static Val divideExactOrDouble(BigDecimal num, BigDecimal den) {
+            if (den.signum() == 0) {
+                return Val.ofErr("#DIV/0!");
+            }
+            try {
+                return Val.ofDec(num.divide(den));
+            } catch (ArithmeticException nonTerminating) {
+                return Val.ofNum(num.doubleValue() / den.doubleValue());
+            }
+        }
+
         private Val fnSum(List<Val> args) {
-            List<Double> nums = new ArrayList<>();
-            Val err = collectNumbers(args, nums, false);
+            List<BigDecimal> nums = new ArrayList<>();
+            Val err = collectDecimals(args, nums, false);
             if (err != null) {
                 return err;
             }
-            double s = 0.0;
-            for (double d : nums) {
-                s += d;
+            BigDecimal s = BigDecimal.ZERO;
+            for (BigDecimal bd : nums) {
+                s = s.add(bd);
             }
-            return Val.ofNum(s);
+            return Val.ofDec(s);
         }
 
         private Val fnAverage(List<Val> args) {
-            List<Double> nums = new ArrayList<>();
-            Val err = collectNumbers(args, nums, false);
+            List<BigDecimal> nums = new ArrayList<>();
+            Val err = collectDecimals(args, nums, false);
             if (err != null) {
                 return err;
             }
             if (nums.isEmpty()) {
                 return Val.ofErr("#DIV/0!");
             }
-            double s = 0.0;
-            for (double d : nums) {
-                s += d;
+            BigDecimal s = BigDecimal.ZERO;
+            for (BigDecimal bd : nums) {
+                s = s.add(bd);
             }
-            return Val.ofNum(s / nums.size());
+            return divideExactOrDouble(s, BigDecimal.valueOf(nums.size()));
         }
 
         private Val fnMin(List<Val> args) {
-            List<Double> nums = new ArrayList<>();
-            Val err = collectNumbers(args, nums, false);
+            List<BigDecimal> nums = new ArrayList<>();
+            Val err = collectDecimals(args, nums, false);
             if (err != null) {
                 return err;
             }
             if (nums.isEmpty()) {
-                return Val.ofNum(0.0);
+                return Val.ofDec(BigDecimal.ZERO);
             }
-            double m = nums.get(0);
-            for (double d : nums) {
-                m = Math.min(m, d);
+            BigDecimal m = nums.get(0);
+            for (BigDecimal bd : nums) {
+                if (bd.compareTo(m) < 0) {
+                    m = bd;
+                }
             }
-            return Val.ofNum(m);
+            return Val.ofDec(m);
         }
 
         private Val fnMax(List<Val> args) {
-            List<Double> nums = new ArrayList<>();
-            Val err = collectNumbers(args, nums, false);
+            List<BigDecimal> nums = new ArrayList<>();
+            Val err = collectDecimals(args, nums, false);
             if (err != null) {
                 return err;
             }
             if (nums.isEmpty()) {
-                return Val.ofNum(0.0);
+                return Val.ofDec(BigDecimal.ZERO);
             }
-            double m = nums.get(0);
-            for (double d : nums) {
-                m = Math.max(m, d);
+            BigDecimal m = nums.get(0);
+            for (BigDecimal bd : nums) {
+                if (bd.compareTo(m) > 0) {
+                    m = bd;
+                }
             }
-            return Val.ofNum(m);
+            return Val.ofDec(m);
         }
 
         private Val fnCount(List<Val> args) {
@@ -704,14 +770,35 @@ final class XlsxFormulaEngine {
             if (args.get(1).isErr()) {
                 return args.get(1);
             }
-            Double x = toNumber(args.get(0));
+            BigDecimal x = toDecimal(args.get(0));
             Double digits = toNumber(args.get(1));
             if (x == null || digits == null) {
                 return Val.ofErr("#VALUE!");
             }
             int d = (int) Math.floor(digits);
-            BigDecimal bd = BigDecimal.valueOf(x).setScale(d, RoundingMode.HALF_UP);
-            return Val.ofNum(bd.doubleValue());
+            return Val.ofDec(x.setScale(d, RoundingMode.HALF_UP));
+        }
+
+        private Val fnAbs(List<Val> args) {
+            if (args.isEmpty()) {
+                return Val.ofErr("#VALUE!");
+            }
+            if (args.get(0).isErr()) {
+                return args.get(0);
+            }
+            BigDecimal x = toDecimal(args.get(0));
+            return x == null ? Val.ofErr("#VALUE!") : Val.ofDec(x.abs());
+        }
+
+        private Val fnInt(List<Val> args) {
+            if (args.isEmpty()) {
+                return Val.ofErr("#VALUE!");
+            }
+            if (args.get(0).isErr()) {
+                return args.get(0);
+            }
+            BigDecimal x = toDecimal(args.get(0));
+            return x == null ? Val.ofErr("#VALUE!") : Val.ofDec(x.setScale(0, RoundingMode.FLOOR));
         }
 
         private Val fnUnaryNum(List<Val> args, java.util.function.DoubleUnaryOperator op) {
@@ -1052,14 +1139,14 @@ final class XlsxFormulaEngine {
             List<Val> sumCells = args.size() >= 3 && args.get(2).kind == ValKind.RANGE
                     ? expandRange(args.get(2).range)
                     : critCells;
-            double sum = 0.0;
+            BigDecimal sum = BigDecimal.ZERO;
             int n = Math.min(critCells.size(), sumCells.size());
             for (int i = 0; i < n; i++) {
                 if (matchesCriteria(critCells.get(i), crit) && sumCells.get(i).kind == ValKind.NUMBER) {
-                    sum += sumCells.get(i).num;
+                    sum = sum.add(sumCells.get(i).decimalValue());
                 }
             }
-            return Val.ofNum(sum);
+            return Val.ofDec(sum);
         }
 
         private Val fnCountIf(List<Val> args) {
@@ -1086,19 +1173,19 @@ final class XlsxFormulaEngine {
             List<Val> avgCells = args.size() >= 3 && args.get(2).kind == ValKind.RANGE
                     ? expandRange(args.get(2).range)
                     : critCells;
-            double sum = 0.0;
+            BigDecimal sum = BigDecimal.ZERO;
             int count = 0;
             int n = Math.min(critCells.size(), avgCells.size());
             for (int i = 0; i < n; i++) {
                 if (matchesCriteria(critCells.get(i), crit) && avgCells.get(i).kind == ValKind.NUMBER) {
-                    sum += avgCells.get(i).num;
+                    sum = sum.add(avgCells.get(i).decimalValue());
                     count++;
                 }
             }
-            return count == 0 ? Val.ofErr("#DIV/0!") : Val.ofNum(sum / count);
+            return count == 0 ? Val.ofErr("#DIV/0!") : divideExactOrDouble(sum, BigDecimal.valueOf(count));
         }
 
-        private List<Double> filterIfsValues(List<Val> args) {
+        private List<BigDecimal> filterIfsDecimals(List<Val> args) {
             List<Val> target = expandRange(args.get(0).range);
             int pairs = (args.size() - 1) / 2;
             List<List<Val>> critRanges = new ArrayList<>(pairs);
@@ -1107,7 +1194,7 @@ final class XlsxFormulaEngine {
                 critRanges.add(expandRange(args.get(1 + p * 2).range));
                 crits.add(args.get(2 + p * 2));
             }
-            List<Double> matched = new ArrayList<>();
+            List<BigDecimal> matched = new ArrayList<>();
             for (int i = 0; i < target.size(); i++) {
                 boolean ok = true;
                 for (int p = 0; p < pairs; p++) {
@@ -1119,7 +1206,7 @@ final class XlsxFormulaEngine {
                     }
                 }
                 if (ok && target.get(i).kind == ValKind.NUMBER) {
-                    matched.add(target.get(i).num);
+                    matched.add(target.get(i).decimalValue());
                 }
             }
             return matched;
@@ -1129,11 +1216,11 @@ final class XlsxFormulaEngine {
             if (args.size() < 3 || args.get(0).kind != ValKind.RANGE) {
                 return Val.ofErr("#VALUE!");
             }
-            double sum = 0.0;
-            for (double d : filterIfsValues(args)) {
-                sum += d;
+            BigDecimal sum = BigDecimal.ZERO;
+            for (BigDecimal bd : filterIfsDecimals(args)) {
+                sum = sum.add(bd);
             }
-            return Val.ofNum(sum);
+            return Val.ofDec(sum);
         }
 
         private Val fnCountIfs(List<Val> args) {
@@ -1170,30 +1257,32 @@ final class XlsxFormulaEngine {
             if (args.size() < 3 || args.get(0).kind != ValKind.RANGE) {
                 return Val.ofErr("#VALUE!");
             }
-            List<Double> vals = filterIfsValues(args);
+            List<BigDecimal> vals = filterIfsDecimals(args);
             if (vals.isEmpty()) {
                 return Val.ofErr("#DIV/0!");
             }
-            double sum = 0.0;
-            for (double d : vals) {
-                sum += d;
+            BigDecimal sum = BigDecimal.ZERO;
+            for (BigDecimal bd : vals) {
+                sum = sum.add(bd);
             }
-            return Val.ofNum(sum / vals.size());
+            return divideExactOrDouble(sum, BigDecimal.valueOf(vals.size()));
         }
 
         private Val fnMaxMinIfs(List<Val> args, boolean isMax) {
             if (args.size() < 3 || args.get(0).kind != ValKind.RANGE) {
                 return Val.ofErr("#VALUE!");
             }
-            List<Double> vals = filterIfsValues(args);
+            List<BigDecimal> vals = filterIfsDecimals(args);
             if (vals.isEmpty()) {
-                return Val.ofNum(0.0);
+                return Val.ofDec(BigDecimal.ZERO);
             }
-            double best = vals.get(0);
-            for (double d : vals) {
-                best = isMax ? Math.max(best, d) : Math.min(best, d);
+            BigDecimal best = vals.get(0);
+            for (BigDecimal bd : vals) {
+                if (isMax ? bd.compareTo(best) > 0 : bd.compareTo(best) < 0) {
+                    best = bd;
+                }
             }
-            return Val.ofNum(best);
+            return Val.ofDec(best);
         }
 
         private Val fnConcat(List<Val> args) {
@@ -1652,17 +1741,54 @@ final class XlsxFormulaEngine {
             int opt = (int) Math.floor(optD);
             boolean skipErr = opt == 2 || opt == 3 || opt == 6 || opt == 7;
             List<Val> rest = args.subList(2, args.size());
-            List<Double> nums = new ArrayList<>();
-            Val err = collectNumbers(rest, nums, skipErr);
+            List<BigDecimal> nums = new ArrayList<>();
+            Val err = collectDecimals(rest, nums, skipErr);
             if (err != null) {
                 return err;
             }
             return switch (fnNum) {
-                case 1 -> nums.isEmpty() ? Val.ofErr("#DIV/0!") : Val.ofNum(nums.stream().mapToDouble(Double::doubleValue).average().orElse(0.0));
-                case 2 -> Val.ofNum(nums.size());
-                case 4 -> nums.isEmpty() ? Val.ofNum(0.0) : Val.ofNum(nums.stream().mapToDouble(Double::doubleValue).max().orElse(0.0));
-                case 5 -> nums.isEmpty() ? Val.ofNum(0.0) : Val.ofNum(nums.stream().mapToDouble(Double::doubleValue).min().orElse(0.0));
-                case 9 -> Val.ofNum(nums.stream().mapToDouble(Double::doubleValue).sum());
+                case 1 -> {
+                    if (nums.isEmpty()) {
+                        yield Val.ofErr("#DIV/0!");
+                    }
+                    BigDecimal s = BigDecimal.ZERO;
+                    for (BigDecimal bd : nums) {
+                        s = s.add(bd);
+                    }
+                    yield divideExactOrDouble(s, BigDecimal.valueOf(nums.size()));
+                }
+                case 2 -> Val.ofDec(BigDecimal.valueOf(nums.size()));
+                case 4 -> {
+                    if (nums.isEmpty()) {
+                        yield Val.ofDec(BigDecimal.ZERO);
+                    }
+                    BigDecimal best = nums.get(0);
+                    for (BigDecimal bd : nums) {
+                        if (bd.compareTo(best) > 0) {
+                            best = bd;
+                        }
+                    }
+                    yield Val.ofDec(best);
+                }
+                case 5 -> {
+                    if (nums.isEmpty()) {
+                        yield Val.ofDec(BigDecimal.ZERO);
+                    }
+                    BigDecimal best = nums.get(0);
+                    for (BigDecimal bd : nums) {
+                        if (bd.compareTo(best) < 0) {
+                            best = bd;
+                        }
+                    }
+                    yield Val.ofDec(best);
+                }
+                case 9 -> {
+                    BigDecimal s = BigDecimal.ZERO;
+                    for (BigDecimal bd : nums) {
+                        s = s.add(bd);
+                    }
+                    yield Val.ofDec(s);
+                }
                 default -> Val.ofErr("#VALUE!");
             };
         }
@@ -1674,17 +1800,17 @@ final class XlsxFormulaEngine {
             if (right.isErr()) {
                 return right;
             }
-            Double a = toNumber(left);
-            Double b = toNumber(right);
+            BigDecimal a = toDecimal(left);
+            BigDecimal b = toDecimal(right);
             if (a == null || b == null) {
                 return Val.ofErr("#VALUE!");
             }
             return switch (op) {
-                case PLUS -> Val.ofNum(a + b);
-                case MINUS -> Val.ofNum(a - b);
-                case STAR -> Val.ofNum(a * b);
-                case SLASH -> b == 0.0 ? Val.ofErr("#DIV/0!") : Val.ofNum(a / b);
-                case CARET -> Val.ofNum(Math.pow(a, b));
+                case PLUS -> Val.ofDec(a.add(b));
+                case MINUS -> Val.ofDec(a.subtract(b));
+                case STAR -> Val.ofDec(a.multiply(b));
+                case SLASH -> divideExactOrDouble(a, b);
+                case CARET -> Val.ofNum(Math.pow(a.doubleValue(), b.doubleValue()));
                 default -> Val.ofErr("#VALUE!");
             };
         }
@@ -1705,6 +1831,16 @@ final class XlsxFormulaEngine {
                 case GT -> Val.ofBool(cmp > 0);
                 case GE -> Val.ofBool(cmp >= 0);
                 default -> Val.ofErr("#VALUE!");
+            };
+        }
+
+        private static BigDecimal toDecimal(Val v) {
+            return switch (v.kind) {
+                case NUMBER -> v.decimalValue();
+                case EMPTY -> BigDecimal.ZERO;
+                case BOOLEAN -> v.bool ? BigDecimal.ONE : BigDecimal.ZERO;
+                case STRING -> XlsxFormatUtil.tryParseDecimal(v.str);
+                default -> null;
             };
         }
 
@@ -1749,6 +1885,9 @@ final class XlsxFormulaEngine {
                 return 0;
             }
             if (a.kind == ValKind.NUMBER && b.kind == ValKind.NUMBER) {
+                if (a.dec != null || b.dec != null) {
+                    return a.decimalValue().compareTo(b.decimalValue());
+                }
                 return Double.compare(a.num, b.num);
             }
             if (a.kind == ValKind.STRING && b.kind == ValKind.STRING) {

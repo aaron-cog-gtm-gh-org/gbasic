@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -525,8 +526,12 @@ public final class GbXlsx {
             boolean differs = false;
             if (v.kind() != old.kind()) {
                 differs = true;
-            } else if (v.kind() == XlsxFormulaEngine.ValKind.NUMBER && XlsxFormatUtil.numDiffers15(v.num(), old.num())) {
-                differs = true;
+            } else if (v.kind() == XlsxFormulaEngine.ValKind.NUMBER) {
+                if (v.dec() != null && old.dec() != null) {
+                    differs = v.dec().compareTo(old.dec()) != 0;
+                } else {
+                    differs = XlsxFormatUtil.numDiffers15(v.num(), old.num());
+                }
             } else if (v.kind() == XlsxFormulaEngine.ValKind.BOOLEAN && v.bool() != old.bool()) {
                 differs = true;
             } else if ((v.kind() == XlsxFormulaEngine.ValKind.STRING || v.kind() == XlsxFormulaEngine.ValKind.ERROR)
@@ -631,10 +636,13 @@ public final class GbXlsx {
             }
         } else if (value instanceof Money m) {
             cell.type = "";
-            cell.rawValue = m.amount().stripTrailingZeros().toPlainString();
+            cell.rawValue = XlsxFormatUtil.formatDecimal(m.amount());
             if (effectiveFormat == null) {
                 effectiveFormat = "#,##0.00 \"" + m.currency().code() + "\"";
             }
+        } else if (value instanceof BigDecimal bd) {
+            cell.type = "";
+            cell.rawValue = XlsxFormatUtil.formatDecimal(bd);
         } else if (value instanceof Number num) {
             cell.type = "";
             double d = num.doubleValue();
@@ -767,17 +775,21 @@ public final class GbXlsx {
         if (c.rawValue == null || c.rawValue.isEmpty()) {
             return new CellInfo(c.ref, "number", c.style, fmt, c.formula, GbPrint.Missing.UNKNOWN);
         }
-        double d = Double.parseDouble(c.rawValue.trim());
+        BigDecimal bd = XlsxFormatUtil.tryParseDecimal(c.rawValue);
+        double d = bd != null ? bd.doubleValue() : Double.parseDouble(c.rawValue.trim());
         if (cls == XlsxFormatUtil.FormatClass.DATE) {
             LocalDate date = XlsxFormatUtil.serialToLocalDate(d, date1904);
             if (date != null) {
                 return new CellInfo(c.ref, "date", c.style, fmt, c.formula, GbDateTime.date(date, GbDateTime.Precision.DAY));
             }
         }
+        Object numericVal = bd != null
+                ? XlsxFormatUtil.normalizeNumeric(bd)
+                : XlsxFormatUtil.normalizeNumeric(d);
         if (cls == XlsxFormatUtil.FormatClass.PERCENT) {
-            return new CellInfo(c.ref, "percent", c.style, fmt, c.formula, XlsxFormatUtil.normalizeNumeric(d));
+            return new CellInfo(c.ref, "percent", c.style, fmt, c.formula, numericVal);
         }
-        return new CellInfo(c.ref, "number", c.style, fmt, c.formula, XlsxFormatUtil.normalizeNumeric(d));
+        return new CellInfo(c.ref, "number", c.style, fmt, c.formula, numericVal);
     }
 
     private XlsxFormulaEngine.Val rawToFormulaVal(RawCell c) {
@@ -804,6 +816,10 @@ public final class GbXlsx {
         if (c.rawValue == null || c.rawValue.isEmpty()) {
             return XlsxFormulaEngine.Val.EMPTY;
         }
+        BigDecimal bd = XlsxFormatUtil.tryParseDecimal(c.rawValue);
+        if (bd != null) {
+            return XlsxFormulaEngine.Val.ofDec(bd);
+        }
         try {
             return XlsxFormulaEngine.Val.ofNum(Double.parseDouble(c.rawValue.trim()));
         } catch (NumberFormatException e) {
@@ -815,7 +831,9 @@ public final class GbXlsx {
         switch (v.kind()) {
             case NUMBER -> {
                 c.type = "";
-                c.rawValue = GbPrint.format(XlsxFormatUtil.normalizeNumeric(v.num()));
+                c.rawValue = v.dec() != null
+                        ? XlsxFormatUtil.formatDecimal(v.dec())
+                        : GbPrint.format(XlsxFormatUtil.normalizeNumeric(v.num()));
             }
             case BOOLEAN -> {
                 c.type = "b";
