@@ -9,9 +9,25 @@ import java.util.StringJoiner;
 /** Authored components, not an implicit conversion of months to fixed seconds. */
 public record GbDuration(int years, int months, int weeks, int days, int hours, int minutes, int seconds) {
     private static final String[] UNITS = {"year", "month", "week", "day", "hour", "minute", "second"};
+    private static final long SECONDS_PER_DAY = 86400;
 
     public static GbDuration exactSeconds(long seconds) {
         return fromTotals(0, seconds);
+    }
+
+    public static GbDuration fromTotals(long months, long seconds) {
+        long rest = seconds % SECONDS_PER_DAY;
+        return new GbDuration((int) (months / 12), (int) (months % 12), 0,
+                (int) (seconds / SECONDS_PER_DAY), (int) (rest / 3600),
+                (int) (rest % 3600 / 60), (int) (rest % 60));
+    }
+
+    public long calendarMonths() {
+        return 12L * years + months;
+    }
+
+    private long fixedSeconds() {
+        return 604800L * weeks + SECONDS_PER_DAY * days + 3600L * hours + 60L * minutes + seconds;
     }
 
     public boolean isZero() {
@@ -26,13 +42,7 @@ public record GbDuration(int years, int months, int weeks, int days, int hours, 
         if (years != 0 || months != 0) {
             throw new ArithmeticException("a month has no fixed length; total_seconds requires an exact duration");
         }
-        return 604800L * weeks + 86400L * days + 3600L * hours + 60L * minutes + seconds;
-    }
-
-    public static GbDuration fromTotals(long months, long seconds) {
-        long remainder = seconds % 86400;
-        return new GbDuration((int) (months / 12), (int) (months % 12), 0, (int) (seconds / 86400),
-                (int) (remainder / 3600), (int) (remainder % 3600 / 60), (int) (remainder % 60));
+        return fixedSeconds();
     }
 
     public GbDuration negate() {
@@ -82,14 +92,6 @@ public record GbDuration(int years, int months, int weeks, int days, int hours, 
                 ? rounded.movePointLeft(exponent).toPlainString()
                     + String.format(Locale.ROOT, "e%+03d", exponent)
                 : rounded.toPlainString();
-    }
-
-    public long calendarMonths() {
-        return 12L * years + months;
-    }
-
-    private long fixedSeconds() {
-        return 604800L * weeks + 86400L * days + 3600L * hours + 60L * minutes + seconds;
     }
 
     @Override

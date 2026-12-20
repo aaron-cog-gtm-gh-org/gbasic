@@ -53,6 +53,54 @@ public record GbDateTime(LocalDateTime value, Precision precision, boolean timeO
         return new GbDateTime(LocalDateTime.ofInstant(instant, ZoneOffset.UTC), Precision.SECOND, false);
     }
 
+    public static GbDateTime parseCivil(String text) {
+        try {
+            if (DATE_TEXT.matcher(text).matches()) {
+                return switch (text.length()) {
+                    case 4 -> date(LocalDate.parse(text + "-01-01"), Precision.YEAR);
+                    case 7 -> date(LocalDate.parse(text + "-01"), Precision.MONTH);
+                    default -> date(LocalDate.parse(text), Precision.DAY);
+                };
+            }
+            Matcher timestamp = TIMESTAMP_TEXT.matcher(text);
+            if (timestamp.matches()) {
+                String time = timestamp.group(2);
+                Precision precision = time.length() == 2 ? Precision.HOUR
+                        : time.length() == 5 ? Precision.MINUTE : Precision.SECOND;
+                LocalDateTime value = LocalDate.parse(timestamp.group(1)).atTime(
+                        LocalTime.parse(precision == Precision.HOUR ? time + ":00" : time));
+                if (timestamp.group(3) != null) {
+                    int hours = Integer.parseInt(timestamp.group(4));
+                    int minutes = timestamp.group(5) == null ? 0 : Integer.parseInt(timestamp.group(5));
+                    if (hours > 23 || minutes > 59) {
+                        throw new IllegalArgumentException("invalid civil date/time: " + text);
+                    }
+                    int offset = hours * 60 + minutes;
+                    value = value.plusMinutes("-".equals(timestamp.group(3)) ? offset : -offset);
+                }
+                return new GbDateTime(value, precision, false);
+            }
+        } catch (DateTimeException error) {
+            throw new IllegalArgumentException("invalid civil date/time: " + text, error);
+        }
+        throw new IllegalArgumentException("invalid civil date/time: " + text);
+    }
+
+    public GbDateTime truncate(Precision lens) {
+        return lens(lens);
+    }
+
+    public int compareTo(GbDateTime right) {
+        return compareExact(right);
+    }
+
+    public GbDuration subtract(GbDateTime right) {
+        if (timeOnly || right.timeOnly) {
+            throw new IllegalArgumentException("a time-only value has no epoch");
+        }
+        return GbDuration.exactSeconds(ChronoUnit.SECONDS.between(right.value, value));
+    }
+
     public GbDateTime lens(Precision target) {
         String name = target.name().toLowerCase(Locale.ROOT);
         if (timeOnly && target.ordinal() < Precision.HOUR.ordinal()) {
@@ -92,54 +140,6 @@ public record GbDateTime(LocalDateTime value, Precision precision, boolean timeO
             case ">=", "!<" -> order >= 0;
             default -> throw new IllegalArgumentException("Unknown comparison: " + operator);
         };
-    }
-
-    public static GbDateTime parseCivil(String text) {
-        try {
-            if (DATE_TEXT.matcher(text).matches()) {
-                return switch (text.length()) {
-                    case 4 -> date(LocalDate.parse(text + "-01-01"), Precision.YEAR);
-                    case 7 -> date(LocalDate.parse(text + "-01"), Precision.MONTH);
-                    default -> date(LocalDate.parse(text), Precision.DAY);
-                };
-            }
-            Matcher timestamp = TIMESTAMP_TEXT.matcher(text);
-            if (timestamp.matches()) {
-                String time = timestamp.group(2);
-                Precision precision = time.length() == 2 ? Precision.HOUR
-                        : time.length() == 5 ? Precision.MINUTE : Precision.SECOND;
-                LocalDateTime value = LocalDate.parse(timestamp.group(1)).atTime(
-                        LocalTime.parse(precision == Precision.HOUR ? time + ":00" : time));
-                if (timestamp.group(3) != null) {
-                    int hours = Integer.parseInt(timestamp.group(4));
-                    int minutes = timestamp.group(5) == null ? 0 : Integer.parseInt(timestamp.group(5));
-                    if (hours > 23 || minutes > 59) {
-                        throw new IllegalArgumentException("invalid civil date/time: " + text);
-                    }
-                    int offset = hours * 60 + minutes;
-                    value = value.plusMinutes("-".equals(timestamp.group(3)) ? offset : -offset);
-                }
-                return new GbDateTime(value, precision, false);
-            }
-        } catch (DateTimeException error) {
-            throw new IllegalArgumentException("invalid civil date/time: " + text, error);
-        }
-        throw new IllegalArgumentException("invalid civil date/time: " + text);
-    }
-
-    public GbDateTime truncate(Precision precision) {
-        return lens(precision);
-    }
-
-    public int compareTo(GbDateTime right) {
-        return compareExact(right);
-    }
-
-    public GbDuration subtract(GbDateTime right) {
-        if (timeOnly || right.timeOnly) {
-            throw new IllegalArgumentException("a time-only value has no epoch");
-        }
-        return GbDuration.exactSeconds(ChronoUnit.SECONDS.between(right.value, value));
     }
 
     public GbDateTime plus(GbDuration duration) {
