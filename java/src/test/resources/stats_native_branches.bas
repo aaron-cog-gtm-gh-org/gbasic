@@ -1,0 +1,57 @@
+load stats
+
+function squared_error(p, target)
+    d = p[0] - target
+    return d * d
+end function
+
+seed(2024)
+print "resample " + string(stats.sample([10, 20, 30, 40], 3))
+print "sample refusal " + string(stats.sample([10], 2))
+print "inference df " + string(stats.t_test_1sample([1, 2, 3], 2).df)
+print "inference refusal " + string(stats.t_test_1sample([2, 2, 2], 2))
+print "regression " + string(stats.ols([1, 3, 5, 7], [0, 1, 2, 3]).n)
+print "regression singular " + string(stats.ols([1, 3, 5, 7], [2, 2, 2, 2]))
+print "glm refusal " + string(stats.logistic_regression([0, 1], [1]))
+print "exact interaction " + string(stats.interaction([0.100000000000000001, 9007199254740993], [2, 1]))
+print "exact difference " + string(stats.diff([0.100000000000000001, 0.100000000000000003], 1))
+
+print "outliers " + string(stats.zscore_outliers([2, 2, 2, 10], 1).indices)
+print "cluster refusal " + string(stats.kmeans([[1, 2]], 2, 10))
+print "rolling " + string(stats.sma([1, 2, 3], 2))
+print "rank correlation " + string(round(stats.spearman([1, 2, 3], [3, 2, 1]).rho, 6))
+print "series refusal " + string(stats.sma([1, 2, 3], 0))
+print "anova refusal " + string(stats.anova_oneway([[1, 2]]))
+print "power " + string(round(stats.power_ttest(0.5, 20, 0.05, 2), 6))
+print "power refusal " + string(stats.power_ttest(0.5, 1, 0.05, 2))
+print "agreement " + string(stats.cohens_kappa([1, 2, 1], [1, 2, 1]).kappa)
+print "agreement refusal " + string(stats.cohens_kappa([1], [1, 2]))
+print "proportions " + string(round(stats.prop_test_1(6, 10, 0.5).phat, 6))
+print "proportions refusal " + string(stats.prop_test_1(6, 0, 0.5))
+
+print "funnel " + string(stats.funnel([8, 4, 0, 1])[3].conversion)
+print "funnel refusal " + string(stats.funnel([]))
+optimum = stats.optimize(squared_error, [0], {max_iter: 100}, 2)
+print "optimization " + string(round(optimum.params[0], 4)) + " " + string(optimum.converged)
+print "optimization refusal " + string(stats.optimize(squared_error, [], {}, 2))
+print "ar forecast " + string(stats.ar_forecast({const: 1, phi: [0.5]}, [2, 4], 2))
+print "ar refusal " + string(stats.ar_fit([1, 2], 0))
+print "econometrics " + string(round(stats.durbin_watson([1, -1, 1, -1]), 6))
+print "econometrics refusal " + string(stats.durbin_watson([1]))
+
+print "returns " + string(stats.simple_returns([8, 10, 5]))
+print "returns refusal " + string(stats.log_returns([1, 0]))
+print "event window " + string(stats.event_window([1, 2, 3, 4, 5], 3, 1, 1).ok)
+print "event refusal " + string(stats.event_window([1, 2, 3], 1, 1, 1).message)
+print "meta pooled " + string(round(stats.meta_analysis([{effect: 1, variance: 1}, {effect: 2, variance: 1}], {model: "fixed"}).estimate, 6))
+print "meta refusal " + string(stats.meta_analysis([], {}).message)
+
+km = stats.kaplan_meier([1, 1, 2, 3], [1, 0, 1, 0])
+print "survival risk " + string(km.at_risk)
+print "survival step " + string(stats.survival_at(km, 2))
+print "survival refusal " + string(stats.kaplan_meier([1, 2], [1]).message)
+print "factor analysis " + string(stats.factor_analysis([[1, 2, 4, 6, 7], [2, 1, 4, 5, 9], [1, 4, 5, 3, 6]], {rotate: false}).n_factors)
+print "factor refusal " + string(stats.factor_analysis([[1, 2], [2, 3]], {}).message)
+fit = stats.did([2, 3, 3, 4, 4, 5, 8, 10], [0, 0, 0, 0, 1, 1, 1, 1], [0, 0, 1, 1, 0, 0, 1, 1], {})
+print "difference in differences " + string(round(fit.att, 6))
+print "causal refusal " + string(stats.did([1], [2], [0], {}).message)

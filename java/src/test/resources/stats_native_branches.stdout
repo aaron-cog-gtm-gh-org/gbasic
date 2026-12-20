@@ -1,0 +1,42 @@
+resample [20,10,40]
+sample refusal unknown
+inference df 2
+inference refusal unknown
+regression 4
+regression singular unknown
+glm refusal unknown
+exact interaction [0.200000000000000002,9007199254740993]
+exact difference [0.000000000000000002]
+outliers [3]
+cluster refusal unknown
+rolling [unknown,1.5,2.5]
+rank correlation -1
+series refusal unknown
+anova refusal unknown
+power 0.337939
+power refusal unknown
+agreement 1
+agreement refusal unknown
+proportions 0.6
+proportions refusal unknown
+funnel 0
+funnel refusal unknown
+optimization 1.95 true
+optimization refusal unknown
+ar forecast [3,2.5]
+ar refusal unknown
+econometrics 3
+econometrics refusal unknown
+returns [0.25,-0.5]
+returns refusal unknown
+event window true
+event refusal event_window: the series starts too late for a 1-day pre-window
+meta pooled 1.5
+meta refusal meta_analysis: needs at least 2 studies, got 0
+survival risk [4,2]
+survival step 0.375
+survival refusal survival: 2 times but 1 event flags
+factor analysis 1
+factor refusal factor_analysis: needs at least 3 variables, got 2
+difference in differences 3.5
+causal refusal treated must be 0/1 or true/false

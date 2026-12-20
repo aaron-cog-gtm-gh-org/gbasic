@@ -47,6 +47,7 @@ live list is:
 
 | | what | where |
 |---|---|---|
+| — | **Rules' node and call counters stay zero** because the evaluator's parameter assignment does not reach the caller. The depth guard still applies. | 2026-12-20 entry |
 | — | ~~**A field written to a record PARAMETER and read back in the same function draws no warning**, though the caller never sees the write (a parameter is a copy). Warning 2125 covers only a write nothing reads afterwards. Rule 14 on the card says "change a field of a shared record", which reads as "a record you were passed". Workaround: return the changed record and assign it.~~ **FIXED 2026-11-29** (Matthew): 2125 is "never handed back" now, so a field or element read back no longer keeps it silent; only a use of the parameter as a whole (returned, passed on, assigned, a method's receiver) does, and writes inside a loop are judged. A routine gate found it in no library or example. Rule 14 names both cases, with a tested pair for the parameter. Held by `tests/run_warning_model.sh` (warn_param_copy) and `tests/run_rules_card.sh`. | 2026-11-28 entry (column) |
 | — | ~~**`gbasic --doc` has no entry for `csv.records`, and `--doc sort` lacks `by:`/`descending:`**: both live in reference.md under `####` headings, which src/docindex_gen.c does not index, so the binary an agent is told to ask first cannot answer. Workaround: read reference.md.~~ **FIXED 2026-11-28**: a heading whose code spans name a call is that call's entry too (src/docindex_gen.c), its section to the next heading, so `--doc csv.records` and `--doc csv.columns` answer and `--doc sort` shows `by:`. Held by `tests/run_self_doc.sh`. | 2026-11-28 entry (benchmark) |
 | — | ~~**docs/statistics_design.md §4 shows frame calls that do not parse**: `frame.filter(df, function(row) ... end function)` and `frame.join(left, right, on: "id")`; gBASIC has no inline function or named argument. Workaround: pass a named function; `frame.join(left, right, "id")`.~~ **FIXED 2026-11-28**: the three examples pass a named function and `frame.join(left, right, "id")`. | 2026-11-28 entry (benchmark) |
@@ -14748,3 +14749,45 @@ fumble"), so each mistake below is a finding about where a newcomer trips.
   Measured the same day: not last in the block, fine; last in a `while` body with no `else` anywhere, fine. It is specifically an inline `if` immediately followed by `else`.
 - **Workaround:** write the inner one as a block (`if c then` / `end if`). Cost me one failed parse and a bisection to find; the diagnostic said `unexpected \`program\`` at the end of the file.
 - **Not proposed as a grammar change.** The resolution is the standard one and the grammar freezes at 1.0; what is worth having is a DIAGNOSTIC — an inline `if` whose `else` is taken while an enclosing `if` is still open is almost always this mistake, and the parser knows both facts at that moment. Filed rather than built: it is a judgement about public diagnostics on the eve of a release, and the workaround is one line.
+
+## 2026-12-20 — Codex — while: probing the Java migration oracle for rules
+- **Type:** bug
+- **Severity:** medium
+- **What:** Both `rules.evaluate` and `rules.evaluate_compiled` report zero nodes for a single literal and zero calls for a registered call. A flat call with 5,001 nested calls, or 20,001 literal arguments, also finishes with both counters at zero. `st[0] = s` inside `_eval` does not update the array seen by the caller. The depth guard still works.
+- **Workaround:** The Java parity tests pin the observed counters and depth behavior; do not rely on the two nominal counters to limit native evaluation.
+
+## 2026-12-20 — Codex — while: capturing non-ASCII LLM replay keys
+- **Type:** language-surprise
+- **Severity:** medium
+- **What:** `llm.canonical_request` renders `"é😀"` as `s2:é😀`: `len` counts characters, but `byte_at` in `_fnv1a` reads bytes. As a result the existing fingerprint loop stops at the character count, before the end of the UTF-8 bytes. Also, an array volatile segment like `a.nope` raises at `number(seg)` rather than returning unknown.
+- **Workaround:** The Java port follows the measured behavior to preserve fixture filenames and path refusals; existing fixture comparison uses full canonical text when present.
+
+## 2026-12-20 — Codex — while: remediating the Wave 0 money parity audit
+- **Type:** bug
+- **Severity:** low
+- **What:** With `m{USD}= "0.000001"`, native `money.text(m * 9007199254740993)` returns `9007199254.740992`. Multiplication takes the scalar's cached binary64 value despite its exact tag.
+- **Workaround:** The standalone Java port retains exact fixed-point multiplication and deliberately returns `9007199254.740993`. The migration conventions document and the Java tests pin that divergence.
+
+## 2026-12-20 — Codex — while: comparing Finance Money operator refusals
+- **Type:** language-surprise
+- **Severity:** medium
+- **What:** With `m{USD}= "300.00"`, native `m / 9223372036854775806` refuses with `money value is out of range`: the cached binary64 scalar rounds to 2^63. A factor of that size also refuses when multiplied by zero Money.
+- **Workaround:** Check the native scalar and operator before calculating a successful result with exact Java Money arithmetic.
+
+## 2026-12-20 — Codex — while: probing MD&A file-read failures
+- **Type:** bug
+- **Severity:** low
+- **What:** Parsing empty FY2025 HTML immediately after the tracked FY2024 filing reports libxml2's previous `Tag ix:nonfraction invalid` error, not the empty-input error.
+- **Workaround:** Use valid synthetic FY2024 HTML to isolate the empty-input behavior. Record the tracked-fixture diagnostic difference separately.
+
+## 2026-12-20 — Codex — while: probing the credit cookbook percentage format
+- **Type:** language-surprise
+- **Severity:** low
+- **What:** On x86-64 Ubuntu, `round(9223372036854775808 * 100, 1)` prints `-9.223372036854776e+17`: the native binary64 round scales by ten then converts to a signed 64-bit integer even when it no longer fits. Using the exact integer one smaller produces the same result after warning 2112 on the multiplication.
+- **Workaround:** Match the measured out-of-range round in these two Java percentage formatters without changing the shared round behavior for other ports.
+
+## 2026-12-20 — Codex — while: probing custom FINIO adapters
+- **Type:** language-surprise
+- **Severity:** low
+- **What:** Calling a local variable named `fn` that contains a non-function value reports “undefined function: fn”, rather than a non-callable-target error.
+- **Workaround:** Use the named indirect-call diagnostic for general-value FINIO adapter callbacks.

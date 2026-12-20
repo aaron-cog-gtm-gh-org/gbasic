@@ -1,0 +1,3 @@
+runtime error at stdlib/matrix.bas:93:33: arithmetic operator '*' expected number but got string
+  in library stats
+  in (top level)  java/src/test/resources/stats_native_matrix_error.bas:3:1

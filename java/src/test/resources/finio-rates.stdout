@@ -1,0 +1,12 @@
+["nyfed_sofr","nyfed_effr","nyfed_obfr","treasury_avg_interest","ecb_fx"]
+{"limit":30,"offline_dir":nothing,"timeout":30,"from":nothing,"to":nothing}
+{"max_age":7 days}
+{"date":"2026-09-21","rate":"3.85","value":3.85,"revised":false,"location":{"kind":"json","json_pointer":"/refRates/0"}}
+{"date":"2026-08-31","rate":"3.788","value":3.788,"revised":unknown,"security":"Treasury Bills","location":{"kind":"json","json_pointer":"/data/0"}}
+[]
+354
+{"from":"EUR","to":"USD","date":"2026-01-09","rate":"1.1642","value":1.1642,"derived":false,"via":[{"date":"2026-01-09","rate":"1.1642","value":1.1642,"base":"EUR","quote":"USD","derived":false,"revised":unknown,"location":{"kind":"delimited","row":343,"column":"OBS_VALUE"}}],"on":2026-01-09,"age":0 seconds}
+{"from":"USD","to":"EUR","date":"2026-01-09","rate":"0.8589589418","value":0.8589589418,"derived":true,"how":"the inverse of EUR/USD","via":[{"date":"2026-01-09","rate":"1.1642","value":1.1642,"base":"EUR","quote":"USD","derived":false,"revised":unknown,"location":{"kind":"delimited","row":343,"column":"OBS_VALUE"}}],"on":2026-01-09,"age":0 seconds}
+{"from":"USD","to":"GBP","date":"2025-12-24","rate":"0.7405616357","value":0.7405616357,"derived":true,"how":"a cross through EUR: GBP per EUR over USD per EUR","via":[{"date":"2025-12-24","rate":"1.1787","value":1.1787,"base":"EUR","quote":"USD","derived":false,"revised":unknown,"location":{"kind":"delimited","row":334,"column":"OBS_VALUE"}},{"date":"2025-12-24","rate":"0.8729","value":0.8729,"base":"EUR","quote":"GBP","derived":false,"revised":unknown,"location":{"kind":"delimited","row":94,"column":"OBS_VALUE"}}],"on":2025-12-27,"age":3 days}
+unknown
+{"loaded":24,"pairs":[{"from":"USD","to":"GBP","derived":true,"how":"a cross through EUR: GBP per EUR over USD per EUR","dates":12},{"from":"EUR","to":"USD","derived":false,"how":"","dates":12}],"skipped":[{"from":"EUR","to":"BGN","why":"no such currency in money.rate (second argument)"}]}

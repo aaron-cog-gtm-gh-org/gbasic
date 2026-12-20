@@ -1,0 +1,20 @@
+# Decision — Wave 2
+
+## Identity and entry
+`stdlib/decision.bas:22–603`, in-memory read-only inputs; exports sizings(), calibrate(evidences), evaluate(finding,context,alternatives,spec), quantity(spec). Uses Reasoning for Context/Decision/Provenance and Stats for Student's t quantile. No files, logging or IO of its own; quantity calls caller-provided map and retains its observable call order. No local traps. Fields absent default to unknown, not zero or false unless explicitly stated.
+
+## Rules
+
+| Rule | Lines | Contract |
+|---|---|---|
+| DEC-01 | 29–31 | Sizings in order aggregate, leading_cell. |
+| DEC-02 | 48–109 | Calibrate array with n≥2; per row check prior_action, controlled true, known effect, about record and known measure; match first measure and intervention, not cell. First applicable error names one-based row. |
+| DEC-03 | 110–119 | Mean, sample SD, SE=SD/sqrt(n), t(.975,n−1); return n,estimate,sd,standard_error,low/high estimate ± t×SE, exact level 0.95, first about, from controlled outcomes. |
+| DEC-04 | 127–180,493–518 | Validate observation, context, nonempty alternatives, spec and authority/spend_limit in order. Any known recovers requires declared sizing even if that option has explicit benefit. Aggregate uses observation.change and shares_reportable (unknown→false) with supplied or fallback why. Leading_cell uses first contributor.change and strength.clears with search width in refusal. Otherwise size none/value 0. |
+| DEC-05 | 181–210,593–601 | Require alternative name and cost. Benefit explicit, else −loss×recovers or zero. Preserve alternative order; choose largest benefit−cost, first on tie, irrespective of budget. Authority iff cost exceeds spend_limit. Without recovery, assurance unknown, no sensitivities, explanation why not swept. |
+| DEC-06 | 211–315,523–591 | With recovery require sensitivity_range [lo,hi] including 1; calibration overrides range with low/estimate and high/estimate (refuse missing low/high or zero estimate, clamp endpoints toward inclusion of 1). Sweep 21 inclusive samples and track winner changes at rounded 4 decimals, first on tie; assurance fraction of samples retaining recommendation. Ensure nominal winner matches original. Return full finding, best option/value, authority explanation, assurance metadata and provenance with original sizing/range/calibration n/spend limit. |
+| DEC-07 | 316–343,464–491 | Materiality from matching measure threshold (unknown threshold→unknown result); otherwise abs(change)≥threshold. Objective exact measure match or first objective; absent/empty objectives give unstated direction. |
+| DEC-08 | 370–437 | Quantity requires parameter, map, model; parameter estimate/low/high; refuse inverted interval. Call map 101 times at inclusive equally spaced v=low+(high−low)×k/100, then at exact estimate. Retain min/max known samples and first undefined v. Any undefined sample returns defined false with unknown recommendation and point result; otherwise unknown point is explicit error. |
+| DEC-09 | 439–457 | For defined quantity, parameter spread abs(low/high) inverted if less than 1, or exact 1 if either boundary zero. Quantity spread abs(max/min) or exact 1 if min zero. Amplification quotient; retain model, original parameter and mapped point. |
+
+Use tagged arithmetic; division and t quantiles are binary64 and round only displayed reasons. `./tests/run_decision.sh` exercises controlled outcomes, break in the mapping domain, best versus affordable, sizing and calibrated sweeps. Seed DEC-02 with measure/intervention disagreement and uncontrolled row; DEC-04 with both sizing methods on divergent changes and an unestablished finding; DEC-05 with unaffordable best and tie; DEC-06 with intervening crossover, no range and inverted calibration; DEC-07 absent threshold; DEC-08/09 a mapper with an interior undefined value, an out-of-interval undefined estimate, and a nonlinear defined function with measurable amplification. Warnings and located refusals require subprocess witnesses for arithmetic-boundary inputs.

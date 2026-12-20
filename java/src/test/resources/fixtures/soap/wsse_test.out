@@ -1,0 +1,45 @@
+-- UsernameToken, held to zeep's by the runner
+TOKEN text <wsse:UsernameToken xmlns:wsse="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"><wsse:Username>acme</wsse:Username><wsse:Password Type="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordText">s3 &lt;cret&gt;</wsse:Password></wsse:UsernameToken>
+ok   the header must be understood (text)
+ok   no Timestamp unless asked, when nothing is signed (text)
+TOKEN digest <wsse:UsernameToken xmlns:wsse="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-secext-1.0.xsd"><wsse:Username>acme</wsse:Username><wsse:Password Type="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-username-token-profile-1.0#PasswordDigest">d38P2QaAgbxXiMprDdz/Oe/Yeqk=</wsse:Password><wsse:Nonce EncodingType="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-soap-message-security-1.0#Base64Binary">MDEyMzQ1Njc4OWFiY2RlZg==</wsse:Nonce><wsu:Created xmlns:wsu="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd">2027-01-02T03:04:05Z</wsu:Created></wsse:UsernameToken>
+ok   the header must be understood (digest)
+ok   no Timestamp unless asked, when nothing is signed (digest)
+ok   a fresh nonce each call
+DIGEST fresh pw
+-- a Timestamp
+ok   Created and Expires, 90 seconds apart
+ok   SOAP 1.2 says mustUnderstand="true"
+-- signed requests, verified by xmlsec in the runner
+SIGNED sign256
+SIGNED sign512
+SIGNED signuser
+SIGNED sign12
+ok   signing adds a Timestamp of 300 seconds
+ok   in order: Timestamp, certificate, Signature
+-- signed answers, read by the pinned certificate
+ok   a signed answer read (ok)
+ok   a signed answer read (sha1)
+ok   refused: tampered
+ok   refused: tsonly
+ok   refused: wrapped
+ok   refused: wrapped_dup
+ok   refused: expired
+ok   refused: unsigned
+ok   refused: othercert
+ok   refused: encrypted
+ok   refused: forged
+ok   refused: flipped
+ok   an answer with no security header
+-- the option refused, before anything is sent
+ok   a field it has not
+ok   a username without a password
+ok   a password type
+ok   a timestamp of 0
+ok   signing with SHA-1
+ok   a key and a certificate that are not a pair
+ok   a key with no certificate
+ok   verify that is not a certificate
+
+checks: 30
+mismatches: 0

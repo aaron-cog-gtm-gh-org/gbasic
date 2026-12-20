@@ -1,0 +1,9 @@
+{
+  id: 4471,
+  issued {date}: "2026-03-15",
+  customer: { name: "Ada Lovelace & Co." },
+  prices {USD}: [ "19.99", "3.459", {JPY}: "500" ],
+  dates {date}: [ "2026-03-15", "2026-03-15" ],
+  total {USD}: "19.99"
+}
+

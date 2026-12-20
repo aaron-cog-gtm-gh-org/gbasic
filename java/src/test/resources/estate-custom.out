@@ -1,0 +1,6 @@
+if schema_id('demo') is null exec('create schema demo')
+create table demo.parent (  id integer PRIMARY KEY)
+create table demo.child (parent_id integer, foreign key (parent_id) references demo.parent(id))
+create view demo.display as select 'a' + 'b' as value
+["demo.parent","demo.child","demo.display","demo.off"]
+["s.demo.parent.id"]

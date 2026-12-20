@@ -1,0 +1,5902 @@
+{
+  "source_commit": "58c96c9a432c9b7a154f2a48578509b2255543ae",
+  "selection": "All inventoried programs without a proposed or approved adapter deferral. Run waves in order; batches within one wave have no dependency edges between them.",
+  "upstream_classes": "Unique direct file-level dependencies from earlier waves; transitive dependencies are managed by their respective conversions.",
+  "goldens": "Original sibling .out/.err paths. An empty list means deep docs must identify suite-specific or new fixture-backed evidence.",
+  "deferred_count": 125,
+  "batches": [
+    {
+      "id": "wave-0-01-arrays-records",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/array_append_prepend_test.bas",
+          "goldens": [
+            "examples/array_append_prepend_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ArrayAppendPrependTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/array_cow_test.bas",
+          "goldens": [
+            "examples/array_cow_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ArrayCowTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/array_insert_remove_test.bas",
+          "goldens": [
+            "examples/array_insert_remove_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ArrayInsertRemoveTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/array_reverse_test.bas",
+          "goldens": [
+            "examples/array_reverse_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ArrayReverseTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/array_sort_test.bas",
+          "goldens": [
+            "examples/array_sort_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ArraySortTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/array_take_test.bas",
+          "goldens": [
+            "examples/array_take_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ArrayTakeTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/array_unique_test.bas",
+          "goldens": [
+            "examples/array_unique_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ArrayUniqueTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/chained_method_test.bas",
+          "goldens": [
+            "examples/chained_method_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ChainedMethodTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/constructor_test.bas",
+          "goldens": [
+            "examples/constructor_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ConstructorTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/serialize_roundtrip_test.bas",
+          "goldens": [
+            "examples/serialize_roundtrip_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "SerializeRoundtripTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-02-arrays-records",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/count_builtin_test.bas",
+          "goldens": [
+            "examples/count_builtin_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "CountBuiltinTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/dynamic_record_access_test.bas",
+          "goldens": [
+            "examples/dynamic_record_access_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DynamicRecordAccessTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/has_builtin_test.bas",
+          "goldens": [
+            "examples/has_builtin_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "HasBuiltinTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/keyword_field_test.bas",
+          "goldens": [
+            "examples/keyword_field_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "KeywordFieldTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/nested_array_mutation_test.bas",
+          "goldens": [
+            "examples/nested_array_mutation_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "NestedArrayMutationTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/nested_lvalue_test.bas",
+          "goldens": [
+            "examples/nested_lvalue_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "NestedLvalueTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/pbi_constructor_depth_test.bas",
+          "goldens": [
+            "examples/pbi_constructor_depth_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "PbiConstructorDepthTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/pbi_cow_test.bas",
+          "goldens": [
+            "examples/pbi_cow_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "PbiCowTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/pbi_derive_test.bas",
+          "goldens": [
+            "examples/pbi_derive_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "PbiDeriveTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-03-arrays-records",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/pbi_nested_array_test.bas",
+          "goldens": [
+            "examples/pbi_nested_array_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "PbiNestedArrayTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/pbi_policy_parse_test.bas",
+          "goldens": [
+            "examples/pbi_policy_parse_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "PbiPolicyParseTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/record_helpers_test.bas",
+          "goldens": [
+            "examples/record_helpers_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "RecordHelpersTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/record_keyword_keys_test.bas",
+          "goldens": [
+            "examples/record_keyword_keys_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "RecordKeywordKeysTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/record_method_dispatch_test.bas",
+          "goldens": [
+            "examples/record_method_dispatch_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "RecordMethodDispatchTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/record_string_keys_test.bas",
+          "goldens": [
+            "examples/record_string_keys_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "RecordStringKeysTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/record_test.gb",
+          "goldens": [
+            "examples/record_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "RecordTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/this_method_test.bas",
+          "goldens": [
+            "examples/this_method_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ThisMethodTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-04-control-flow",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/consider_test.bas",
+          "goldens": [
+            "examples/consider_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ConsiderTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/do_loop_test.bas",
+          "goldens": [
+            "examples/do_loop_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DoLoopTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/else_if_test.bas",
+          "goldens": [
+            "examples/else_if_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ElseIfTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/error_test.gb",
+          "goldens": [
+            "examples/error_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ErrorTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/for_each_test.bas",
+          "goldens": [
+            "examples/for_each_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ForEachTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/for_range_test.bas",
+          "goldens": [
+            "examples/for_range_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ForRangeTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/gosub_and_for_counter_test.bas",
+          "goldens": [
+            "examples/gosub_and_for_counter_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "GosubAndForCounterTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/gosub_test.gb",
+          "goldens": [
+            "examples/gosub_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "GosubTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-05-control-flow",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/goto_test.gb",
+          "goldens": [
+            "examples/goto_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "GotoTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/if_else_test.bas",
+          "goldens": [
+            "examples/if_else_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "IfElseTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/inline_if_test.bas",
+          "goldens": [
+            "examples/inline_if_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "InlineIfTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/loop_syntax_test.bas",
+          "goldens": [
+            "examples/loop_syntax_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "LoopSyntaxTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/negated_comparison_test.bas",
+          "goldens": [
+            "examples/negated_comparison_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "NegatedComparisonTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/on_error_goto_next_test.bas",
+          "goldens": [
+            "examples/on_error_goto_next_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "OnErrorGotoNextTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/while_break_continue_test.bas",
+          "goldens": [
+            "examples/while_break_continue_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "WhileBreakContinueTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/while_test.bas",
+          "goldens": [
+            "examples/while_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "WhileTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-06-core-builtins",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/args_test.bas",
+          "goldens": [
+            "examples/args_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ArgsTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/builtin_test.bas",
+          "goldens": [
+            "examples/builtin_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "BuiltinTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/env_builtin_test.bas",
+          "goldens": [
+            "examples/env_builtin_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "EnvBuiltinTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/mod_concat_merge_test.bas",
+          "goldens": [
+            "examples/mod_concat_merge_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ModConcatMergeTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/reflect_test.bas",
+          "goldens": [
+            "examples/reflect_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ReflectTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/stats_test.bas",
+          "goldens": [
+            "examples/stats_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-07-crypto-api",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/crypto_cipher_test.bas",
+          "goldens": [
+            "examples/crypto_cipher_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "CryptoCipherTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/crypto_test.bas",
+          "goldens": [
+            "examples/crypto_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "CryptoTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/secure_token_test.bas",
+          "goldens": [
+            "examples/secure_token_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "SecureTokenTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/crypto.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Crypto"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/otp.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Otp"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-08-files-paths",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/dir_test.gb",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DirTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/directory_management_test.gb",
+          "goldens": [
+            "examples/directory_management_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DirectoryManagementTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/file_counts_test.bas",
+          "goldens": [
+            "examples/file_counts_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "FileCountsTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/file_management_test.gb",
+          "goldens": [
+            "examples/file_management_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "FileManagementTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/file_overwrite_test.gb",
+          "goldens": [
+            "examples/file_overwrite_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "FileOverwriteTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/file_test.gb",
+          "goldens": [
+            "examples/file_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "FileTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-09-files-paths",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/lock_cleanup_test.gb",
+          "goldens": [
+            "examples/lock_cleanup_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "LockCleanupTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/lock_test.gb",
+          "goldens": [
+            "examples/lock_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "LockTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/nap_fs_test.gb",
+          "goldens": [
+            "examples/nap_fs_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "NapFsTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/path_builtins_test.bas",
+          "goldens": [
+            "examples/path_builtins_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "PathBuiltinsTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/path_utilities_test.gb",
+          "goldens": [
+            "examples/path_utilities_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "PathUtilitiesTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/read_lines_test.gb",
+          "goldens": [
+            "examples/read_lines_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ReadLinesTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-10-financial-libraries",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "stdlib/accounting.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Accounting"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/ari.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Ari"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/estate.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Estate"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/fundamentals.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Fundamentals"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/market.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Market"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/ownership.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Ownership"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-11-numbers-display",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/arithmetic_number_modifier_test.bas",
+          "goldens": [
+            "examples/arithmetic_number_modifier_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ArithmeticNumberModifierTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/bitwise_test.bas",
+          "goldens": [
+            "examples/bitwise_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "BitwiseTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/conversion_builtin_test.bas",
+          "goldens": [
+            "examples/conversion_builtin_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ConversionBuiltinTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/hex_literal_test.bas",
+          "goldens": [
+            "examples/hex_literal_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "HexLiteralTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/money_cookbook/01_exact_by_construction.bas",
+          "goldens": [
+            "examples/money_cookbook/01_exact_by_construction.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.money_cookbook",
+            "class": "Example01ExactByConstruction"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/money_cookbook/02_currencies.bas",
+          "goldens": [
+            "examples/money_cookbook/02_currencies.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.money_cookbook",
+            "class": "Example02Currencies"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/money_cookbook/03_arithmetic_keeps_the_cents.bas",
+          "goldens": [
+            "examples/money_cookbook/03_arithmetic_keeps_the_cents.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.money_cookbook",
+            "class": "Example03ArithmeticKeepsTheCents"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-12-numbers-display",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/money_cookbook/04_splitting_a_bill.bas",
+          "goldens": [
+            "examples/money_cookbook/04_splitting_a_bill.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.money_cookbook",
+            "class": "Example04SplittingABill"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/money_cookbook/05_converting_currency.bas",
+          "goldens": [
+            "examples/money_cookbook/05_converting_currency.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.money_cookbook",
+            "class": "Example05ConvertingCurrency"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/money_test.bas",
+          "goldens": [
+            "examples/money_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "MoneyTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/number_string_modifier_test.bas",
+          "goldens": [
+            "examples/number_string_modifier_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "NumberStringModifierTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/print_parens_test.gbas",
+          "goldens": [
+            "examples/print_parens_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "PrintParensTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/round_test.bas",
+          "goldens": [
+            "examples/round_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "RoundTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-13-scope-functions",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/builtin_override_test.bas",
+          "goldens": [
+            "examples/builtin_override_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "BuiltinOverrideTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/first_class_function_test.bas",
+          "goldens": [
+            "examples/first_class_function_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "FirstClassFunctionTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/function_call_comparison_test.bas",
+          "goldens": [
+            "examples/function_call_comparison_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "FunctionCallComparisonTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/function_serialize_test.bas",
+          "goldens": [
+            "examples/function_serialize_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "FunctionSerializeTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/function_test.gb",
+          "goldens": [
+            "examples/function_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "FunctionTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/helper_functions_test.bas",
+          "goldens": [
+            "examples/helper_functions_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "HelperFunctionsTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/library_test.bas",
+          "goldens": [
+            "examples/library_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "LibraryTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-14-scope-functions",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/libs/clause_probe.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples.libs",
+            "class": "ClauseProbe"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/libs/heartbeat.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples.libs",
+            "class": "Heartbeat"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/libs/text.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples.libs",
+            "class": "Text"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/libs/tools.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples.libs",
+            "class": "Tools"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/load_test.bas",
+          "goldens": [
+            "examples/load_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "LoadTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/method_attach_test.bas",
+          "goldens": [
+            "examples/method_attach_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "MethodAttachTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-15-scope-functions",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/method_test.bas",
+          "goldens": [
+            "examples/method_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "MethodTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/program_test.bas",
+          "goldens": [
+            "examples/program_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ProgramTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/qualified_function_test.bas",
+          "goldens": [
+            "examples/qualified_function_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "QualifiedFunctionTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/qualified_modifier_test.bas",
+          "goldens": [
+            "examples/qualified_modifier_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "QualifiedModifierTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/renamed_own_lines_test.bas",
+          "goldens": [
+            "examples/renamed_own_lines_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "RenamedOwnLinesTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/use_test.bas",
+          "goldens": [
+            "examples/use_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "UseTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-16-stdlib-utilities",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "stdlib/filetree.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Filetree"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/gpdf_metrics.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "GpdfMetrics"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/llm.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Llm"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/nlq.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Nlq"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/notation.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Notation"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/persist.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Persist"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/reasoning.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Reasoning"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/rules.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Rules"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-17-syntax-missing",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/add_uses_builtins_test.bas",
+          "goldens": [
+            "examples/add_uses_builtins_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "AddUsesBuiltinsTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/add_uses_test.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "AddUsesTest"
+          },
+          "upstream_sources": [],
+          "oracle_note": "Suite compares examples/add_loads_test.out against the interpreter --add-loads CLI; not a Java main golden."
+        },
+        {
+          "source": "examples/comparison_lens_parser_hardening_test.bas",
+          "goldens": [
+            "examples/comparison_lens_parser_hardening_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ComparisonLensParserHardeningTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/comparison_lens_test.bas",
+          "goldens": [
+            "examples/comparison_lens_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ComparisonLensTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/modifier_escape_test.bas",
+          "goldens": [
+            "examples/modifier_escape_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ModifierEscapeTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/modifier_library_regression_test.bas",
+          "goldens": [
+            "examples/modifier_library_regression_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ModifierLibraryRegressionTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/modifier_string_helpers_test.bas",
+          "goldens": [
+            "examples/modifier_string_helpers_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ModifierStringHelpersTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-18-syntax-missing",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/modifier_test.gb",
+          "goldens": [
+            "examples/modifier_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ModifierTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/nothing_test.bas",
+          "goldens": [
+            "examples/nothing_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "NothingTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/parse_test.gb",
+          "goldens": [
+            "examples/parse_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ParseTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/parser_hardening_test.bas",
+          "goldens": [
+            "examples/parser_hardening_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ParserHardeningTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/type_builtin_test.bas",
+          "goldens": [
+            "examples/type_builtin_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "TypeBuiltinTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/unknown_nothing_distinction_integration_test.bas",
+          "goldens": [
+            "examples/unknown_nothing_distinction_integration_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "UnknownNothingDistinctionIntegrationTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/unknown_test.bas",
+          "goldens": [
+            "examples/unknown_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "UnknownTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-19-text-input",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/chr_code_test.bas",
+          "goldens": [
+            "examples/chr_code_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ChrCodeTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/find_test.bas",
+          "goldens": [
+            "examples/find_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "FindTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/input_birth_year_concat_test.bas",
+          "goldens": [
+            "examples/input_birth_year_concat_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "InputBirthYearConcatTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/input_number_integration_test.bas",
+          "goldens": [
+            "examples/input_number_integration_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "InputNumberIntegrationTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/input_test.bas",
+          "goldens": [
+            "examples/input_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "InputTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/input_trimmed_integration_test.bas",
+          "goldens": [
+            "examples/input_trimmed_integration_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "InputTrimmedIntegrationTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/join_convert_test.bas",
+          "goldens": [
+            "examples/join_convert_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "JoinConvertTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-20-text-input",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/lower_upper_modifier_test.bas",
+          "goldens": [
+            "examples/lower_upper_modifier_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "LowerUpperModifierTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/multiline_string_test.bas",
+          "goldens": [
+            "examples/multiline_string_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "MultilineStringTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/quote_test.bas",
+          "goldens": [
+            "examples/quote_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "QuoteTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/split_find_join_integration_test.bas",
+          "goldens": [
+            "examples/split_find_join_integration_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "SplitFindJoinIntegrationTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/split_join_test.bas",
+          "goldens": [
+            "examples/split_join_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "SplitJoinTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/string_concat_test.bas",
+          "goldens": [
+            "examples/string_concat_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StringConcatTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/string_helpers_test.bas",
+          "goldens": [
+            "examples/string_helpers_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StringHelpersTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-21-text-input",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/string_modifier_pipeline_test.bas",
+          "goldens": [
+            "examples/string_modifier_pipeline_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StringModifierPipelineTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/string_test.bas",
+          "goldens": [
+            "examples/string_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StringTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/unicode_bytes_test.bas",
+          "goldens": [
+            "examples/unicode_bytes_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "UnicodeBytesTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/unicode_case_test.bas",
+          "goldens": [
+            "examples/unicode_case_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "UnicodeCaseTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/unicode_chars_test.bas",
+          "goldens": [
+            "examples/unicode_chars_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "UnicodeCharsTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/utf8_bom_test.bas",
+          "goldens": [
+            "examples/utf8_bom_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "Utf8BomTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-22-time-calendar",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/datetime_arithmetic_test.bas",
+          "goldens": [
+            "examples/datetime_arithmetic_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DatetimeArithmeticTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/datetime_cookbook/01_dates_and_durations.bas",
+          "goldens": [
+            "examples/datetime_cookbook/01_dates_and_durations.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.datetime_cookbook",
+            "class": "Example01DatesAndDurations"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/datetime_cookbook/02_components.bas",
+          "goldens": [
+            "examples/datetime_cookbook/02_components.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.datetime_cookbook",
+            "class": "Example02Components"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/datetime_cookbook/03_duration_algebra.bas",
+          "goldens": [
+            "examples/datetime_cookbook/03_duration_algebra.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.datetime_cookbook",
+            "class": "Example03DurationAlgebra"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/datetime_exact_comparison_test.bas",
+          "goldens": [
+            "examples/datetime_exact_comparison_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DatetimeExactComparisonTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/datetime_fields_test.bas",
+          "goldens": [
+            "examples/datetime_fields_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DatetimeFieldsTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/datetime_iso_test.bas",
+          "goldens": [
+            "examples/datetime_iso_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DatetimeIsoTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/datetime_layout_test.bas",
+          "goldens": [
+            "examples/datetime_layout_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DatetimeLayoutTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-23-time-calendar",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/datetime_lens_operator_test.bas",
+          "goldens": [
+            "examples/datetime_lens_operator_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DatetimeLensOperatorTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/datetime_lens_test.bas",
+          "goldens": [
+            "examples/datetime_lens_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DatetimeLensTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/datetime_modifier_test.bas",
+          "goldens": [
+            "examples/datetime_modifier_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DatetimeModifierTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/datetime_read_layout_test.bas",
+          "goldens": [
+            "examples/datetime_read_layout_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DatetimeReadLayoutTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/datetime_test.gb",
+          "goldens": [
+            "examples/datetime_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DatetimeTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/datetime_zone_test.bas",
+          "goldens": [
+            "examples/datetime_zone_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DatetimeZoneTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/duration_modifier_test.bas",
+          "goldens": [
+            "examples/duration_modifier_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DurationModifierTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/duration_sign_scale_test.bas",
+          "goldens": [
+            "examples/duration_sign_scale_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DurationSignScaleTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-24-time-calendar",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/duration_test.gb",
+          "goldens": [
+            "examples/duration_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DurationTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/epoch_test.bas",
+          "goldens": [
+            "examples/epoch_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "EpochTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/monotonic_test.bas",
+          "goldens": [
+            "examples/monotonic_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "MonotonicTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/now_test.bas",
+          "goldens": [
+            "examples/now_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "NowTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/sleep_test.bas",
+          "goldens": [
+            "examples/sleep_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "SleepTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/zone_test.bas",
+          "goldens": [
+            "examples/zone_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ZoneTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/dates.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Dates"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-25-watchers",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/watch_named_test.bas",
+          "goldens": [
+            "examples/watch_named_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "WatchNamedTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/watch_path_test.bas",
+          "goldens": [
+            "examples/watch_path_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "WatchPathTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/watch_symmetric_path_test.bas",
+          "goldens": [
+            "examples/watch_symmetric_path_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "WatchSymmetricPathTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/watch_test.gb",
+          "goldens": [
+            "examples/watch_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "WatchTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/watcher_cascade_dedup_test.bas",
+          "goldens": [
+            "examples/watcher_cascade_dedup_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "WatcherCascadeDedupTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/watcher_cycle_error_test.bas",
+          "goldens": [
+            "examples/watcher_cycle_error_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "WatcherCycleErrorTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/watcher_mutator_notification_test.bas",
+          "goldens": [
+            "examples/watcher_mutator_notification_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "WatcherMutatorNotificationTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/watcher_value_change_guard_test.bas",
+          "goldens": [
+            "examples/watcher_value_change_guard_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "WatcherValueChangeGuardTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-26-workbooks",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/xlsx_cookbook/01_open_and_look.bas",
+          "goldens": [
+            "examples/xlsx_cookbook/01_open_and_look.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.xlsx_cookbook",
+            "class": "Example01OpenAndLook"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xlsx_cookbook/02_cells_are_sparse.bas",
+          "goldens": [
+            "examples/xlsx_cookbook/02_cells_are_sparse.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.xlsx_cookbook",
+            "class": "Example02CellsAreSparse"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xlsx_cookbook/03_formula_cells.bas",
+          "goldens": [
+            "examples/xlsx_cookbook/03_formula_cells.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.xlsx_cookbook",
+            "class": "Example03FormulaCells"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xlsx_cookbook/04_edit_and_save.bas",
+          "goldens": [
+            "examples/xlsx_cookbook/04_edit_and_save.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.xlsx_cookbook",
+            "class": "Example04EditAndSave"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xlsx_cookbook/05_what_writing_refuses.bas",
+          "goldens": [
+            "examples/xlsx_cookbook/05_what_writing_refuses.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.xlsx_cookbook",
+            "class": "Example05WhatWritingRefuses"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xlsx_cookbook/06_check_the_oracle.bas",
+          "goldens": [
+            "examples/xlsx_cookbook/06_check_the_oracle.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.xlsx_cookbook",
+            "class": "Example06CheckTheOracle"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xlsx_cookbook/07_recalc_after_an_edit.bas",
+          "goldens": [
+            "examples/xlsx_cookbook/07_recalc_after_an_edit.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.xlsx_cookbook",
+            "class": "Example07RecalcAfterAnEdit"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-27-workbooks",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/xlsx_cookbook/13_making_a_workbook.bas",
+          "goldens": [
+            "examples/xlsx_cookbook/13_making_a_workbook.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.xlsx_cookbook",
+            "class": "Example13MakingAWorkbook"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xlsx_cookbook/14_a_readable_report.bas",
+          "goldens": [
+            "examples/xlsx_cookbook/14_a_readable_report.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.xlsx_cookbook",
+            "class": "Example14AReadableReport"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xlsx_crosssheet_test.bas",
+          "goldens": [
+            "examples/xlsx_crosssheet_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XlsxCrosssheetTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xlsx_formula_test.bas",
+          "goldens": [
+            "examples/xlsx_formula_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XlsxFormulaTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xlsx_macro_sheet_test.bas",
+          "goldens": [
+            "examples/xlsx_macro_sheet_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XlsxMacroSheetTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xlsx_modern_test.bas",
+          "goldens": [
+            "examples/xlsx_modern_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XlsxModernTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xlsx_read_test.bas",
+          "goldens": [
+            "examples/xlsx_read_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XlsxReadTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-28-workbooks",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/xlsx_recalc_test.bas",
+          "goldens": [
+            "examples/xlsx_recalc_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XlsxRecalcTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xlsx_shared_formula_test.bas",
+          "goldens": [
+            "examples/xlsx_shared_formula_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XlsxSharedFormulaTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xlsx_textmath_test.bas",
+          "goldens": [
+            "examples/xlsx_textmath_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XlsxTextmathTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xlsx_try_open_test.bas",
+          "goldens": [
+            "examples/xlsx_try_open_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XlsxTryOpenTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xlsx_workbook_recalc_test.bas",
+          "goldens": [
+            "examples/xlsx_workbook_recalc_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XlsxWorkbookRecalcTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xlsx_write_test.bas",
+          "goldens": [
+            "examples/xlsx_write_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XlsxWriteTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-29-xml",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/xml_encode_test.bas",
+          "goldens": [
+            "examples/xml_encode_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XmlEncodeTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xml_find_paths_test.bas",
+          "goldens": [
+            "examples/xml_find_paths_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XmlFindPathsTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xml_form4_test.bas",
+          "goldens": [
+            "examples/xml_form4_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XmlForm4Test"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xml_hard_cases_test.bas",
+          "goldens": [
+            "examples/xml_hard_cases_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XmlHardCasesTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xml_parse_html_test.bas",
+          "goldens": [
+            "examples/xml_parse_html_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XmlParseHtmlTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-30-xml",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/xml_parse_test.bas",
+          "goldens": [
+            "examples/xml_parse_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XmlParseTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xml_positions_test.bas",
+          "goldens": [
+            "examples/xml_positions_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XmlPositionsTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xml_reader_test.bas",
+          "goldens": [
+            "examples/xml_reader_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XmlReaderTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xml_refusals_test.bas",
+          "goldens": [
+            "examples/xml_refusals_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XmlRefusalsTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/xml_window_13f_test.bas",
+          "goldens": [
+            "examples/xml_window_13f_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XmlWindow13FTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-31-adventure",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "examples/adventure/adventure.bas",
+          "goldens": [
+            "examples/adventure/adventure.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.adventure",
+            "class": "Adventure"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/bag/bag.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples.bag",
+            "class": "Bag"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/bag/generated_adventure.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples.bag",
+            "class": "GeneratedAdventure"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/chart.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Chart"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/frame.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Frame"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/matrix.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Matrix"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/finio.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Finio"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "stdlib/mail.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Mail"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-0-32-finance-data-io",
+      "wave": 0,
+      "programs": [
+        {
+          "source": "stdlib/soap.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Soap"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/finio_lab/make_nacha.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples.finio_lab",
+            "class": "MakeNacha"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/finio_lab/provenance_cost.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples.finio_lab",
+            "class": "ProvenanceCost"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/scratch/exploratory_parser_condition_disambiguation.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples.scratch",
+            "class": "ExploratoryParserConditionDisambiguation"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/scratch/exploratory_precision_equality.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples.scratch",
+            "class": "ExploratoryPrecisionEquality"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/scratch/exploratory_watcher_ordering.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples.scratch",
+            "class": "ExploratoryWatcherOrdering"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/scratch/webclient_playground.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples.scratch",
+            "class": "WebclientPlayground"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/encode_roundtrip_test.bas",
+          "goldens": [
+            "examples/encode_roundtrip_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "EncodeRoundtripTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/json_strict_test.bas",
+          "goldens": [
+            "examples/json_strict_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "JsonStrictTest"
+          },
+          "upstream_sources": []
+        },
+        {
+          "source": "examples/serialization_test.bas",
+          "goldens": [
+            "examples/serialization_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "SerializationTest"
+          },
+          "upstream_sources": []
+        }
+      ],
+      "upstream_classes": []
+    },
+    {
+      "id": "wave-1-01-accounting-cookbook",
+      "wave": 1,
+      "programs": [
+        {
+          "source": "examples/accounting_cookbook/01_first_entries.bas",
+          "goldens": [
+            "examples/accounting_cookbook/01_first_entries.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.accounting_cookbook",
+            "class": "Example01FirstEntries"
+          },
+          "upstream_sources": [
+            "stdlib/accounting.bas"
+          ]
+        },
+        {
+          "source": "examples/accounting_cookbook/02_a_month_of_business.bas",
+          "goldens": [
+            "examples/accounting_cookbook/02_a_month_of_business.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.accounting_cookbook",
+            "class": "Example02AMonthOfBusiness"
+          },
+          "upstream_sources": [
+            "stdlib/accounting.bas"
+          ]
+        },
+        {
+          "source": "examples/accounting_cookbook/03_closing_the_year.bas",
+          "goldens": [
+            "examples/accounting_cookbook/03_closing_the_year.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.accounting_cookbook",
+            "class": "Example03ClosingTheYear"
+          },
+          "upstream_sources": [
+            "stdlib/accounting.bas"
+          ]
+        },
+        {
+          "source": "examples/accounting_cookbook/04_what_gets_refused.bas",
+          "goldens": [
+            "examples/accounting_cookbook/04_what_gets_refused.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.accounting_cookbook",
+            "class": "Example04WhatGetsRefused"
+          },
+          "upstream_sources": [
+            "stdlib/accounting.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/accounting.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Accounting"
+        }
+      ]
+    },
+    {
+      "id": "wave-1-02-chart-cookbook",
+      "wave": 1,
+      "programs": [
+        {
+          "source": "examples/chart_cookbook/01_first_chart.bas",
+          "goldens": [
+            "examples/chart_cookbook/01_first_chart.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.chart_cookbook",
+            "class": "Example01FirstChart"
+          },
+          "upstream_sources": [
+            "stdlib/chart.bas"
+          ]
+        },
+        {
+          "source": "examples/chart_cookbook/02_frames_and_series.bas",
+          "goldens": [
+            "examples/chart_cookbook/02_frames_and_series.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.chart_cookbook",
+            "class": "Example02FramesAndSeries"
+          },
+          "upstream_sources": [
+            "stdlib/chart.bas"
+          ]
+        },
+        {
+          "source": "examples/chart_cookbook/03_dates_on_the_axis.bas",
+          "goldens": [
+            "examples/chart_cookbook/03_dates_on_the_axis.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.chart_cookbook",
+            "class": "Example03DatesOnTheAxis"
+          },
+          "upstream_sources": [
+            "stdlib/chart.bas"
+          ]
+        },
+        {
+          "source": "examples/chart_cookbook/04_money_at_face_value.bas",
+          "goldens": [
+            "examples/chart_cookbook/04_money_at_face_value.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.chart_cookbook",
+            "class": "Example04MoneyAtFaceValue"
+          },
+          "upstream_sources": [
+            "stdlib/chart.bas"
+          ]
+        },
+        {
+          "source": "examples/chart_cookbook/05_bars.bas",
+          "goldens": [
+            "examples/chart_cookbook/05_bars.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.chart_cookbook",
+            "class": "Example05Bars"
+          },
+          "upstream_sources": [
+            "stdlib/chart.bas"
+          ]
+        },
+        {
+          "source": "examples/chart_cookbook/06_histogram.bas",
+          "goldens": [
+            "examples/chart_cookbook/06_histogram.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.chart_cookbook",
+            "class": "Example06Histogram"
+          },
+          "upstream_sources": [
+            "stdlib/chart.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/chart.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Chart"
+        }
+      ]
+    },
+    {
+      "id": "wave-1-03-chart-cookbook",
+      "wave": 1,
+      "programs": [
+        {
+          "source": "examples/chart_cookbook/07_pie.bas",
+          "goldens": [
+            "examples/chart_cookbook/07_pie.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.chart_cookbook",
+            "class": "Example07Pie"
+          },
+          "upstream_sources": [
+            "stdlib/chart.bas"
+          ]
+        },
+        {
+          "source": "examples/chart_cookbook/08_heatmap.bas",
+          "goldens": [
+            "examples/chart_cookbook/08_heatmap.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.chart_cookbook",
+            "class": "Example08Heatmap"
+          },
+          "upstream_sources": [
+            "stdlib/chart.bas"
+          ]
+        },
+        {
+          "source": "examples/chart_cookbook/09_sparklines.bas",
+          "goldens": [
+            "examples/chart_cookbook/09_sparklines.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.chart_cookbook",
+            "class": "Example09Sparklines"
+          },
+          "upstream_sources": [
+            "stdlib/chart.bas"
+          ]
+        },
+        {
+          "source": "examples/chart_cookbook/10_the_spec_layer.bas",
+          "goldens": [
+            "examples/chart_cookbook/10_the_spec_layer.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.chart_cookbook",
+            "class": "Example10TheSpecLayer"
+          },
+          "upstream_sources": [
+            "stdlib/chart.bas"
+          ]
+        },
+        {
+          "source": "examples/chart_cookbook/11_dashboard_axes.bas",
+          "goldens": [
+            "examples/chart_cookbook/11_dashboard_axes.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.chart_cookbook",
+            "class": "Example11DashboardAxes"
+          },
+          "upstream_sources": [
+            "stdlib/chart.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/chart.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Chart"
+        }
+      ]
+    },
+    {
+      "id": "wave-1-04-finance-data-io",
+      "wave": 1,
+      "programs": [
+        {
+          "source": "stdlib/acctexport.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Acctexport"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas"
+          ]
+        },
+        {
+          "source": "stdlib/finio_bai2.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "FinioBai2"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas"
+          ]
+        },
+        {
+          "source": "stdlib/finio_camt.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "FinioCamt"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas"
+          ]
+        },
+        {
+          "source": "stdlib/finio_iso20022.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "FinioIso20022"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas"
+          ]
+        },
+        {
+          "source": "stdlib/finio_nacha.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "FinioNacha"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/finio.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Finio"
+        }
+      ]
+    },
+    {
+      "id": "wave-1-05-finance-data-io",
+      "wave": 1,
+      "programs": [
+        {
+          "source": "stdlib/finio_ofx.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "FinioOfx"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas"
+          ]
+        },
+        {
+          "source": "stdlib/finio_rates.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "FinioRates"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas"
+          ]
+        },
+        {
+          "source": "stdlib/finio_registry.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "FinioRegistry"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas"
+          ]
+        },
+        {
+          "source": "stdlib/finio_watch.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "FinioWatch"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas"
+          ]
+        },
+        {
+          "source": "stdlib/intake.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Intake"
+          },
+          "upstream_sources": [
+            "stdlib/persist.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/finio.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Finio"
+        },
+        {
+          "source": "stdlib/persist.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Persist"
+        }
+      ]
+    },
+    {
+      "id": "wave-1-06-llm",
+      "wave": 1,
+      "programs": [
+        {
+          "source": "examples/llm/smoke_ask.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples.llm",
+            "class": "SmokeAsk"
+          },
+          "upstream_sources": [
+            "stdlib/llm.bas"
+          ]
+        },
+        {
+          "source": "examples/llm_adapter_test.bas",
+          "goldens": [
+            "examples/llm_adapter_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "LlmAdapterTest"
+          },
+          "upstream_sources": [
+            "stdlib/llm.bas"
+          ]
+        },
+        {
+          "source": "examples/llm_ask_json_test.bas",
+          "goldens": [
+            "examples/llm_ask_json_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "LlmAskJsonTest"
+          },
+          "upstream_sources": [
+            "stdlib/llm.bas"
+          ]
+        },
+        {
+          "source": "examples/llm_retry_test.bas",
+          "goldens": [
+            "examples/llm_retry_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "LlmRetryTest"
+          },
+          "upstream_sources": [
+            "stdlib/llm.bas"
+          ]
+        },
+        {
+          "source": "examples/llm_tools_test.bas",
+          "goldens": [
+            "examples/llm_tools_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "LlmToolsTest"
+          },
+          "upstream_sources": [
+            "stdlib/llm.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/llm.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Llm"
+        }
+      ]
+    },
+    {
+      "id": "wave-1-07-nlq-cookbook",
+      "wave": 1,
+      "programs": [
+        {
+          "source": "examples/nlq_cookbook/01_a_first_grounding.bas",
+          "goldens": [
+            "examples/nlq_cookbook/01_a_first_grounding.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.nlq_cookbook",
+            "class": "Example01AFirstGrounding"
+          },
+          "upstream_sources": [
+            "stdlib/nlq.bas"
+          ]
+        },
+        {
+          "source": "examples/nlq_cookbook/02_a_word_the_schema_never_heard.bas",
+          "goldens": [
+            "examples/nlq_cookbook/02_a_word_the_schema_never_heard.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.nlq_cookbook",
+            "class": "Example02AWordTheSchemaNeverHeard"
+          },
+          "upstream_sources": [
+            "stdlib/nlq.bas"
+          ]
+        },
+        {
+          "source": "examples/nlq_cookbook/03_when_it_refuses.bas",
+          "goldens": [
+            "examples/nlq_cookbook/03_when_it_refuses.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.nlq_cookbook",
+            "class": "Example03WhenItRefuses"
+          },
+          "upstream_sources": [
+            "stdlib/nlq.bas"
+          ]
+        },
+        {
+          "source": "examples/nlq_cookbook/04_the_values_a_column_holds.bas",
+          "goldens": [
+            "examples/nlq_cookbook/04_the_values_a_column_holds.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.nlq_cookbook",
+            "class": "Example04TheValuesAColumnHolds"
+          },
+          "upstream_sources": [
+            "stdlib/nlq.bas"
+          ]
+        },
+        {
+          "source": "examples/nlq_cookbook/05_the_prompt_it_builds.bas",
+          "goldens": [
+            "examples/nlq_cookbook/05_the_prompt_it_builds.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.nlq_cookbook",
+            "class": "Example05ThePromptItBuilds"
+          },
+          "upstream_sources": [
+            "stdlib/nlq.bas"
+          ]
+        },
+        {
+          "source": "examples/nlq_cookbook/06_reading_the_answer_back.bas",
+          "goldens": [
+            "examples/nlq_cookbook/06_reading_the_answer_back.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.nlq_cookbook",
+            "class": "Example06ReadingTheAnswerBack"
+          },
+          "upstream_sources": [
+            "stdlib/nlq.bas"
+          ]
+        },
+        {
+          "source": "examples/nlq_cookbook/07_the_cache_key.bas",
+          "goldens": [
+            "examples/nlq_cookbook/07_the_cache_key.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.nlq_cookbook",
+            "class": "Example07TheCacheKey"
+          },
+          "upstream_sources": [
+            "stdlib/nlq.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/nlq.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Nlq"
+        }
+      ]
+    },
+    {
+      "id": "wave-1-08-time-calendar",
+      "wave": 1,
+      "programs": [
+        {
+          "source": "examples/dates_calendar_test.bas",
+          "goldens": [
+            "examples/dates_calendar_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DatesCalendarTest"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas"
+          ]
+        },
+        {
+          "source": "examples/dates_hours_test.bas",
+          "goldens": [
+            "examples/dates_hours_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DatesHoursTest"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas"
+          ]
+        },
+        {
+          "source": "examples/dates_lib_test.bas",
+          "goldens": [
+            "examples/dates_lib_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DatesLibTest"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas"
+          ]
+        },
+        {
+          "source": "examples/dates_select_test.bas",
+          "goldens": [
+            "examples/dates_select_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "DatesSelectTest"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas"
+          ]
+        },
+        {
+          "source": "examples/datetime_cookbook/04_deadlines_and_ages.bas",
+          "goldens": [
+            "examples/datetime_cookbook/04_deadlines_and_ages.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.datetime_cookbook",
+            "class": "Example04DeadlinesAndAges"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas"
+          ]
+        },
+        {
+          "source": "examples/datetime_cookbook/05_business_calendar.bas",
+          "goldens": [
+            "examples/datetime_cookbook/05_business_calendar.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.datetime_cookbook",
+            "class": "Example05BusinessCalendar"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/dates.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Dates"
+        }
+      ]
+    },
+    {
+      "id": "wave-1-09-time-calendar",
+      "wave": 1,
+      "programs": [
+        {
+          "source": "examples/datetime_cookbook/06_date_expressions.bas",
+          "goldens": [
+            "examples/datetime_cookbook/06_date_expressions.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.datetime_cookbook",
+            "class": "Example06DateExpressions"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas"
+          ]
+        },
+        {
+          "source": "examples/datetime_cookbook/07_recurring_schedules.bas",
+          "goldens": [
+            "examples/datetime_cookbook/07_recurring_schedules.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.datetime_cookbook",
+            "class": "Example07RecurringSchedules"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas"
+          ]
+        },
+        {
+          "source": "examples/datetime_cookbook/08_mutual_calendars.bas",
+          "goldens": [
+            "examples/datetime_cookbook/08_mutual_calendars.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.datetime_cookbook",
+            "class": "Example08MutualCalendars"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas"
+          ]
+        },
+        {
+          "source": "examples/datetime_cookbook/11_timezones_at_the_edges.bas",
+          "goldens": [
+            "examples/datetime_cookbook/11_timezones_at_the_edges.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.datetime_cookbook",
+            "class": "Example11TimezonesAtTheEdges"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas"
+          ]
+        },
+        {
+          "source": "examples/datetime_cookbook/12_sla_clocks.bas",
+          "goldens": [
+            "examples/datetime_cookbook/12_sla_clocks.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.datetime_cookbook",
+            "class": "Example12SlaClocks"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas"
+          ]
+        },
+        {
+          "source": "stdlib/schedule.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Schedule"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/dates.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Dates"
+        }
+      ]
+    },
+    {
+      "id": "wave-1-10-ari",
+      "wave": 1,
+      "programs": [
+        {
+          "source": "examples/ari_delinquency_test.bas",
+          "goldens": [
+            "examples/ari_delinquency_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "AriDelinquencyTest"
+          },
+          "upstream_sources": [
+            "stdlib/ari.bas"
+          ]
+        },
+        {
+          "source": "examples/ari_teller_test.bas",
+          "goldens": [
+            "examples/ari_teller_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "AriTellerTest"
+          },
+          "upstream_sources": [
+            "stdlib/ari.bas"
+          ]
+        },
+        {
+          "source": "stdlib/ari_discover.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "AriDiscover"
+          },
+          "upstream_sources": [
+            "stdlib/ari.bas"
+          ]
+        },
+        {
+          "source": "stdlib/finance.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Finance"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas"
+          ]
+        },
+        {
+          "source": "stdlib/fake.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Fake"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas"
+          ]
+        },
+        {
+          "source": "stdlib/forensics.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Forensics"
+          },
+          "upstream_sources": [
+            "stdlib/fundamentals.bas"
+          ]
+        },
+        {
+          "source": "examples/fundamentals_derived_test.bas",
+          "goldens": [
+            "examples/fundamentals_derived_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "FundamentalsDerivedTest"
+          },
+          "upstream_sources": [
+            "stdlib/fundamentals.bas"
+          ]
+        },
+        {
+          "source": "examples/fundamentals_series_test.bas",
+          "goldens": [
+            "examples/fundamentals_series_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "FundamentalsSeriesTest"
+          },
+          "upstream_sources": [
+            "stdlib/fundamentals.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/ari.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Ari"
+        },
+        {
+          "source": "stdlib/dates.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Dates"
+        },
+        {
+          "source": "stdlib/fundamentals.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Fundamentals"
+        }
+      ]
+    },
+    {
+      "id": "wave-1-11-chart",
+      "wave": 1,
+      "programs": [
+        {
+          "source": "examples/chart_bar_test.bas",
+          "goldens": [
+            "examples/chart_bar_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ChartBarTest"
+          },
+          "upstream_sources": [
+            "stdlib/chart.bas"
+          ]
+        },
+        {
+          "source": "examples/chart_extra_test.bas",
+          "goldens": [
+            "examples/chart_extra_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ChartExtraTest"
+          },
+          "upstream_sources": [
+            "stdlib/chart.bas"
+          ]
+        },
+        {
+          "source": "examples/chart_test.bas",
+          "goldens": [
+            "examples/chart_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ChartTest"
+          },
+          "upstream_sources": [
+            "stdlib/chart.bas"
+          ]
+        },
+        {
+          "source": "examples/clause_recognition_test.bas",
+          "goldens": [
+            "examples/clause_recognition_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ClauseRecognitionTest"
+          },
+          "upstream_sources": [
+            "examples/libs/clause_probe.bas"
+          ]
+        },
+        {
+          "source": "examples/crypto_compose_test.bas",
+          "goldens": [
+            "examples/crypto_compose_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "CryptoComposeTest"
+          },
+          "upstream_sources": [
+            "stdlib/crypto.bas"
+          ]
+        },
+        {
+          "source": "examples/crypto_json_hostile_test.bas",
+          "goldens": [
+            "examples/crypto_json_hostile_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "CryptoJsonHostileTest"
+          },
+          "upstream_sources": [
+            "stdlib/crypto.bas"
+          ]
+        },
+        {
+          "source": "examples/filetree_test.bas",
+          "goldens": [
+            "examples/filetree_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "FiletreeTest"
+          },
+          "upstream_sources": [
+            "stdlib/filetree.bas",
+            "stdlib/persist.bas"
+          ]
+        },
+        {
+          "source": "examples/persist_store_test.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "PersistStoreTest"
+          },
+          "upstream_sources": [
+            "stdlib/persist.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "examples/libs/clause_probe.bas",
+          "package": "org.gbasic.migration.examples.libs",
+          "class": "ClauseProbe"
+        },
+        {
+          "source": "stdlib/chart.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Chart"
+        },
+        {
+          "source": "stdlib/crypto.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Crypto"
+        },
+        {
+          "source": "stdlib/filetree.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Filetree"
+        },
+        {
+          "source": "stdlib/persist.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Persist"
+        }
+      ]
+    },
+    {
+      "id": "wave-1-12-data-analysis",
+      "wave": 1,
+      "programs": [
+        {
+          "source": "stdlib/grid.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Grid"
+          },
+          "upstream_sources": [
+            "stdlib/frame.bas"
+          ]
+        },
+        {
+          "source": "stdlib/consolidate.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Consolidate"
+          },
+          "upstream_sources": [
+            "stdlib/frame.bas"
+          ]
+        },
+        {
+          "source": "stdlib/stats.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Stats"
+          },
+          "upstream_sources": [
+            "stdlib/matrix.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_frame_test.bas",
+          "goldens": [
+            "examples/stats_frame_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsFrameTest"
+          },
+          "upstream_sources": [
+            "stdlib/frame.bas"
+          ]
+        },
+        {
+          "source": "examples/matrix_test.bas",
+          "goldens": [
+            "examples/matrix_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "MatrixTest"
+          },
+          "upstream_sources": [
+            "stdlib/matrix.bas"
+          ]
+        },
+        {
+          "source": "stdlib/automation.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Automation"
+          },
+          "upstream_sources": [
+            "stdlib/reasoning.bas"
+          ]
+        },
+        {
+          "source": "stdlib/mdna.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Mdna"
+          },
+          "upstream_sources": [
+            "stdlib/llm.bas"
+          ]
+        },
+        {
+          "source": "examples/ownership_13f_test.bas",
+          "goldens": [
+            "examples/ownership_13f_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "Ownership13FTest"
+          },
+          "upstream_sources": [
+            "stdlib/ownership.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/frame.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Frame"
+        },
+        {
+          "source": "stdlib/llm.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Llm"
+        },
+        {
+          "source": "stdlib/matrix.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Matrix"
+        },
+        {
+          "source": "stdlib/ownership.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Ownership"
+        },
+        {
+          "source": "stdlib/reasoning.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Reasoning"
+        }
+      ]
+    },
+    {
+      "id": "wave-1-13-ownership",
+      "wave": 1,
+      "programs": [
+        {
+          "source": "examples/ownership_stakes_test.bas",
+          "goldens": [
+            "examples/ownership_stakes_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "OwnershipStakesTest"
+          },
+          "upstream_sources": [
+            "stdlib/ownership.bas"
+          ]
+        },
+        {
+          "source": "examples/persist_test.bas",
+          "goldens": [
+            "examples/persist_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "PersistTest"
+          },
+          "upstream_sources": [
+            "stdlib/persist.bas"
+          ]
+        },
+        {
+          "source": "examples/load_from_test.bas",
+          "goldens": [
+            "examples/load_from_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "LoadFromTest"
+          },
+          "upstream_sources": [
+            "examples/libs/tools.bas"
+          ]
+        },
+        {
+          "source": "examples/use_from_test.bas",
+          "goldens": [
+            "examples/use_from_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "UseFromTest"
+          },
+          "upstream_sources": [
+            "examples/libs/tools.bas"
+          ]
+        },
+        {
+          "source": "examples/qualified_function_value_test.bas",
+          "goldens": [
+            "examples/qualified_function_value_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "QualifiedFunctionValueTest"
+          },
+          "upstream_sources": [
+            "examples/libs/heartbeat.bas"
+          ]
+        },
+        {
+          "source": "examples/use_search_test.bas",
+          "goldens": [
+            "examples/use_search_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "UseSearchTest"
+          },
+          "upstream_sources": [
+            "examples/library_test.bas"
+          ]
+        },
+        {
+          "source": "examples/keyword_stability_test.bas",
+          "goldens": [
+            "examples/keyword_stability_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "KeywordStabilityTest"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "examples/library_test.bas",
+          "package": "org.gbasic.migration.examples",
+          "class": "LibraryTest"
+        },
+        {
+          "source": "examples/libs/heartbeat.bas",
+          "package": "org.gbasic.migration.examples.libs",
+          "class": "Heartbeat"
+        },
+        {
+          "source": "examples/libs/tools.bas",
+          "package": "org.gbasic.migration.examples.libs",
+          "class": "Tools"
+        },
+        {
+          "source": "stdlib/dates.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Dates"
+        },
+        {
+          "source": "stdlib/ownership.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Ownership"
+        },
+        {
+          "source": "stdlib/persist.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Persist"
+        }
+      ]
+    },
+    {
+      "id": "wave-2-01-finance-cookbook",
+      "wave": 2,
+      "programs": [
+        {
+          "source": "examples/finance_cookbook/01_a_loan_payment.bas",
+          "goldens": [
+            "examples/finance_cookbook/01_a_loan_payment.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finance_cookbook",
+            "class": "Example01ALoanPayment"
+          },
+          "upstream_sources": [
+            "stdlib/finance.bas"
+          ]
+        },
+        {
+          "source": "examples/finance_cookbook/02_the_five_solvers.bas",
+          "goldens": [
+            "examples/finance_cookbook/02_the_five_solvers.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finance_cookbook",
+            "class": "Example02TheFiveSolvers"
+          },
+          "upstream_sources": [
+            "stdlib/finance.bas"
+          ]
+        },
+        {
+          "source": "examples/finance_cookbook/03_which_rate.bas",
+          "goldens": [
+            "examples/finance_cookbook/03_which_rate.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finance_cookbook",
+            "class": "Example03WhichRate"
+          },
+          "upstream_sources": [
+            "stdlib/finance.bas"
+          ]
+        },
+        {
+          "source": "examples/finance_cookbook/04_amortization.bas",
+          "goldens": [
+            "examples/finance_cookbook/04_amortization.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finance_cookbook",
+            "class": "Example04Amortization"
+          },
+          "upstream_sources": [
+            "stdlib/finance.bas"
+          ]
+        },
+        {
+          "source": "examples/finance_cookbook/05_is_it_worth_it.bas",
+          "goldens": [
+            "examples/finance_cookbook/05_is_it_worth_it.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finance_cookbook",
+            "class": "Example05IsItWorthIt"
+          },
+          "upstream_sources": [
+            "stdlib/finance.bas"
+          ]
+        },
+        {
+          "source": "examples/finance_cookbook/06_real_dates.bas",
+          "goldens": [
+            "examples/finance_cookbook/06_real_dates.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finance_cookbook",
+            "class": "Example06RealDates"
+          },
+          "upstream_sources": [
+            "stdlib/finance.bas"
+          ]
+        },
+        {
+          "source": "examples/finance_cookbook/07_day_counts.bas",
+          "goldens": [
+            "examples/finance_cookbook/07_day_counts.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finance_cookbook",
+            "class": "Example07DayCounts"
+          },
+          "upstream_sources": [
+            "stdlib/finance.bas"
+          ]
+        },
+        {
+          "source": "examples/finance_cookbook/08_when_the_answer_is_not_alone.bas",
+          "goldens": [
+            "examples/finance_cookbook/08_when_the_answer_is_not_alone.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finance_cookbook",
+            "class": "Example08WhenTheAnswerIsNotAlone"
+          },
+          "upstream_sources": [
+            "stdlib/finance.bas"
+          ]
+        },
+        {
+          "source": "examples/finance_cookbook/09_leases_and_balloons.bas",
+          "goldens": [
+            "examples/finance_cookbook/09_leases_and_balloons.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finance_cookbook",
+            "class": "Example09LeasesAndBalloons"
+          },
+          "upstream_sources": [
+            "stdlib/finance.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/finance.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Finance"
+        }
+      ]
+    },
+    {
+      "id": "wave-2-02-forensics",
+      "wave": 2,
+      "programs": [
+        {
+          "source": "examples/forensics_beneish_test.bas",
+          "goldens": [
+            "examples/forensics_beneish_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ForensicsBeneishTest"
+          },
+          "upstream_sources": [
+            "stdlib/forensics.bas"
+          ]
+        },
+        {
+          "source": "examples/forensics_events_test.bas",
+          "goldens": [
+            "examples/forensics_events_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ForensicsEventsTest"
+          },
+          "upstream_sources": [
+            "stdlib/forensics.bas"
+          ]
+        },
+        {
+          "source": "examples/forensics_flags_test.bas",
+          "goldens": [
+            "examples/forensics_flags_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ForensicsFlagsTest"
+          },
+          "upstream_sources": [
+            "stdlib/forensics.bas"
+          ]
+        },
+        {
+          "source": "examples/forensics_distress_test.bas",
+          "goldens": [
+            "examples/forensics_distress_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ForensicsDistressTest"
+          },
+          "upstream_sources": [
+            "stdlib/forensics.bas",
+            "stdlib/fundamentals.bas"
+          ]
+        },
+        {
+          "source": "examples/forensics_scores_test.bas",
+          "goldens": [
+            "examples/forensics_scores_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ForensicsScoresTest"
+          },
+          "upstream_sources": [
+            "stdlib/forensics.bas",
+            "stdlib/fundamentals.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/forensics.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Forensics"
+        },
+        {
+          "source": "stdlib/fundamentals.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Fundamentals"
+        }
+      ]
+    },
+    {
+      "id": "wave-2-03-stats",
+      "wave": 2,
+      "programs": [
+        {
+          "source": "examples/cookbook_econ_test.bas",
+          "goldens": [
+            "examples/cookbook_econ_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "CookbookEconTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/cookbook_social_test.bas",
+          "goldens": [
+            "examples/cookbook_social_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "CookbookSocialTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_arima_mle_test.bas",
+          "goldens": [
+            "examples/stats_arima_mle_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsArimaMleTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_arima_test.bas",
+          "goldens": [
+            "examples/stats_arima_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsArimaTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_cluster_test.bas",
+          "goldens": [
+            "examples/stats_cluster_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsClusterTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_correlation_test.bas",
+          "goldens": [
+            "examples/stats_correlation_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsCorrelationTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_dist_test.bas",
+          "goldens": [
+            "examples/stats_dist_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsDistTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_distribution_test.bas",
+          "goldens": [
+            "examples/stats_distribution_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsDistributionTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/stats.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Stats"
+        }
+      ]
+    },
+    {
+      "id": "wave-2-04-stats",
+      "wave": 2,
+      "programs": [
+        {
+          "source": "examples/stats_econ_test.bas",
+          "goldens": [
+            "examples/stats_econ_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsEconTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_expdesign_test.bas",
+          "goldens": [
+            "examples/stats_expdesign_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsExpdesignTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_garch_test.bas",
+          "goldens": [
+            "examples/stats_garch_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsGarchTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_glm_factors_test.bas",
+          "goldens": [
+            "examples/stats_glm_factors_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsGlmFactorsTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_glm_test.bas",
+          "goldens": [
+            "examples/stats_glm_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsGlmTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_inference_test.bas",
+          "goldens": [
+            "examples/stats_inference_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsInferenceTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_mediation_test.bas",
+          "goldens": [
+            "examples/stats_mediation_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsMediationTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_normal_test.bas",
+          "goldens": [
+            "examples/stats_normal_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsNormalTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/stats.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Stats"
+        }
+      ]
+    },
+    {
+      "id": "wave-2-05-stats",
+      "wave": 2,
+      "programs": [
+        {
+          "source": "examples/stats_ols_test.bas",
+          "goldens": [
+            "examples/stats_ols_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsOlsTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_optimize_test.bas",
+          "goldens": [
+            "examples/stats_optimize_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsOptimizeTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_power_test.bas",
+          "goldens": [
+            "examples/stats_power_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsPowerTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_proportions_test.bas",
+          "goldens": [
+            "examples/stats_proportions_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsProportionsTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_reliability_test.bas",
+          "goldens": [
+            "examples/stats_reliability_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsReliabilityTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_resample_test.bas",
+          "goldens": [
+            "examples/stats_resample_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsResampleTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_robust_se_test.bas",
+          "goldens": [
+            "examples/stats_robust_se_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsRobustSeTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/stats_timeseries_test.bas",
+          "goldens": [
+            "examples/stats_timeseries_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "StatsTimeseriesTest"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/stats.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Stats"
+        }
+      ]
+    },
+    {
+      "id": "wave-2-06-workbooks",
+      "wave": 2,
+      "programs": [
+        {
+          "source": "examples/xlsx_consolidate_test.bas",
+          "goldens": [
+            "examples/xlsx_consolidate_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XlsxConsolidateTest"
+          },
+          "upstream_sources": [
+            "stdlib/consolidate.bas",
+            "stdlib/frame.bas",
+            "stdlib/grid.bas"
+          ]
+        },
+        {
+          "source": "examples/xlsx_cookbook/10_consolidate_many_sheets.bas",
+          "goldens": [
+            "examples/xlsx_cookbook/10_consolidate_many_sheets.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.xlsx_cookbook",
+            "class": "Example10ConsolidateManySheets"
+          },
+          "upstream_sources": [
+            "stdlib/consolidate.bas",
+            "stdlib/frame.bas",
+            "stdlib/grid.bas"
+          ]
+        },
+        {
+          "source": "examples/xlsx_cookbook/08_sheet_to_frame.bas",
+          "goldens": [
+            "examples/xlsx_cookbook/08_sheet_to_frame.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.xlsx_cookbook",
+            "class": "Example08SheetToFrame"
+          },
+          "upstream_sources": [
+            "stdlib/frame.bas",
+            "stdlib/grid.bas"
+          ]
+        },
+        {
+          "source": "examples/xlsx_cookbook/09_messy_sheet.bas",
+          "goldens": [
+            "examples/xlsx_cookbook/09_messy_sheet.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.xlsx_cookbook",
+            "class": "Example09MessySheet"
+          },
+          "upstream_sources": [
+            "stdlib/frame.bas",
+            "stdlib/grid.bas"
+          ]
+        },
+        {
+          "source": "examples/xlsx_grid_test.bas",
+          "goldens": [
+            "examples/xlsx_grid_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "XlsxGridTest"
+          },
+          "upstream_sources": [
+            "stdlib/frame.bas",
+            "stdlib/grid.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/consolidate.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Consolidate"
+        },
+        {
+          "source": "stdlib/frame.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Frame"
+        },
+        {
+          "source": "stdlib/grid.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Grid"
+        }
+      ]
+    },
+    {
+      "id": "wave-2-07-acctexport",
+      "wave": 2,
+      "programs": [
+        {
+          "source": "examples/acctexport/every_profile.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples.acctexport",
+            "class": "EveryProfile"
+          },
+          "upstream_sources": [
+            "stdlib/acctexport.bas"
+          ]
+        },
+        {
+          "source": "examples/acctexport/worksplicer_month.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples.acctexport",
+            "class": "WorksplicerMonth"
+          },
+          "upstream_sources": [
+            "stdlib/acctexport.bas"
+          ]
+        },
+        {
+          "source": "examples/ari_discover_infer.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "AriDiscoverInfer"
+          },
+          "upstream_sources": [
+            "stdlib/ari_discover.bas"
+          ]
+        },
+        {
+          "source": "examples/ari_discover_profile.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "AriDiscoverProfile"
+          },
+          "upstream_sources": [
+            "stdlib/ari_discover.bas"
+          ]
+        },
+        {
+          "source": "examples/ari_discover_review.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "AriDiscoverReview"
+          },
+          "upstream_sources": [
+            "stdlib/ari_discover.bas"
+          ]
+        },
+        {
+          "source": "stdlib/ari_advisor.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "AriAdvisor"
+          },
+          "upstream_sources": [
+            "stdlib/ari.bas",
+            "stdlib/ari_discover.bas",
+            "stdlib/llm.bas"
+          ]
+        },
+        {
+          "source": "stdlib/deposits.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Deposits"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas",
+            "stdlib/finance.bas"
+          ]
+        },
+        {
+          "source": "stdlib/lending.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Lending"
+          },
+          "upstream_sources": [
+            "stdlib/accounting.bas",
+            "stdlib/dates.bas",
+            "stdlib/finance.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/accounting.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Accounting"
+        },
+        {
+          "source": "stdlib/acctexport.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Acctexport"
+        },
+        {
+          "source": "stdlib/ari.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Ari"
+        },
+        {
+          "source": "stdlib/ari_discover.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "AriDiscover"
+        },
+        {
+          "source": "stdlib/dates.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Dates"
+        },
+        {
+          "source": "stdlib/finance.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Finance"
+        },
+        {
+          "source": "stdlib/llm.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Llm"
+        }
+      ]
+    },
+    {
+      "id": "wave-2-08-automation-lab",
+      "wave": 2,
+      "programs": [
+        {
+          "source": "examples/automation_lab/01_sales_decline.bas",
+          "goldens": [
+            "examples/automation_lab/01_sales_decline.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.automation_lab",
+            "class": "Example01SalesDecline"
+          },
+          "upstream_sources": [
+            "stdlib/fake.bas"
+          ]
+        },
+        {
+          "source": "examples/edgar/monitor_alerts.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.examples.edgar",
+            "class": "MonitorAlerts"
+          },
+          "upstream_sources": [
+            "stdlib/forensics.bas"
+          ]
+        },
+        {
+          "source": "stdlib/finio_pain001.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "FinioPain001"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas",
+            "stdlib/finio_iso20022.bas"
+          ]
+        },
+        {
+          "source": "stdlib/scoring.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Scoring"
+          },
+          "upstream_sources": [
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "stdlib/decision.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Decision"
+          },
+          "upstream_sources": [
+            "stdlib/reasoning.bas",
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "stdlib/insight.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Insight"
+          },
+          "upstream_sources": [
+            "stdlib/frame.bas",
+            "stdlib/reasoning.bas",
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/mdna_panel_test.bas",
+          "goldens": [
+            "examples/mdna_panel_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "MdnaPanelTest"
+          },
+          "upstream_sources": [
+            "stdlib/llm.bas",
+            "stdlib/mdna.bas"
+          ]
+        },
+        {
+          "source": "examples/mdna_prepass_test.bas",
+          "goldens": [
+            "examples/mdna_prepass_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "MdnaPrepassTest"
+          },
+          "upstream_sources": [
+            "stdlib/mdna.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/fake.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Fake"
+        },
+        {
+          "source": "stdlib/finio.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Finio"
+        },
+        {
+          "source": "stdlib/finio_iso20022.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "FinioIso20022"
+        },
+        {
+          "source": "stdlib/forensics.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Forensics"
+        },
+        {
+          "source": "stdlib/frame.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Frame"
+        },
+        {
+          "source": "stdlib/llm.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Llm"
+        },
+        {
+          "source": "stdlib/mdna.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Mdna"
+        },
+        {
+          "source": "stdlib/reasoning.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Reasoning"
+        },
+        {
+          "source": "stdlib/stats.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Stats"
+        }
+      ]
+    },
+    {
+      "id": "wave-2-09-mdna",
+      "wave": 2,
+      "programs": [
+        {
+          "source": "examples/mdna_sections_test.bas",
+          "goldens": [
+            "examples/mdna_sections_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "MdnaSectionsTest"
+          },
+          "upstream_sources": [
+            "stdlib/mdna.bas"
+          ]
+        },
+        {
+          "source": "examples/schedule_test.bas",
+          "goldens": [
+            "examples/schedule_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples",
+            "class": "ScheduleTest"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas",
+            "stdlib/schedule.bas"
+          ]
+        },
+        {
+          "source": "examples/datetime_cookbook/09_convention_layout.bas",
+          "goldens": [
+            "examples/datetime_cookbook/09_convention_layout.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.datetime_cookbook",
+            "class": "Example09ConventionLayout"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas",
+            "stdlib/schedule.bas"
+          ]
+        },
+        {
+          "source": "examples/datetime_cookbook/10_appointment_slots.bas",
+          "goldens": [
+            "examples/datetime_cookbook/10_appointment_slots.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.datetime_cookbook",
+            "class": "Example10AppointmentSlots"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas",
+            "stdlib/schedule.bas"
+          ]
+        },
+        {
+          "source": "examples/money_cookbook/06_a_loan.bas",
+          "goldens": [
+            "examples/money_cookbook/06_a_loan.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.money_cookbook",
+            "class": "Example06ALoan"
+          },
+          "upstream_sources": [
+            "stdlib/finance.bas"
+          ]
+        },
+        {
+          "source": "examples/money_cookbook/07_amortization.bas",
+          "goldens": [
+            "examples/money_cookbook/07_amortization.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.money_cookbook",
+            "class": "Example07Amortization"
+          },
+          "upstream_sources": [
+            "stdlib/finance.bas"
+          ]
+        },
+        {
+          "source": "examples/money_cookbook/08_is_it_worth_it.bas",
+          "goldens": [
+            "examples/money_cookbook/08_is_it_worth_it.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.money_cookbook",
+            "class": "Example08IsItWorthIt"
+          },
+          "upstream_sources": [
+            "stdlib/finance.bas"
+          ]
+        },
+        {
+          "source": "examples/money_cookbook/09_depreciation.bas",
+          "goldens": [
+            "examples/money_cookbook/09_depreciation.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.money_cookbook",
+            "class": "Example09Depreciation"
+          },
+          "upstream_sources": [
+            "stdlib/finance.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/dates.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Dates"
+        },
+        {
+          "source": "stdlib/finance.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Finance"
+        },
+        {
+          "source": "stdlib/mdna.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Mdna"
+        },
+        {
+          "source": "stdlib/schedule.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Schedule"
+        }
+      ]
+    },
+    {
+      "id": "wave-3-01-automation-lab",
+      "wave": 3,
+      "programs": [
+        {
+          "source": "examples/automation_lab/13_the_whole_loop.bas",
+          "goldens": [
+            "examples/automation_lab/13_the_whole_loop.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.automation_lab",
+            "class": "Example13TheWholeLoop"
+          },
+          "upstream_sources": [
+            "stdlib/automation.bas",
+            "stdlib/decision.bas",
+            "stdlib/fake.bas",
+            "stdlib/frame.bas",
+            "stdlib/insight.bas",
+            "stdlib/reasoning.bas"
+          ]
+        },
+        {
+          "source": "examples/automation_lab/07_how_much_evidence.bas",
+          "goldens": [
+            "examples/automation_lab/07_how_much_evidence.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.automation_lab",
+            "class": "Example07HowMuchEvidence"
+          },
+          "upstream_sources": [
+            "stdlib/automation.bas",
+            "stdlib/decision.bas",
+            "stdlib/fake.bas",
+            "stdlib/reasoning.bas"
+          ]
+        },
+        {
+          "source": "examples/automation_lab/12_what_was_this_about.bas",
+          "goldens": [
+            "examples/automation_lab/12_what_was_this_about.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.automation_lab",
+            "class": "Example12WhatWasThisAbout"
+          },
+          "upstream_sources": [
+            "stdlib/automation.bas",
+            "stdlib/decision.bas",
+            "stdlib/fake.bas",
+            "stdlib/reasoning.bas",
+            "stdlib/stats.bas"
+          ]
+        },
+        {
+          "source": "examples/automation_lab/05_did_it_work.bas",
+          "goldens": [
+            "examples/automation_lab/05_did_it_work.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.automation_lab",
+            "class": "Example05DidItWork"
+          },
+          "upstream_sources": [
+            "stdlib/automation.bas",
+            "stdlib/fake.bas",
+            "stdlib/frame.bas",
+            "stdlib/insight.bas"
+          ]
+        },
+        {
+          "source": "examples/automation_lab/04_should_we_act.bas",
+          "goldens": [
+            "examples/automation_lab/04_should_we_act.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.automation_lab",
+            "class": "Example04ShouldWeAct"
+          },
+          "upstream_sources": [
+            "stdlib/automation.bas",
+            "stdlib/fake.bas",
+            "stdlib/frame.bas",
+            "stdlib/insight.bas",
+            "stdlib/reasoning.bas"
+          ]
+        },
+        {
+          "source": "examples/automation_lab/08_what_price.bas",
+          "goldens": [
+            "examples/automation_lab/08_what_price.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.automation_lab",
+            "class": "Example08WhatPrice"
+          },
+          "upstream_sources": [
+            "stdlib/decision.bas",
+            "stdlib/fake.bas",
+            "stdlib/stats.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/automation.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Automation"
+        },
+        {
+          "source": "stdlib/decision.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Decision"
+        },
+        {
+          "source": "stdlib/fake.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Fake"
+        },
+        {
+          "source": "stdlib/frame.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Frame"
+        },
+        {
+          "source": "stdlib/insight.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Insight"
+        },
+        {
+          "source": "stdlib/reasoning.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Reasoning"
+        },
+        {
+          "source": "stdlib/stats.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Stats"
+        }
+      ]
+    },
+    {
+      "id": "wave-3-02-automation-lab",
+      "wave": 3,
+      "programs": [
+        {
+          "source": "examples/automation_lab/02_explain_change.bas",
+          "goldens": [
+            "examples/automation_lab/02_explain_change.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.automation_lab",
+            "class": "Example02ExplainChange"
+          },
+          "upstream_sources": [
+            "stdlib/fake.bas",
+            "stdlib/frame.bas",
+            "stdlib/insight.bas"
+          ]
+        },
+        {
+          "source": "examples/automation_lab/03_what_to_do.bas",
+          "goldens": [
+            "examples/automation_lab/03_what_to_do.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.automation_lab",
+            "class": "Example03WhatToDo"
+          },
+          "upstream_sources": [
+            "stdlib/fake.bas",
+            "stdlib/frame.bas",
+            "stdlib/insight.bas"
+          ]
+        },
+        {
+          "source": "examples/automation_lab/09_a_seasonal_measure.bas",
+          "goldens": [
+            "examples/automation_lab/09_a_seasonal_measure.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.automation_lab",
+            "class": "Example09ASeasonalMeasure"
+          },
+          "upstream_sources": [
+            "stdlib/fake.bas",
+            "stdlib/frame.bas",
+            "stdlib/insight.bas"
+          ]
+        },
+        {
+          "source": "examples/automation_lab/10_two_causes_at_once.bas",
+          "goldens": [
+            "examples/automation_lab/10_two_causes_at_once.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.automation_lab",
+            "class": "Example10TwoCausesAtOnce"
+          },
+          "upstream_sources": [
+            "stdlib/fake.bas",
+            "stdlib/frame.bas",
+            "stdlib/insight.bas"
+          ]
+        },
+        {
+          "source": "examples/automation_lab/11_a_high_cardinality_dimension.bas",
+          "goldens": [
+            "examples/automation_lab/11_a_high_cardinality_dimension.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.automation_lab",
+            "class": "Example11AHighCardinalityDimension"
+          },
+          "upstream_sources": [
+            "stdlib/fake.bas",
+            "stdlib/frame.bas",
+            "stdlib/insight.bas"
+          ]
+        },
+        {
+          "source": "examples/automation_lab/06_why_might_it_be.bas",
+          "goldens": [
+            "examples/automation_lab/06_why_might_it_be.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.automation_lab",
+            "class": "Example06WhyMightItBe"
+          },
+          "upstream_sources": [
+            "stdlib/fake.bas",
+            "stdlib/frame.bas",
+            "stdlib/insight.bas",
+            "stdlib/reasoning.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/fake.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Fake"
+        },
+        {
+          "source": "stdlib/frame.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Frame"
+        },
+        {
+          "source": "stdlib/insight.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Insight"
+        },
+        {
+          "source": "stdlib/reasoning.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Reasoning"
+        }
+      ]
+    },
+    {
+      "id": "wave-3-03-lending-cookbook",
+      "wave": 3,
+      "programs": [
+        {
+          "source": "examples/lending_cookbook/07_to_the_ledger.bas",
+          "goldens": [
+            "examples/lending_cookbook/07_to_the_ledger.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.lending_cookbook",
+            "class": "Example07ToTheLedger"
+          },
+          "upstream_sources": [
+            "stdlib/accounting.bas",
+            "stdlib/lending.bas"
+          ]
+        },
+        {
+          "source": "examples/lending_cookbook/01_a_loan.bas",
+          "goldens": [
+            "examples/lending_cookbook/01_a_loan.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.lending_cookbook",
+            "class": "Example01ALoan"
+          },
+          "upstream_sources": [
+            "stdlib/lending.bas"
+          ]
+        },
+        {
+          "source": "examples/lending_cookbook/02_servicing.bas",
+          "goldens": [
+            "examples/lending_cookbook/02_servicing.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.lending_cookbook",
+            "class": "Example02Servicing"
+          },
+          "upstream_sources": [
+            "stdlib/lending.bas"
+          ]
+        },
+        {
+          "source": "examples/lending_cookbook/03_the_two_bases.bas",
+          "goldens": [
+            "examples/lending_cookbook/03_the_two_bases.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.lending_cookbook",
+            "class": "Example03TheTwoBases"
+          },
+          "upstream_sources": [
+            "stdlib/lending.bas"
+          ]
+        },
+        {
+          "source": "examples/lending_cookbook/04_the_waterfall.bas",
+          "goldens": [
+            "examples/lending_cookbook/04_the_waterfall.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.lending_cookbook",
+            "class": "Example04TheWaterfall"
+          },
+          "upstream_sources": [
+            "stdlib/lending.bas"
+          ]
+        },
+        {
+          "source": "examples/lending_cookbook/05_a_payoff_quote.bas",
+          "goldens": [
+            "examples/lending_cookbook/05_a_payoff_quote.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.lending_cookbook",
+            "class": "Example05APayoffQuote"
+          },
+          "upstream_sources": [
+            "stdlib/lending.bas"
+          ]
+        },
+        {
+          "source": "examples/lending_cookbook/06_underwriting.bas",
+          "goldens": [
+            "examples/lending_cookbook/06_underwriting.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.lending_cookbook",
+            "class": "Example06Underwriting"
+          },
+          "upstream_sources": [
+            "stdlib/lending.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/accounting.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Accounting"
+        },
+        {
+          "source": "stdlib/lending.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Lending"
+        }
+      ]
+    },
+    {
+      "id": "wave-3-04-deposits-cookbook",
+      "wave": 3,
+      "programs": [
+        {
+          "source": "examples/deposits_cookbook/01_a_savings_account.bas",
+          "goldens": [
+            "examples/deposits_cookbook/01_a_savings_account.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.deposits_cookbook",
+            "class": "Example01ASavingsAccount"
+          },
+          "upstream_sources": [
+            "stdlib/deposits.bas"
+          ]
+        },
+        {
+          "source": "examples/deposits_cookbook/02_the_balance_method.bas",
+          "goldens": [
+            "examples/deposits_cookbook/02_the_balance_method.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.deposits_cookbook",
+            "class": "Example02TheBalanceMethod"
+          },
+          "upstream_sources": [
+            "stdlib/deposits.bas"
+          ]
+        },
+        {
+          "source": "examples/deposits_cookbook/03_tiered_rates.bas",
+          "goldens": [
+            "examples/deposits_cookbook/03_tiered_rates.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.deposits_cookbook",
+            "class": "Example03TieredRates"
+          },
+          "upstream_sources": [
+            "stdlib/deposits.bas",
+            "stdlib/finance.bas"
+          ]
+        },
+        {
+          "source": "examples/deposits_cookbook/04_certificates.bas",
+          "goldens": [
+            "examples/deposits_cookbook/04_certificates.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.deposits_cookbook",
+            "class": "Example04Certificates"
+          },
+          "upstream_sources": [
+            "stdlib/deposits.bas"
+          ]
+        },
+        {
+          "source": "examples/edgar/monitor_harness_test.bas",
+          "goldens": [
+            "examples/edgar/monitor_harness_test.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.edgar",
+            "class": "MonitorHarnessTest"
+          },
+          "upstream_sources": [
+            "examples/edgar/monitor_alerts.bas"
+          ]
+        },
+        {
+          "source": "stdlib/finio_all.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "FinioAll"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas",
+            "stdlib/finio_bai2.bas",
+            "stdlib/finio_camt.bas",
+            "stdlib/finio_nacha.bas",
+            "stdlib/finio_ofx.bas",
+            "stdlib/finio_pain001.bas"
+          ]
+        },
+        {
+          "source": "stdlib/credit.bas",
+          "goldens": [],
+          "target": {
+            "package": "org.gbasic.migration.stdlib",
+            "class": "Credit"
+          },
+          "upstream_sources": [
+            "stdlib/dates.bas",
+            "stdlib/lending.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "examples/edgar/monitor_alerts.bas",
+          "package": "org.gbasic.migration.examples.edgar",
+          "class": "MonitorAlerts"
+        },
+        {
+          "source": "stdlib/dates.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Dates"
+        },
+        {
+          "source": "stdlib/deposits.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Deposits"
+        },
+        {
+          "source": "stdlib/finance.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Finance"
+        },
+        {
+          "source": "stdlib/finio.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Finio"
+        },
+        {
+          "source": "stdlib/finio_bai2.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "FinioBai2"
+        },
+        {
+          "source": "stdlib/finio_camt.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "FinioCamt"
+        },
+        {
+          "source": "stdlib/finio_nacha.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "FinioNacha"
+        },
+        {
+          "source": "stdlib/finio_ofx.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "FinioOfx"
+        },
+        {
+          "source": "stdlib/finio_pain001.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "FinioPain001"
+        },
+        {
+          "source": "stdlib/lending.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Lending"
+        }
+      ]
+    },
+    {
+      "id": "wave-4-01-credit-cookbook",
+      "wave": 4,
+      "programs": [
+        {
+          "source": "examples/credit_cookbook/02_delinquency.bas",
+          "goldens": [
+            "examples/credit_cookbook/02_delinquency.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.credit_cookbook",
+            "class": "Example02Delinquency"
+          },
+          "upstream_sources": [
+            "stdlib/credit.bas"
+          ]
+        },
+        {
+          "source": "examples/credit_cookbook/01_the_status_table.bas",
+          "goldens": [
+            "examples/credit_cookbook/01_the_status_table.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.credit_cookbook",
+            "class": "Example01TheStatusTable"
+          },
+          "upstream_sources": [
+            "stdlib/credit.bas",
+            "stdlib/lending.bas"
+          ]
+        },
+        {
+          "source": "examples/credit_cookbook/03_migration.bas",
+          "goldens": [
+            "examples/credit_cookbook/03_migration.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.credit_cookbook",
+            "class": "Example03Migration"
+          },
+          "upstream_sources": [
+            "stdlib/credit.bas",
+            "stdlib/lending.bas"
+          ]
+        },
+        {
+          "source": "examples/credit_cookbook/04_roll_rates.bas",
+          "goldens": [
+            "examples/credit_cookbook/04_roll_rates.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.credit_cookbook",
+            "class": "Example04RollRates"
+          },
+          "upstream_sources": [
+            "stdlib/credit.bas",
+            "stdlib/lending.bas"
+          ]
+        },
+        {
+          "source": "examples/credit_cookbook/05_vintage.bas",
+          "goldens": [
+            "examples/credit_cookbook/05_vintage.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.credit_cookbook",
+            "class": "Example05Vintage"
+          },
+          "upstream_sources": [
+            "stdlib/credit.bas",
+            "stdlib/lending.bas"
+          ]
+        },
+        {
+          "source": "examples/credit_cookbook/06_losses.bas",
+          "goldens": [
+            "examples/credit_cookbook/06_losses.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.credit_cookbook",
+            "class": "Example06Losses"
+          },
+          "upstream_sources": [
+            "stdlib/credit.bas",
+            "stdlib/lending.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/credit.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Credit"
+        },
+        {
+          "source": "stdlib/lending.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Lending"
+        }
+      ]
+    },
+    {
+      "id": "wave-4-02-finio-cookbook",
+      "wave": 4,
+      "programs": [
+        {
+          "source": "examples/finio_cookbook/01_reading_a_file.bas",
+          "goldens": [
+            "examples/finio_cookbook/01_reading_a_file.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finio_cookbook",
+            "class": "Example01ReadingAFile"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas",
+            "stdlib/finio_all.bas"
+          ]
+        },
+        {
+          "source": "examples/finio_cookbook/03_unknown_is_not_invalid.bas",
+          "goldens": [
+            "examples/finio_cookbook/03_unknown_is_not_invalid.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finio_cookbook",
+            "class": "Example03UnknownIsNotInvalid"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas",
+            "stdlib/finio_all.bas"
+          ]
+        },
+        {
+          "source": "examples/finio_cookbook/04_reading_is_not_validating.bas",
+          "goldens": [
+            "examples/finio_cookbook/04_reading_is_not_validating.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finio_cookbook",
+            "class": "Example04ReadingIsNotValidating"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas",
+            "stdlib/finio_all.bas"
+          ]
+        },
+        {
+          "source": "examples/finio_cookbook/05_framing_is_not_an_assumption.bas",
+          "goldens": [
+            "examples/finio_cookbook/05_framing_is_not_an_assumption.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finio_cookbook",
+            "class": "Example05FramingIsNotAnAssumption"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas",
+            "stdlib/finio_all.bas"
+          ]
+        },
+        {
+          "source": "examples/finio_cookbook/06_one_call_five_formats.bas",
+          "goldens": [
+            "examples/finio_cookbook/06_one_call_five_formats.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finio_cookbook",
+            "class": "Example06OneCallFiveFormats"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas",
+            "stdlib/finio_all.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/finio.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Finio"
+        },
+        {
+          "source": "stdlib/finio_all.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "FinioAll"
+        }
+      ]
+    },
+    {
+      "id": "wave-4-03-finio-cookbook",
+      "wave": 4,
+      "programs": [
+        {
+          "source": "examples/finio_cookbook/02_where_a_value_came_from.bas",
+          "goldens": [
+            "examples/finio_cookbook/02_where_a_value_came_from.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finio_cookbook",
+            "class": "Example02WhereAValueCameFrom"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas",
+            "stdlib/finio_all.bas",
+            "stdlib/finio_nacha.bas"
+          ]
+        },
+        {
+          "source": "examples/finio_cookbook/07_what_was_not_claimed.bas",
+          "goldens": [
+            "examples/finio_cookbook/07_what_was_not_claimed.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finio_cookbook",
+            "class": "Example07WhatWasNotClaimed"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas",
+            "stdlib/finio_all.bas",
+            "stdlib/finio_nacha.bas"
+          ]
+        },
+        {
+          "source": "examples/finio_cookbook/08_writing_and_refusing.bas",
+          "goldens": [
+            "examples/finio_cookbook/08_writing_and_refusing.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finio_cookbook",
+            "class": "Example08WritingAndRefusing"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas",
+            "stdlib/finio_all.bas",
+            "stdlib/finio_pain001.bas"
+          ]
+        },
+        {
+          "source": "examples/finio_cookbook/09_the_acquisition_queue.bas",
+          "goldens": [
+            "examples/finio_cookbook/09_the_acquisition_queue.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finio_cookbook",
+            "class": "Example09TheAcquisitionQueue"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas",
+            "stdlib/finio_all.bas",
+            "stdlib/finio_registry.bas"
+          ]
+        },
+        {
+          "source": "examples/finio_cookbook/10_keeping_them_current.bas",
+          "goldens": [
+            "examples/finio_cookbook/10_keeping_them_current.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finio_cookbook",
+            "class": "Example10KeepingThemCurrent"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas",
+            "stdlib/finio_all.bas",
+            "stdlib/finio_registry.bas",
+            "stdlib/finio_watch.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/finio.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Finio"
+        },
+        {
+          "source": "stdlib/finio_all.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "FinioAll"
+        },
+        {
+          "source": "stdlib/finio_nacha.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "FinioNacha"
+        },
+        {
+          "source": "stdlib/finio_pain001.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "FinioPain001"
+        },
+        {
+          "source": "stdlib/finio_registry.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "FinioRegistry"
+        },
+        {
+          "source": "stdlib/finio_watch.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "FinioWatch"
+        }
+      ]
+    },
+    {
+      "id": "wave-4-04-finio-tutorial",
+      "wave": 4,
+      "programs": [
+        {
+          "source": "examples/finio_tutorial/01_what_arrived.bas",
+          "goldens": [
+            "examples/finio_tutorial/01_what_arrived.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finio_tutorial",
+            "class": "Example01WhatArrived"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas",
+            "stdlib/finio_all.bas"
+          ]
+        },
+        {
+          "source": "examples/finio_tutorial/02_which_ones_can_you_trust.bas",
+          "goldens": [
+            "examples/finio_tutorial/02_which_ones_can_you_trust.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finio_tutorial",
+            "class": "Example02WhichOnesCanYouTrust"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas",
+            "stdlib/finio_all.bas"
+          ]
+        },
+        {
+          "source": "examples/finio_tutorial/03_files_the_spec_does_not_permit.bas",
+          "goldens": [
+            "examples/finio_tutorial/03_files_the_spec_does_not_permit.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finio_tutorial",
+            "class": "Example03FilesTheSpecDoesNotPermit"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas",
+            "stdlib/finio_all.bas"
+          ]
+        },
+        {
+          "source": "examples/finio_tutorial/05_sending_one_back.bas",
+          "goldens": [
+            "examples/finio_tutorial/05_sending_one_back.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finio_tutorial",
+            "class": "Example05SendingOneBack"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas",
+            "stdlib/finio_all.bas",
+            "stdlib/finio_nacha.bas"
+          ]
+        },
+        {
+          "source": "examples/finio_tutorial/04_counting_what_you_cannot_explain.bas",
+          "goldens": [
+            "examples/finio_tutorial/04_counting_what_you_cannot_explain.out"
+          ],
+          "target": {
+            "package": "org.gbasic.migration.examples.finio_tutorial",
+            "class": "Example04CountingWhatYouCannotExplain"
+          },
+          "upstream_sources": [
+            "stdlib/finio.bas",
+            "stdlib/finio_all.bas",
+            "stdlib/finio_registry.bas",
+            "stdlib/finio_watch.bas"
+          ]
+        }
+      ],
+      "upstream_classes": [
+        {
+          "source": "stdlib/finio.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "Finio"
+        },
+        {
+          "source": "stdlib/finio_all.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "FinioAll"
+        },
+        {
+          "source": "stdlib/finio_nacha.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "FinioNacha"
+        },
+        {
+          "source": "stdlib/finio_registry.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "FinioRegistry"
+        },
+        {
+          "source": "stdlib/finio_watch.bas",
+          "package": "org.gbasic.migration.stdlib",
+          "class": "FinioWatch"
+        }
+      ]
+    }
+  ]
+}

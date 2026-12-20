@@ -1,0 +1,7 @@
+["siblings","siblings_permuted"]
+["period_over_period","versus_last_year"]
+["confidence","support","assurance"]
+["objectives","thresholds","authority","approval"]
+{"name":"traffic","predicts":{"region":"west"},"discriminator":"count visits","rationale":unknown,"explains":false}
+{"expected":0.5,"observed":0.49,"measured_at":"now","met":unknown,"controlled":true,"effect":0.29,"holdout":0.2}
+{"method":"count","rows":42,"parameters":{},"assumptions":[]}
