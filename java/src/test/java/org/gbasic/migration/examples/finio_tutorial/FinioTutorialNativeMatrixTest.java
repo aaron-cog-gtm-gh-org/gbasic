@@ -5,8 +5,10 @@ import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.Money;
@@ -87,7 +90,10 @@ class FinioTutorialNativeMatrixTest {
             String actStderr = "";
 
             Path fixture = null;
-            try {
+            var emittedErr = new ByteArrayOutputStream();
+            PrintStream originalErr = System.err;
+            try (var capture = new PrintStream(emittedErr, true, StandardCharsets.UTF_8)) {
+                System.setErr(capture);
                 if (id.startsWith("malformed.")) {
                     fixture = createMalformedFixture(id, argToken);
                 }
@@ -100,7 +106,7 @@ class FinioTutorialNativeMatrixTest {
                 actCol = ex.column();
                 actMessage = normalize(ex.getMessage(), fixture);
                 GbRuntimeException diagEx = ex.addCallerFrame(
-                        new GbRuntimeException.Frame("main", null, "<matrix caller>", 15, 1));
+                        new GbRuntimeException.Frame("main", null, "<matrix caller>", method.equals("review") ? 13 : 15, 1));
                 actStderr = normalize(diagEx.diagnostic(), fixture) + "\n";
             } catch (GbError ex) {
                 actExit = 1;
@@ -124,7 +130,10 @@ class FinioTutorialNativeMatrixTest {
                 rawExceptions++;
                 actExit = 99;
                 actMessage = "RAW " + raw.getClass().getSimpleName() + ": " + raw.getMessage();
+            } finally {
+                System.setErr(originalErr);
             }
+            actStderr = normalize(emittedErr.toString(StandardCharsets.UTF_8), fixture) + actStderr;
 
             boolean match = expExit == actExit
                     && expCode == actCode
@@ -156,13 +165,14 @@ class FinioTutorialNativeMatrixTest {
             throw new AssertionError(sb.toString());
         }
         assertEquals(0, rawExceptions);
-        assertEquals(559, rows.size());
+        assertEquals(586, rows.size());
     }
 
     @SuppressWarnings("unchecked")
     private String invoke(String method, String argToken, Finio.Document baseDoc, Path fixture) throws Exception {
         Object val = value(argToken);
         return switch (method) {
+            case "review" -> GbPrint.format(review(argToken, baseDoc));
             case "set_field_pos0" -> {
                 Object r = FinioNacha.setField(val, GbNumber.integer(2), "individual_name", "ALICE MERCER          ");
                 yield String.valueOf(docAdapter(r));
@@ -316,6 +326,51 @@ class FinioTutorialNativeMatrixTest {
     }
 
     @SuppressWarnings("unchecked")
+    private Object review(String name, Finio.Document baseDoc) throws Exception {
+        return switch (name) {
+            case "read-corrupt-registry-and-options" -> Finio.readFile((Object) orderedMap("adapters", List.of()), PAYROLL, orderedMap("adapter", "bad", "framing", "bad"));
+            case "read-empty-registry-with-ids" -> Finio.readFile((Object) orderedMap("adapters", List.of(), "ids", List.of("other")), PAYROLL, Map.of());
+            case "read-path-precedes-options" -> Finio.readFile((Object) GbNumber.integer(42), "tests/finio/nacha/definitely-missing.ach", NOTHING);
+            case "read-option-unknown-origin" -> Finio.readFile(REG, PAYROLL, orderedMap("origin", UNKNOWN)).source().origin();
+            case "scan-empty-record-registry" -> Finio.scan((Object) orderedMap("adapters", List.of(), "ids", List.of()), FOREIGN).examined();
+            case "scan-bad-adapters" -> Finio.scan((Object) orderedMap("adapters", NOTHING), FOREIGN).examined();
+            case "validate-map-record-and-header" -> Finio.validate(REG, (Object) orderedMap("adapter", "aba.nacha", "records", List.of(false), "entities", orderedMap("header", Map.of())));
+            case "validate-typed-and-malformed-record" -> Finio.validate(REG, malformed(baseDoc, List.of(false), orderedMap("header", Map.of())));
+            case "validate-typed-empty-records" -> Finio.validate(REG, malformed(baseDoc, List.of(), orderedMap("header", Map.of())));
+            case "validate-boolean-batch-entries" -> Finio.validate(REG, malformed(baseDoc, List.of(),
+                    orderedMap("header", UNKNOWN, "control", UNKNOWN, "batches",
+                            List.of(orderedMap("control", GbNumber.integer(0), "entries", false)))));
+            case "write-typed-string-raw" -> GbOps.type(FinioNacha.writeDoc(malformed(baseDoc, List.of(orderedMap("raw", "A")), Map.of())));
+            case "write-typed-missing-raw" -> FinioNacha.writeDoc(malformed(baseDoc, List.of(Map.of()), Map.of()));
+            case "set-typed-negative-and-bad-concept" -> FinioNacha.setField(baseDoc, -2, "bad", "x");
+            case "watch-bad-log-row-and-adapter" -> FinioWatch.observationsFor((Object) orderedMap("key", GbNumber.integer(1)), NOTHING);
+            case "watch-unrelated-scalar-log-entry" -> FinioWatch.observe((Object) orderedMap("unrelated", GbNumber.integer(1)), VALID_OBS).size();
+            case "watch-colliding-scalar-log-entry" -> FinioWatch.observe((Object) orderedMap("aba.nacha/unresolved/unknown_code/99", GbNumber.integer(1)), VALID_OBS).size();
+            case "queue-bad-entry-and-bad-log" -> FinioWatch.reviewQueue((Object) List.of(NOTHING), List.of(), NOTHING);
+            case "queue-no-due-and-bad-log" -> FinioWatch.reviewQueue((Object) List.of(), List.of(), NOTHING);
+            case "queue-bad-log-typed-null" -> FinioWatch.reviewQueue(List.of(), null, NOTHING);
+            case "registry-typed-null" -> FinioRegistry.all((List<?>) null);
+            case "framing-record" -> readSourceLength("framing", Map.of(), "record_length", NOTHING);
+            case "framing-money" -> readSourceLength("framing", value("money_usd"));
+            case "fixed-string-length" -> readSourceLength("framing", "fixed", "record_length", "bad");
+            case "fixed-fractional-length" -> readSourceLength("framing", "fixed", "record_length", value("exact_dec"));
+            case "fixed-wide-length" -> readSourceLength("framing", "fixed", "record_length", value("wide_31"));
+            case "terminated-boolean-terminator" -> readSourceLength("framing", "terminated", "record_terminator", false);
+            case "lines-ignore-length-and-terminator" -> readSourceLength("framing", "lines", "record_length", List.of(),
+                    "record_terminator", NOTHING);
+            default -> throw new AssertionError(name);
+        };
+    }
+
+    private static Finio.Document malformed(Finio.Document doc, Object records, Object entities) {
+        return new Finio.Document(doc.adapter(), doc.revision(), doc.classification(), doc.reasons(),
+                doc.source(), records, entities, doc.loss(), doc.byteFidelity());
+    }
+
+    private static Object readSourceLength(Object... options) throws Finio.ReadException {
+        return Finio.readFile(REG, PAYROLL, orderedMap(options)).source().recordLength();
+    }
+
     private String invokeSetFieldCombo(String combo, Finio.Document baseDoc) {
         return switch (combo) {
             case "valid_edit" -> {

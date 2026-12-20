@@ -510,32 +510,40 @@ public final class FinioNacha {
         return mapOf("header", header, "batches", batches, "control", control, "padding_records", padding);
     }
 
-    @SuppressWarnings("unchecked")
     public static List<Map<String, Object>> validateDoc(Finio.Document doc) {
+        return validateDoc((Object) doc);
+    }
+
+    @SuppressWarnings("unchecked")
+    public static List<Map<String, Object>> validateDoc(Object doc) {
         List<Map<String, Object>> issues = new ArrayList<>();
-        List<Map<String, Object>> recs = (List<Map<String, Object>>) doc.records();
-        int n = recs.size();
+        Object recsValue = doc instanceof Finio.Document d ? d.records()
+                : GbOps.field(doc, "records", nachaSite(743, 16), nachaSite(743, 5));
+        int n = GbOps.count(recsValue, nachaSite(744, 5));
         List<Finio.Raw> raws = new ArrayList<>(n);
 
         for (int i = 0; i < n; i++) {
-            Map<String, Object> r = recs.get(i);
-            Finio.Raw raw = (Finio.Raw) r.get("raw");
-            raws.add(raw);
-            byte[] rb = raw.bytes();
-            int byteLen = (int) r.get("byte_length");
-            boolean isWide = byteLen > 94 && codePointLength(rb) == 94;
-            if (byteLen != 94 && !isWide) {
+            Object r = GbOps.index(recsValue, GbNumber.integer(i), nachaSite(748, 17));
+            Object byteLen = GbOps.field(r, "byte_length", nachaSite(749, 14), nachaSite(749, 26));
+            boolean not94 = GbOps.condition(GbOps.compare(GbOps.Comparison.NE, byteLen, 94, nachaSite(749, 26)), nachaSite(749, 9));
+            boolean isWide = GbOps.condition(GbOps.compare(GbOps.Comparison.GT, byteLen, 94, nachaSite(749, 55)), nachaSite(749, 9))
+                    && codePointLength(nachaBytes(GbOps.field(r, "raw", nachaSite(749, 68)), 749, 62,
+                            "len: argument must be a string")) == 94;
+            if (not94 && !isWide) {
                 issues.add(mapOf("code", "record_length", "severity", "error", "record", i,
                         "message", "record " + i + " is " + byteLen + " bytes, not 94",
-                        "expected", "94", "found", String.valueOf(byteLen)));
+                        "expected", "94", "found", GbPrint.format(byteLen)));
             }
             if (isWide) {
                 issues.add(mapOf("code", "non_ascii", "severity", "error", "record", i,
                         "message", "record " + i + " is 94 codepoints but " + byteLen
                                 + " bytes: it holds non-ASCII, which this format does not permit, and the fields after it cannot be located by byte offset",
-                        "expected", "94", "found", String.valueOf(byteLen)));
+                        "expected", "94", "found", GbPrint.format(byteLen)));
             }
-            if ("unknown".equals(r.get("kind"))) {
+            Object kind = GbOps.field(r, "kind", nachaSite(766, 14), nachaSite(766, 19));
+            if (GbOps.condition(GbOps.compare(GbOps.Comparison.EQ, kind, "unknown", nachaSite(766, 19)), nachaSite(766, 9))) {
+                byte[] rb = nachaBytes(GbOps.field(r, "raw", nachaSite(768, 75)), 768, 62,
+                        "byte_slice: expects a string, a number and an optional number");
                 String t = byteSlice(rb, 0, 1);
                 issues.add(mapOf("code", "record_type", "severity", "error", "record", i,
                         "message", "record " + i + " has type '" + t + "', which is not an ACH record type",
@@ -549,32 +557,43 @@ public final class FinioNacha {
                     "expected", String.valueOf(((n / 10) + 1) * 10), "found", String.valueOf(n)));
         }
 
+        List<?> records = GbOps.iterable(recsValue, nachaSite(404, 5));
+        List<Object> rawValues = new ArrayList<>(n);
+        for (Object r : records) rawValues.add(GbOps.field(r, "raw", nachaSite(405, 23), nachaSite(405, 9)));
+        for (Object raw : rawValues) raws.add(new Finio.Raw(nachaBytes(raw, 415, 13,
+                "byte_slice: expects a string, a number and an optional number")));
         SeqResult seq = sequenceOk(raws, n);
         if (!seq.ok) {
             issues.add(mapOf("code", "record_sequence", "severity", "error",
                     "message", "the record types do not run in a valid order: " + seq.message));
         }
 
-        Map<String, Object> ent = (Map<String, Object>) doc.entities();
-        if (ent.get("header") == UNKNOWN) {
+        Object entities = doc instanceof Finio.Document d ? d.entities()
+                : GbOps.field(doc, "entities", nachaSite(799, 15), nachaSite(799, 5));
+        Object header = GbOps.field(entities, "header", nachaSite(800, 22), nachaSite(800, 5));
+        if (header == UNKNOWN) {
             issues.add(mapOf("code", "missing_file_header", "severity", "error",
                     "message", "the file has no file header record (type 1)"));
         }
-        if (ent.get("control") == UNKNOWN) {
+        Object control = GbOps.field(entities, "control", nachaSite(804, 22), nachaSite(804, 5));
+        if (control == UNKNOWN) {
             issues.add(mapOf("code", "missing_file_control", "severity", "error",
                     "message", "the file has no file control record (type 9)"));
         }
 
-        if (ent.get("header") != UNKNOWN) {
-            int hdrIdx = (int) ent.get("header");
-            Map<String, Object> h = (Map<String, Object>) recs.get(hdrIdx).get("fields");
+        if (header != UNKNOWN) {
+            Object headerRow = GbOps.index(recsValue, header, nachaSite(810, 17));
+            Object h = GbOps.field(headerRow, "fields", nachaSite(810, 30), nachaSite(810, 9));
+            int hdrIdx = (int) GbOps.number(header).doubleValue();
             for (String[] pair : new String[][]{{"record_size", "094"}, {"blocking_factor", "10"}, {"format_code", "1"}}) {
-                Map<String, Object> got = (Map<String, Object>) h.get(pair[0]);
-                if (!"ok".equals(got.get("status")) || !pair[1].equals(got.get("value"))) {
+                Object got = GbOps.index(h, pair[0], nachaSite(812, 20));
+                Object status = GbOps.field(got, "status", nachaSite(813, 20), nachaSite(813, 13));
+                if (!"ok".equals(status) || !pair[1].equals(GbOps.field(got, "value", nachaSite(813, 42), nachaSite(813, 13)))) {
+                    Object value = GbOps.field(got, "value", nachaSite(815, 88), nachaSite(815, 34));
                     issues.add(mapOf("code", "header_declaration", "severity", "warning",
                             "record", hdrIdx, "concept", pair[0],
-                            "message", "the file header declares " + pair[0] + " '" + got.get("value") + "', not '" + pair[1] + "'",
-                            "expected", pair[1], "found", String.valueOf(got.get("value"))));
+                            "message", "the file header declares " + pair[0] + " '" + GbPrint.format(value) + "', not '" + pair[1] + "'",
+                            "expected", pair[1], "found", GbPrint.format(value)));
                 }
             }
         }
@@ -583,17 +602,21 @@ public final class FinioNacha {
         long fileHash = 0;
         long fileDebit = 0;
         long fileCredit = 0;
-        List<Map<String, Object>> batches = (List<Map<String, Object>>) ent.get("batches");
-        for (Map<String, Object> b : batches) {
-            int bHeader = (int) b.get("header");
-            if (b.get("control") == UNKNOWN) {
-                issues.add(mapOf("code", "missing_batch_control", "severity", "error", "record", bHeader,
-                        "message", "the batch beginning at record " + bHeader + " has no batch control record (type 8)"));
+        List<?> batches = GbOps.iterable(GbOps.field(entities, "batches", nachaSite(826, 23), nachaSite(826, 5)),
+                nachaSite(826, 5));
+        for (Object batch : batches) {
+            Object batchControl = GbOps.field(batch, "control", nachaSite(827, 25), nachaSite(827, 9));
+            Object batchHeader;
+            if (batchControl == UNKNOWN) {
+                batchHeader = GbOps.field(batch, "header", nachaSite(829, 40), nachaSite(828, 13));
+                issues.add(mapOf("code", "missing_batch_control", "severity", "error", "record", batchHeader,
+                        "message", "the batch beginning at record " + GbPrint.format(batchHeader) + " has no batch control record (type 8)"));
             } else {
-                int bControl = (int) b.get("control");
-                Map<String, Object> t = batchTotals(recs, b);
-                Map<String, Object> c = (Map<String, Object>) recs.get(bControl).get("fields");
-                Map<String, Object> hdr = (Map<String, Object>) recs.get(bHeader).get("fields");
+                Map<String, Object> t = batchTotals(recsValue, batch);
+                Map<String, Object> c = (Map<String, Object>) validationFields(recsValue, batchControl, 833, 17, 32);
+                batchHeader = GbOps.field(batch, "header", nachaSite(834, 22), nachaSite(834, 13));
+                Map<String, Object> hdr = (Map<String, Object>) validationFields(recsValue, batchHeader, 834, 19, 33);
+                int bControl = (int) GbOps.number(batchControl).doubleValue();
                 long bCnt = (long) t.get("count");
                 long bHash = (long) t.get("hash");
                 long bDebit = (long) t.get("debit");
@@ -619,29 +642,38 @@ public final class FinioNacha {
                             "expected", String.valueOf(hdrSc), "found", String.valueOf(ctlSc)));
                 }
             }
-            Map<String, Object> sc = (Map<String, Object>) ((Map<String, Object>) recs.get(bHeader).get("fields")).get("service_class_code");
-            if ("ok".equals(sc.get("status")) && "280".equals(sc.get("value"))) {
-                issues.add(mapOf("code", "unsupported_batch_kind", "severity", "error", "record", bHeader,
+            if (batchHeader != UNKNOWN) {
+                Object fields = validationFields(recsValue, batchHeader, 868, 22, 35);
+                Object sc = GbOps.field(fields, "service_class_code", nachaSite(868, 42), nachaSite(868, 13));
+                Object status = GbOps.field(sc, "status", nachaSite(869, 19), nachaSite(869, 13));
+                if ("ok".equals(status) && "280".equals(GbOps.field(sc, "value", nachaSite(869, 40), nachaSite(869, 13)))) {
+                    issues.add(mapOf("code", "unsupported_batch_kind", "severity", "error", "record", batchHeader,
                         "concept", "service_class_code",
                         "message", "service class 280 is an ADV (automated accounting advice) batch, whose entry detail layout differs from the one this adapter implements -- its entries are read with the ordinary layout and any total derived from them is unreliable",
-                        "found", "280"));
+                            "found", "280"));
+                }
             }
-            List<Map<String, Object>> entries = (List<Map<String, Object>>) b.get("entries");
-            for (Map<String, Object> e : entries) {
-                int eIdx = (int) e.get("entry");
-                Map<String, Object> code = (Map<String, Object>) ((Map<String, Object>) recs.get(eIdx).get("fields")).get("transaction_code");
-                if ("unknown".equals(code.get("direction"))) {
+            Object entries = GbOps.field(batch, "entries", nachaSite(876, 25), nachaSite(876, 9));
+            for (Object e : GbOps.iterable(entries, nachaSite(876, 9))) {
+                Object eIdx = GbOps.field(e, "entry", nachaSite(877, 27), nachaSite(877, 13));
+                Object fields = validationFields(recsValue, eIdx, 877, 24, 34);
+                Object code = GbOps.field(fields, "transaction_code", nachaSite(877, 41), nachaSite(877, 13));
+                if (!(code instanceof Map<?, ?> codeRecord)) {
+                    throw nachaSite(878, 13).error(1003, "has: first argument must be a record");
+                }
+                if ("unknown".equals(codeRecord.get("direction"))) {
+                    Object val = GbOps.field(code, "value", nachaSite(882, 82), nachaSite(882, 59));
                     issues.add(mapOf("code", "unknown_transaction_code", "severity", "warning", "record", eIdx,
                             "concept", "transaction_code",
-                            "message", "transaction code '" + code.get("value") + "' has no direction in this adapter, so its amount is in neither total",
-                            "found", String.valueOf(code.get("value"))));
+                            "message", "transaction code '" + GbPrint.format(val) + "' has no direction in this adapter, so its amount is in neither total",
+                            "found", GbPrint.format(val)));
                 }
             }
         }
 
-        if (ent.get("control") != UNKNOWN) {
-            int fControl = (int) ent.get("control");
-            Map<String, Object> fc = (Map<String, Object>) recs.get(fControl).get("fields");
+        if (control != UNKNOWN) {
+            Map<String, Object> fc = (Map<String, Object>) validationFields(recsValue, control, 890, 18, 35);
+            int fControl = (int) GbOps.number(control).doubleValue();
             issues.addAll(compareCount(fc, "batch_count", batches.size(), fControl, "file_batch_count",
                     "the file control counts"));
             issues.addAll(compareCount(fc, "entry_addenda_count", fileEntries, fControl, "file_entry_count",
@@ -658,38 +690,62 @@ public final class FinioNacha {
         return issues;
     }
 
-    @SuppressWarnings("unchecked")
+    private static Object validationFields(Object records, Object index, int line, int indexColumn, int fieldColumn) {
+        return GbOps.field(GbOps.index(records, index, nachaSite(line, indexColumn)), "fields",
+                nachaSite(line, fieldColumn), nachaSite(line, 13));
+    }
+
     public static Map<String, Object> batchTotals(List<Map<String, Object>> recs, Map<String, Object> b) {
+        return batchTotals((Object) recs, b);
+    }
+
+    private static Map<String, Object> batchTotals(Object recs, Object b) {
         long cnt = 0;
         long hash = 0;
         long debit = 0;
         long credit = 0;
-        List<Map<String, Object>> entries = (List<Map<String, Object>>) b.get("entries");
-        for (Map<String, Object> e : entries) {
-            int eIdx = (int) e.get("entry");
-            Map<String, Object> f = (Map<String, Object>) recs.get(eIdx).get("fields");
-            cnt += 1 + ((List<?>) e.get("addenda")).size();
-            Map<String, Object> rdfi = (Map<String, Object>) f.get("receiving_dfi_identification");
-            if ("ok".equals(rdfi.get("status"))) {
-                String v = String.valueOf(rdfi.get("value"));
+        Object entries = GbOps.field(b, "entries", nachaSite(935, 21), nachaSite(935, 5));
+        for (Object e : GbOps.iterable(entries, nachaSite(935, 5))) {
+            Object entry = GbOps.field(e, "entry", nachaSite(936, 19), nachaSite(936, 9));
+            Object f = validationFields(recs, entry, 936, 17, 26);
+            cnt += 1 + GbOps.count(GbOps.field(e, "addenda", nachaSite(937, 33)), nachaSite(937, 28));
+            Object rdfi = GbOps.field(f, "receiving_dfi_identification", nachaSite(938, 18), nachaSite(938, 9));
+            if (validationEquals(GbOps.field(rdfi, "status", nachaSite(939, 17), nachaSite(939, 13)), "ok", 939, 24, 13)) {
+                Object val = GbOps.field(rdfi, "value", nachaSite(940, 33), nachaSite(940, 13));
+                String v = new String(nachaBytes(val, 632, 5, "byte_count: argument must be a string"), StandardCharsets.UTF_8);
                 if (FinioIso20022.allDigits(v)) {
                     hash += Long.parseLong(v);
                 }
             }
-            Map<String, Object> amt = (Map<String, Object>) f.get("amount");
-            Map<String, Object> tc = (Map<String, Object>) f.get("transaction_code");
-            String dir = tc.containsKey("direction") ? String.valueOf(tc.get("direction")) : "unknown";
-            if ("ok".equals(amt.get("status"))) {
-                long cents = (long) amt.get("cents");
-                if ("debit".equals(dir)) {
-                    debit += cents;
+            Object amt = GbOps.field(f, "amount", nachaSite(944, 17), nachaSite(944, 9));
+            Object tc = GbOps.field(f, "transaction_code", nachaSite(946, 18), nachaSite(946, 9));
+            if (!(tc instanceof Map<?, ?> tcFields)) {
+                throw nachaSite(946, 16).error(1003, "has: first argument must be a record");
+            }
+            Object dir = tcFields.containsKey("direction") ? tcFields.get("direction") : "unknown";
+            if (validationEquals(GbOps.field(amt, "status", nachaSite(949, 16), nachaSite(949, 9)), "ok", 949, 23, 9)) {
+                if (validationEquals(dir, "debit", 950, 20, 13)) {
+                    Object cents = GbOps.field(amt, "cents", nachaSite(951, 37), nachaSite(951, 27));
+                    debit = validationTotal(debit, cents, 951, 31);
                 }
-                if ("credit".equals(dir)) {
-                    credit += cents;
+                if (validationEquals(dir, "credit", 953, 20, 13)) {
+                    Object cents = GbOps.field(amt, "cents", nachaSite(954, 39), nachaSite(954, 29));
+                    credit = validationTotal(credit, cents, 954, 33);
                 }
             }
         }
         return mapOf("count", cnt, "hash", hash, "debit", debit, "credit", credit);
+    }
+
+    private static boolean validationEquals(Object left, String right, int line, int op, int condition) {
+        return GbOps.condition(GbOps.compare(GbOps.Comparison.EQ, left, right, nachaSite(line, op)), nachaSite(line, condition));
+    }
+
+    private static long validationTotal(long total, Object value, int line, int column) {
+        Object sum = GbOps.arithmetic(GbOps.Arithmetic.ADD, total, value, nachaSite(line, column));
+        var number = GbOps.number(sum);
+        if (number == null) throw nachaSite(line, column).error(1003, "batch total must be numeric");
+        return number.kind() == GbNumber.Kind.INEXACT ? (long) number.doubleValue() : number.exactValue().longValue();
     }
 
     private static long hash10(long total) {
@@ -788,44 +844,10 @@ public final class FinioNacha {
         return Arrays.copyOfRange(bytes, s, s + len);
     }
 
-    @SuppressWarnings("unchecked")
-    public static List<Map<String, Object>> validateDoc(Object doc) {
-        if (doc instanceof Finio.Document d) {
-            Object recsObj = d.records();
-            if (recsObj instanceof List<?> recList && !recList.isEmpty() && d.entities() instanceof Map<?, ?> entMap && entMap.containsKey("header")) {
-                return validateDoc(d);
-            }
-            return validateDocValue(docView(d));
-        }
-        return validateDocValue(doc);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> validateDocValue(Object doc) {
-        Object recsVal = GbOps.field(doc, "records", nachaSite(744, 17), nachaSite(744, 5));
-        int recCount = GbOps.count(recsVal, nachaSite(744, 5));
-        if (recCount > 0 && recsVal instanceof String) {
-            GbOps.index(recsVal, GbNumber.integer(0), nachaSite(748, 17));
-        }
-        GbOps.iterable(recsVal, nachaSite(404, 5));
-        Object entitiesVal = GbOps.field(doc, "entities", nachaSite(800, 14), nachaSite(800, 5));
-        Object headerVal = GbOps.field(entitiesVal, "header", nachaSite(800, 22), nachaSite(800, 5));
-        if (recCount == 0) {
-            GbOps.index(recsVal, GbNumber.integer(0), nachaSite(810, 17));
-        }
-        if (!(headerVal instanceof Map<?, ?>)) {
-            GbOps.index(recsVal, headerVal, nachaSite(810, 17));
-        }
-        // Should only reach here if doc is a well-formed map with valid records/entities
-        if (doc instanceof Map<?, ?> m) {
-            Finio.Source src = m.get("source") instanceof Finio.Source s ? s : null;
-            Finio.Document synth = new Finio.Document(
-                    String.valueOf(m.get("adapter")), m.get("revision"),
-                    String.valueOf(m.get("classification")), List.of(), src,
-                    m.get("records"), m.get("entities"), List.of(), true);
-            return validateDoc(synth);
-        }
-        throw nachaSite(744, 5).error(1003, "field access expects a record");
+    private static byte[] nachaBytes(Object value, int line, int column, String message) {
+        if (value instanceof Finio.Raw raw) return raw.bytes();
+        if (value instanceof String text) return text.getBytes(StandardCharsets.UTF_8);
+        throw nachaSite(line, column).error(1003, message);
     }
 
     public static Map<String, Object> writeDoc(Object doc) {
@@ -950,66 +972,12 @@ public final class FinioNacha {
         return updatedDoc;
     }
 
-    @SuppressWarnings("unchecked")
     public static Map<String, Object> writeDoc(Finio.Document doc) {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        Finio.Source src = doc.source();
-        List<Map<String, Object>> recs = (List<Map<String, Object>>) doc.records();
-        for (int i = 0; i < recs.size(); i++) {
-            byte[] rb = ((Finio.Raw) recs.get(i).get("raw")).bytes();
-            out.writeBytes(rb);
-            if (i < src.terminators().size()) {
-                out.writeBytes(src.terminators().get(i).bytes());
-            }
-        }
-        return mapOf("text", new Finio.Raw(out.toByteArray()), "loss", List.of());
+        return writeDoc((Object) doc);
     }
 
-    @SuppressWarnings("unchecked")
     public static Finio.Document setField(Finio.Document doc, int recordIndex, String concept, String text) {
-        List<Map<String, Object>> recs = (List<Map<String, Object>>) doc.records();
-        if (recordIndex < 0 || recordIndex >= recs.size()) {
-            throw new IllegalArgumentException("finio_nacha.set_field: no record " + recordIndex + " in this document");
-        }
-        Map<String, Object> r = recs.get(recordIndex);
-        String kind = (String) r.get("kind");
-        if ("padding".equals(kind) || "unknown".equals(kind)) {
-            throw new IllegalArgumentException("finio_nacha.set_field: record " + recordIndex + " is " + kind + " and has no fields");
-        }
-        List<Finio.Field> lay = layoutFor(kind);
-        if ("addenda".equals(kind)) {
-            lay = addendaLayoutFor((Finio.Raw) r.get("raw"));
-            if (lay == null) {
-                throw new IllegalArgumentException("finio_nacha.set_field: record " + recordIndex + " is an addenda of a type this adapter does not interpret");
-            }
-        }
-        Finio.Field spec = null;
-        for (Finio.Field f : lay) {
-            if (f.concept().equals(concept)) {
-                spec = f;
-                break;
-            }
-        }
-        if (spec == null) {
-            throw new IllegalArgumentException("finio_nacha.set_field: a " + kind + " record has no concept '" + concept + "'");
-        }
-        byte[] replacement = text.getBytes(StandardCharsets.UTF_8);
-        if (replacement.length != spec.length()) {
-            throw new IllegalArgumentException("finio_nacha.set_field: '" + concept + "' is " + spec.length()
-                    + " bytes and the value given is " + replacement.length + " -- pad or refuse, never truncate");
-        }
-        byte[] oldBytes = ((Finio.Raw) r.get("raw")).bytes();
-        byte[] newBytes = oldBytes.clone();
-        System.arraycopy(replacement, 0, newBytes, spec.offset(), spec.length());
-        Map<String, Object> updatedFields = new LinkedHashMap<>((Map<String, Object>) r.get("fields"));
-        updatedFields.put(concept, parseField(newBytes, spec));
-        Map<String, Object> updatedRecord = new LinkedHashMap<>(r);
-        updatedRecord.put("raw", new Finio.Raw(newBytes));
-        updatedRecord.put("fields", updatedFields);
-        List<Map<String, Object>> updatedRecords = new ArrayList<>(recs);
-        updatedRecords.set(recordIndex, updatedRecord);
-        return new Finio.Document(doc.adapter(), doc.revision(), doc.classification(), doc.reasons(),
-                doc.source(), updatedRecords, doc.entities(), doc.loss(), doc.byteFidelity());
+        return (Finio.Document) setField((Object) doc, GbNumber.integer(recordIndex), concept, text);
     }
 
     public static Map<String, Object> registryEntry() {

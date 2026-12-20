@@ -448,6 +448,46 @@ def build_cases():
         )
 
 
+    for name, expression in (
+        ("read-corrupt-registry-and-options", "finio.read_file({adapters: []}, \"tests/finio/nacha/payroll.ach\", {adapter: \"bad\", framing: \"bad\"})"),
+        ("read-empty-registry-with-ids", "finio.read_file({adapters: [], ids: [\"other\"]}, \"tests/finio/nacha/payroll.ach\", {})"),
+        ("read-path-precedes-options", "finio.read_file(42, \"tests/finio/nacha/definitely-missing.ach\", nothing)"),
+        ("read-option-unknown-origin", "finio.read_file(reg, \"tests/finio/nacha/payroll.ach\", {origin: unknown}).source.origin"),
+        ("scan-empty-record-registry", "finio.scan({adapters: [], ids: []}, \"tests/finio/foreign\").examined"),
+        ("scan-bad-adapters", "finio.scan({adapters: nothing}, \"tests/finio/foreign\").examined"),
+        ("validate-map-record-and-header", "finio.validate(reg, {adapter: \"aba.nacha\", records: [false], entities: {header: {}}})"),
+        ("validate-typed-and-malformed-record", "finio.validate(reg, {adapter: \"aba.nacha\", records: [false], entities: {header: {}}})"),
+        ("validate-typed-empty-records", "finio.validate(reg, {adapter: \"aba.nacha\", records: [], entities: {header: {}}})"),
+        ("validate-boolean-batch-entries", 'finio.validate(reg, {adapter: "aba.nacha", records: [], entities: {header: unknown, control: unknown, batches: [{control: 0, entries: false}]}})'),
+        ("write-typed-string-raw", "type(finio_nacha.write_doc({source: {terminators: []}, records: [{raw: \"A\"}]}))"),
+        ("write-typed-missing-raw", "finio_nacha.write_doc({source: {terminators: []}, records: [{}]})"),
+        ("set-typed-negative-and-bad-concept", "finio_nacha.set_field(doc, -2, \"bad\", \"x\")"),
+        ("watch-bad-log-row-and-adapter", "finio_watch.observations_for({key: 1}, nothing)"),
+        ("watch-unrelated-scalar-log-entry", "count(finio_watch.observe({unrelated: 1}, valid_obs))"),
+        ("watch-colliding-scalar-log-entry", "count(finio_watch.observe({ \"aba.nacha/unresolved/unknown_code/99\": 1 }, valid_obs))"),
+        ("queue-bad-entry-and-bad-log", "finio_watch.review_queue([nothing], [], nothing)"),
+        ("queue-no-due-and-bad-log", "finio_watch.review_queue([], [], nothing)"),
+        ("queue-bad-log-typed-null", "finio_watch.review_queue([], nothing, nothing)"),
+        ("registry-typed-null", "finio_registry.all(nothing)"),
+    ):
+        yield f"review.{name}", "review", name, f"print {expression}"
+    for name, options in (
+        ("framing-record", '{framing: {}, record_length: nothing}'),
+        ("framing-money", '{framing: {USD}"5.00"}'),
+        ("fixed-string-length", '{framing: "fixed", record_length: "bad"}'),
+        ("fixed-fractional-length", '{framing: "fixed", record_length: 1.5}'),
+        ("fixed-wide-length", '{framing: "fixed", record_length: 2147483648}'),
+        ("terminated-boolean-terminator", '{framing: "terminated", record_terminator: false}'),
+        ("lines-ignore-length-and-terminator", '{framing: "lines", record_length: [], record_terminator: nothing}'),
+    ):
+        yield (
+            f"review.{name}",
+            "review",
+            name,
+            f'print finio.read_file(reg, "tests/finio/nacha/payroll.ach", {options}).source.record_length',
+        )
+
+
 def populate_malformed_fixture(fixture: Path, kind: str):
     payroll = (ROOT / "tests/finio/nacha/payroll.ach").read_bytes()
     if kind == "bom":

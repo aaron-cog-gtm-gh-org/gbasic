@@ -3,6 +3,7 @@ package org.gbasic.migration.stdlib;
 import org.gbasic.migration.runtime.GbDateTime;
 import org.gbasic.migration.runtime.GbError;
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbValues;
 import org.gbasic.migration.runtime.Money;
@@ -118,13 +119,6 @@ public final class FinioRegistry {
     }
 
     public static List<Map<String, Object>> all(Object adapters) {
-        if (!(adapters instanceof List<?> list)) {
-            throw error(1003, 294, 5, "for in expects an array, a file, an sql block or a csv source");
-        }
-        return all(list);
-    }
-
-    public static List<Map<String, Object>> all(List<?> adapters) {
         var out = new ArrayList<Map<String, Object>>();
         var ids = new ArrayList<>();
         for (var entry : queue()) {
@@ -136,7 +130,7 @@ public final class FinioRegistry {
             ids.add(id);
             out.add(entry);
         }
-        for (Object adapter : adapters) {
+        for (Object adapter : GbOps.iterable(adapters, new GbOps.Site("stdlib/finio_registry.bas", 294, 5))) {
             Object entry = adapter instanceof Finio.Adapter a ? a.registryEntry()
                     : field(adapter, "registry_entry", 295, 14, 295, 9);
             Object id = field(entry, "id", 296, 27, 296, 9);
@@ -148,6 +142,10 @@ public final class FinioRegistry {
             out.add(copyRecord((Map<?, ?>) entry));
         }
         return List.copyOf(out);
+    }
+
+    public static List<Map<String, Object>> all(List<?> adapters) {
+        return all((Object) adapters);
     }
 
     public static Map<String, List<Object>> byAcquisitionClass(List<? extends Map<String, ?>> entries) {
