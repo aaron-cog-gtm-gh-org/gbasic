@@ -53,7 +53,9 @@ public final class Insight {
         for (Object c : List.of(measure, period)) if (!columns.contains(c))
             throw M.error(95, 17, "insight.explain_change: no column " + text(c));
         Object assoc = get(spec, "associations");
-        List<?> assocNames = assoc == UNKNOWN ? List.of() : (List<?>) assoc;
+        if (assoc != UNKNOWN && !(assoc instanceof List<?>))
+            throw M.error(1003, 102, 9, "for in expects an array, a file, an sql block or a csv source");
+        List<?> assocNames = assoc instanceof List<?> list ? list : List.of();
         for (Object c : assocNames) if (!columns.contains(c))
             throw M.error(104, 17, "insight.explain_change: no association column " + text(c));
 
@@ -67,7 +69,7 @@ public final class Insight {
         double mean = M.mean(changes, 123), sd = M.sd(changes, 124);
         GbNumber baseTotal = ZERO, currentTotal = ZERO;
         for (Cell c : cells) {
-            baselines.add(c.baseline);
+            baselines.add(M.n(c.baseline, 129));
             baseTotal = M.add(baseTotal, c.baseline, 129);
             currentTotal = M.add(currentTotal, c.current, 130);
         }
@@ -194,17 +196,17 @@ public final class Insight {
 
     private static final class Cell {
         private final List<String> path;
-        private final List<GbNumber> values = new ArrayList<>();
-        private GbNumber baseline = ZERO;
-        private GbNumber current = ZERO;
+        private final List<Object> values = new ArrayList<>();
+        private Object baseline = ZERO;
+        private Object current = ZERO;
         private int baselineCount;
-        private final GbNumber[] assocBaseline;
-        private final GbNumber[] assocCurrent;
+        private final Object[] assocBaseline;
+        private final Object[] assocCurrent;
 
         private Cell(List<String> path, int associations) {
             this.path = path;
-            this.assocBaseline = new GbNumber[associations];
-            this.assocCurrent = new GbNumber[associations];
+            this.assocBaseline = new Object[associations];
+            this.assocCurrent = new Object[associations];
             java.util.Arrays.fill(assocBaseline, ZERO);
             java.util.Arrays.fill(assocCurrent, ZERO);
         }
@@ -220,13 +222,13 @@ public final class Insight {
             if (!base && !eq(row.get(period), current)) continue;
             Object value = row.get(measure);
             if (base) {
-                c.baseline = M.add(c.baseline, value, 766);
+                c.baseline = M.sum(c.baseline, value, 766);
                 c.baselineCount++;
-            } else c.current = M.add(c.current, value, 775);
-            c.values.add(M.n(value, base ? 766 : 775));
+            } else c.current = M.sum(c.current, value, 775);
+            c.values.add(value);
             for (int i = 0; i < assoc.size(); i++) {
-                GbNumber[] dest = base ? c.assocBaseline : c.assocCurrent;
-                dest[i] = M.add(dest[i], row.get(assoc.get(i)), base ? 772 : 780);
+                Object[] dest = base ? c.assocBaseline : c.assocCurrent;
+                dest[i] = M.sum(dest[i], row.get(assoc.get(i)), base ? 772 : 780);
             }
         }
         return new ArrayList<>(cells.values());

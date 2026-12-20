@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import org.gbasic.migration.runtime.GbError;
+import org.gbasic.migration.runtime.GbFunction;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
@@ -23,9 +24,14 @@ import static org.gbasic.migration.runtime.GbValues.record;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class AutomationLabDiagnosticsTest {
+    private static final String NATIVE_CALLER = "java/src/test/resources/wave-2-08-diagnostics.bas";
     private static final Path ROOT = Path.of(System.getProperty("gbasic.repo.root")).normalize();
     private static final Function<GbNumber, Object> IDENTITY = x -> x;
     private static final Function<GbNumber, Object> LIMITED = x -> x.doubleValue() > 1 ? UNKNOWN : x;
+
+    public static void main(String[] args) throws Exception {
+        System.exit(run(args[0]));
+    }
 
     @TestFactory Stream<DynamicTest> nativeDiagnostics() throws Exception {
         var path = ROOT.resolve("java/src/test/resources/wave-2-08-diagnostics.tsv");
@@ -38,22 +44,14 @@ class AutomationLabDiagnosticsTest {
         var err = new ByteArrayOutputStream();
         var previousOut = System.out;
         var previousErr = System.err;
-        int status = 0;
+        int status;
         try (var stdout = new PrintStream(out, true, StandardCharsets.UTF_8);
              var stderr = new PrintStream(err, true, StandardCharsets.UTF_8)) {
             System.setOut(stdout);
             System.setErr(stderr);
-            try {
-                invoke(expected[0]);
-            } catch (GbError e) {
-                diagnostic(e.source(), e.line(), e.column(), e.getMessage());
-                status = 1;
-            } catch (GbRuntimeException e) {
-                diagnostic(e.source(), e.line(), e.column(), e.getMessage());
-                status = 1;
-            } catch (Exception e) {
-                throw new AssertionError(e);
-            }
+            status = run(expected[0]);
+        } catch (Exception e) {
+            throw new AssertionError(e);
         } finally {
             System.setOut(previousOut);
             System.setErr(previousErr);
@@ -64,8 +62,17 @@ class AutomationLabDiagnosticsTest {
         assertEquals(Integer.parseInt(expected[1]), status, "status");
     }
 
-    private static void diagnostic(String source, long line, long column, String message) {
-        System.err.printf("runtime error at %s:%d:%d: %s%n", source, line, column, message);
+    private static int run(String scenario) throws Exception {
+        try {
+            invoke(scenario);
+            return 0;
+        } catch (GbError e) {
+            System.err.printf("runtime error at %s:%d:%d: %s%n", e.source(), e.line(), e.column(), e.getMessage());
+            return 1;
+        } catch (GbRuntimeException e) {
+            System.err.println(e.diagnostic());
+            return 1;
+        }
     }
 
     private static Map<String, Object> combine(Map<String, Object> initial, Map<String, Object> overrides) {
@@ -247,8 +254,15 @@ class AutomationLabDiagnosticsTest {
             case "insight.bad-current" -> GbPrint.print(Insight.explainChange(Frame.fromRows(List.of(record("cell", "a", "p", "new", "v", record("bad", 1)))), s));
             case "scoring.bad-odds" -> GbPrint.print(Scoring.scaling(record("base_score",1,"base_odds","bad","pdo",1)));
             case "decision.bad-limit" -> GbPrint.print(Decision.evaluate(f,record("authority",record("spend_limit","bad")),List.of(record("name","action","cost",0,"benefit",1)),record()));
-            case "finio_pain001.empty-source", "finio_pain001.bad-source" -> {
-                var raw = new Finio.Raw(scenario.equals("finio_pain001.empty-source") ? "" : "<Open>");
+            case "finio_pain001.empty-source", "finio_pain001.bad-source",
+                    "finio_pain001.blank-source", "finio_pain001.bad-closing-tag", "finio_pain001.extra-root" -> {
+                var raw = new Finio.Raw(switch (scenario) {
+                    case "finio_pain001.empty-source" -> "";
+                    case "finio_pain001.blank-source" -> " ";
+                    case "finio_pain001.bad-closing-tag" -> "<Open></Wrong>";
+                    case "finio_pain001.extra-root" -> "<A/><B/>";
+                    default -> "<Open>";
+                });
                 var source = Finio.openText(raw, Map.of("format", "iso20022.pain001", "revision", "pain.001.001.03"));
                 GbPrint.print(FinioPain001.readSource(source, "pain.001.001.03"));
             }
@@ -263,6 +277,22 @@ class AutomationLabDiagnosticsTest {
                 GbPrint.print(Decision.quantity(record("parameter", record("estimate", 0, "low", 0, "high", 1),
                         "map", broken, "model", "m")));
             }
+            case "decision.bad-estimate" -> {
+                var limited = new GbFunction(new GbFunction.Name("limited", null), 1, call -> {
+                    Object x = call.argument(0);
+                    try {
+                        return Decision.Numbers.order(x, GbNumber.integer(1)) == GbNumber.Order.GREATER ? UNKNOWN : x;
+                    } catch (IllegalArgumentException e) {
+                        throw new GbRuntimeException(1003, e.getMessage(), NATIVE_CALLER, 13, 10);
+                    }
+                });
+                try {
+                    GbPrint.print(Decision.quantity(record("parameter", record("estimate", "bad", "low", 0, "high", 1),
+                            "map", limited, "model", "m")));
+                } catch (GbRuntimeException e) {
+                    throw e.addFrame(new GbRuntimeException.Frame("main", null, NATIVE_CALLER, 436, 9));
+                }
+            }
             case "insight.even-median" -> {
                 var rows = Stream.of("a", "b", "c", "d")
                         .map(cell -> record("cell", cell, "p", "old", "v", Long.MAX_VALUE)).toList();
@@ -275,6 +305,60 @@ class AutomationLabDiagnosticsTest {
                         record("cell", "a", "p", period, "v", 1));
                 GbPrint.print(Insight.explainChange(Frame.fromRows(rows), s));
             }
+            case "scoring.psi-record-expected" -> GbPrint.print(Scoring.psi(List.of(record("bad", 1)), List.of(1)));
+            case "scoring.psi-record-actual" -> GbPrint.print(Scoring.psi(List.of(1), List.of(record("bad", 1))));
+            case "scoring.psi-string-expected" -> GbPrint.print(Scoring.psi(List.of("1"), List.of(1)));
+            case "scoring.psi-string-actual" -> GbPrint.print(Scoring.psi(List.of(1), List.of("1")));
+            case "scoring.missing-offset" -> GbPrint.print(Scoring.pointsOf(record("factor", 1), 1));
+            case "scoring.missing-factor" -> GbPrint.print(Scoring.pointsOf(record("offset", 1), 1));
+            case "scoring.missing-inverse-offset" -> GbPrint.print(Scoring.logOddsOf(record("factor", 1), 1));
+            case "scoring.missing-inverse-factor" -> GbPrint.print(Scoring.logOddsOf(record("offset", 1), 1));
+            case "scoring.missing-bin-goods" -> GbPrint.print(Scoring.woeTable(List.of(record("bads", 1, "n", 1)), record("orientation", "good_bad")));
+            case "scoring.missing-bin-n" -> GbPrint.print(Scoring.woeTable(List.of(record("label", "x", "goods", 1, "bads", 1)), record("orientation", "good_bad")));
+            case "scoring.missing-bin-label" -> GbPrint.print(Scoring.woeTable(List.of(record("goods", 1, "bads", 1, "n", 2)), record("orientation", "good_bad")));
+            case "scoring.bad-bin-rate" -> GbPrint.print(Scoring.woeTable(List.of(record("label", "x", "goods", 1, "bads", 1, "n", "bad")), record("orientation", "good_bad")));
+            case "decision.bad-interval" -> GbPrint.print(Decision.quantity(record("parameter", record("estimate", 0, "low", "bad", "high", 1), "map", IDENTITY, "model", "m")));
+            case "decision.bad-range-low" -> GbPrint.print(Decision.evaluate(f, ctx, opts, record("sizing", "leading_cell", "sensitivity_range", List.of("bad", 1))));
+            case "decision.bad-range-high" -> GbPrint.print(Decision.evaluate(f, ctx, opts, record("sizing", "leading_cell", "sensitivity_range", List.of(0, "bad"))));
+            case "insight.bad-assoc-baseline" -> GbPrint.print(Insight.explainChange(Frame.fromRows(List.of(record("cell", "a", "p", "old", "v", 1, "assoc", record("bad", 1)))), combine(s, record("associations", List.of("assoc")))));
+            case "insight.bad-assoc-current" -> GbPrint.print(Insight.explainChange(Frame.fromRows(List.of(record("cell", "a", "p", "new", "v", 1, "assoc", record("bad", 1)))), combine(s, record("associations", List.of("assoc")))));
+            case "decision.unknown-benefit-cost" -> GbPrint.print(Decision.evaluate(f, ctx, List.of(record("name", "x", "cost", record("bad", 1), "benefit", 1)), record()));
+            case "scoring.array-order" -> GbPrint.print(Scoring.binNumeric(List.of(1, 2), List.of(0, 1), List.of(1, List.of())));
+            case "scoring.function-order" -> GbPrint.print(Scoring.binNumeric(List.of(1, 2), List.of(0, 1), List.of(1, new GbFunction(new GbFunction.Name("id", null), 1, call -> call.argument(0)))));
+            case "scoring.unknown-order" -> GbPrint.print(Scoring.binNumeric(List.of(1, 2), List.of(0, 1), List.of(1, UNKNOWN)));
+            case "scoring.missing-empty-label" -> GbPrint.print(Scoring.woeTable(List.of(record("goods", 0, "bads", 1, "n", 1), record("label", "y", "goods", 1, "bads", 1, "n", 2)), record("orientation", "good_bad")));
+            case "scoring.woe-wrong-bin" -> GbPrint.print(Scoring.woeTable(List.of(3), record("orientation", "good_bad")));
+            case "scoring.woe-string-bads" -> GbPrint.print(Scoring.woeTable(List.of(record("label", "x", "goods", 1, "bads", "bad", "n", 2)), record("orientation", "good_bad")));
+            case "decision.bad-recovers" -> GbPrint.print(Decision.evaluate(f, ctx, List.of(record("name", "x", "cost", 0, "recovers", "bad")), record("sizing", "leading_cell", "sensitivity_range", List.of(0, 1))));
+            case "decision.bad-materiality" -> GbPrint.print(Decision.evaluate(f, combine(ctx, record("thresholds", record("v", "bad"))), List.of(record("name", "x", "cost", 0, "benefit", 1)), record()));
+            case "decision.bad-cal-low" -> GbPrint.print(Decision.evaluate(f, ctx, opts, record("sizing", "leading_cell", "calibration", record("estimate", 1, "low", "bad", "high", 1))));
+            case "decision.bad-cal-high" -> GbPrint.print(Decision.evaluate(f, ctx, opts, record("sizing", "leading_cell", "calibration", record("estimate", 1, "low", 0, "high", "bad"))));
+            case "insight.bad-associations" -> GbPrint.print(Insight.explainChange(df, combine(s, record("associations", 8))));
+            case "insight.string-baseline" -> GbPrint.print(Insight.explainChange(Frame.fromRows(List.of(record("cell", "a", "p", "old", "v", "bad"), record("cell", "b", "p", "old", "v", 1))), s));
+            case "insight.string-current" -> GbPrint.print(Insight.explainChange(Frame.fromRows(List.of(record("cell", "a", "p", "new", "v", "bad"), record("cell", "b", "p", "old", "v", 1))), s));
+            case "decision.model-mixed-order" -> GbPrint.print(Decision.quantity(record("parameter", record("estimate", 0, "low", 0, "high", 1),
+                        "map", (Function<GbNumber, Object>) x -> x.doubleValue() > 0 ? "bad" : 1, "model", "m")));
+            case "decision.model-nonnumeric-range" -> GbPrint.print(Decision.quantity(record("parameter", record("estimate", 0, "low", 0, "high", 1),
+                        "map", (Function<GbNumber, Object>) x -> "bad", "model", "m")));
+            case "decision.quantity-underflow-denominator" -> GbPrint.print(Decision.quantity(record("parameter", record("estimate", 0, "low", -1, "high", GbNumber.parse("1e-400")),
+                        "map", IDENTITY, "model", "m")));
+            case "insight.string-assoc" -> GbPrint.print(Insight.explainChange(Frame.fromRows(Stream.of("a", "b", "c", "d")
+                        .map(cell -> record("cell", cell, "p", "old", "v", 1, "assoc", "a".equals(cell) ? "bad" : 1)).toList()),
+                        combine(s, record("associations", List.of("assoc")))));
+            case "insight.net-overflow" -> GbPrint.print(Insight.explainChange(Frame.fromRows(List.of(record("cell", "a", "p", "old", "v", -1),
+                        record("cell", "b", "p", "new", "v", Long.MAX_VALUE))), s));
+            case "finio.fixed" -> GbPrint.print(Finio.readText(AutomationLabLibraryWitness.registry(),
+                    new Finio.Raw(""), record("adapter", "iso20022.pain001", "framing", "fixed")));
+            case "finio.terminated" -> GbPrint.print(Finio.readText(AutomationLabLibraryWitness.registry(),
+                    new Finio.Raw(""), record("adapter", "iso20022.pain001", "framing", "terminated")));
+            case "finio.framing" -> GbPrint.print(Finio.readText(AutomationLabLibraryWitness.registry(),
+                    new Finio.Raw(""), record("adapter", "iso20022.pain001", "framing", "bad")));
+            case "finio.option" -> GbPrint.print(Finio.readText(AutomationLabLibraryWitness.registry(),
+                    new Finio.Raw(""), record("bad", 1)));
+            case "finio.adapter" -> GbPrint.print(Finio.readText(AutomationLabLibraryWitness.registry(),
+                    new Finio.Raw(""), record("adapter", "bad")));
+            case "finio.revision" -> GbPrint.print(Finio.readText(AutomationLabLibraryWitness.registry(),
+                    new Finio.Raw(""), record("adapter", "iso20022.pain001", "revision", "bad")));
             default -> throw new IllegalArgumentException(scenario);
         }
     }

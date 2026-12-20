@@ -30,6 +30,48 @@ class AutomationLabLibraryTest {
 
     @TempDir Path scratch;
 
+    @TestFactory Stream<DynamicTest> painReadEncoding() {
+        return Stream.of("bom", "invalid", "bom+invalid", "interior-invalid").map(mode ->
+                DynamicTest.dynamicTest(mode, () -> comparePainReadEncoding(mode)));
+    }
+
+    private void comparePainReadEncoding(String mode) throws Exception {
+        Path input = scratch.resolve(mode + "-input.xml");
+        Path output = scratch.resolve(mode + "-output.xml");
+        var bytes = new ByteArrayOutputStream();
+        if (mode.startsWith("bom")) bytes.writeBytes(new byte[]{(byte) 0xef, (byte) 0xbb, (byte) 0xbf});
+        boolean invalid = mode.endsWith("invalid");
+        boolean interior = mode.equals("interior-invalid");
+        byte[] payments = Files.readAllBytes(PAIN.resolve("payments.xml"));
+        if (interior) {
+            int offset = new String(payments, StandardCharsets.ISO_8859_1).indexOf("</Nm>");
+            bytes.write(payments, 0, offset);
+            bytes.write(0xff);
+            bytes.write(payments, offset, payments.length - offset);
+        } else {
+            if (invalid) bytes.write(0xff);
+            bytes.writeBytes(payments);
+        }
+        Files.write(input, bytes.toByteArray());
+        var stdout = new ByteArrayOutputStream();
+        var stderr = new ByteArrayOutputStream();
+        capture(stdout, stderr, () -> assertEquals(invalid ? 1 : 0,
+                AutomationLabLibraryWitness.run(new String[]{"write", input.toString(), output.toString()})));
+        assertEquals("", stdout.toString(StandardCharsets.UTF_8));
+        if (invalid) {
+            String error = interior ? "xml: Input is not proper UTF-8, indicate encoding !\n"
+                    + "Bytes: 0xFF 0x3C 0x2F 0x4E (line 9, column 37)"
+                    : "xml: Start tag expected, '<' not found (line 1, column 1)";
+            assertEquals("runtime error at stdlib/finio_pain001.bas:82:5: " + error + "\n  in library finio\n"
+                    + "  in main  java/src/test/resources/wave-2-08-pain-write.bas:6:5\n",
+                    stderr.toString(StandardCharsets.UTF_8));
+            assertFalse(Files.exists(output));
+        } else {
+            assertEquals("", stderr.toString(StandardCharsets.UTF_8));
+            assertArrayEquals(bytes.toByteArray(), Files.readAllBytes(output));
+        }
+    }
+
     @TestFactory Stream<DynamicTest> painReadFailures() {
         return Stream.of("missing", "directory", "denied", "empty").map(mode ->
                 DynamicTest.dynamicTest(mode, () -> comparePainReadFailure(mode)));

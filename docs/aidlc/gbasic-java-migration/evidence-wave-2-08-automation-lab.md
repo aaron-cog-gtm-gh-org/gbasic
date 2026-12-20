@@ -91,12 +91,12 @@ two-lane native push gate was not run.
 After installing `bison libpcre2-dev pkg-config libxml2-dev
 libcurl4-openssl-dev libssl-dev`, `make clean && make` exited 0 and
 `./gbasic --modules` reported `crypto built OpenSSL's libcrypto`.
-`cd java && mvn -B verify`: **1286 tests, 0 failures, 0 errors, 0 skipped;
-BUILD SUCCESS**.
+`cd java && mvn -B verify`: **1341 tests, 0 failures, 0 errors, 3 skipped;
+BUILD SUCCESS**. The three skipped tests are the PR #56 encoding cases below.
 
 The [native caller](../../../java/src/test/resources/wave-2-08-diagnostics.bas)
 and [probe table](../../../java/src/test/resources/wave-2-08-diagnostics.tsv)
-cover 132 scenarios, all replayed against native. The four TSV fields are scenario, exit status, stdout,
+cover 178 scenarios. The four TSV fields are scenario, exit status, stdout,
 and stderr; literal `\n` encodes a newline and `-` marks empty stderr.
 JUnit compares the full strings
 and status, including warning order. To reproduce one row, from the repo root:
@@ -195,30 +195,163 @@ adds an `IOException` subtype for the three OS failures, keeping the public
 `readFile` signature. The pain.001 direct source probes separately cover
 empty XML and premature EOF in an open element at 82:5.
 
-### Remaining differences and limits
+### Diagnostic site inventory
 
-* The inventory of **measured emissions** above is not exhaustive. In
-  particular, the separate native-only scenario `decision.bad-estimate`
-  has empty stdout and status 1; its first stderr line is
-  `runtime error at java/src/test/resources/wave-2-08-diagnostics.bas:13:10: a string and a number have no order; = and != answer, the ordering operators do not`.
-  Native passes the string into the callback and reports its location and
-  stack; Java rejects it first at `stdlib/decision.bas:420:9` with
-  `expected a number`, because its migrated callback accepts `GbNumber`.
-* Java-only guards for absent source-map entries and failure to load the JDK
-  HTML entity table have no .bas site: they are implementation failures,
-  not input-dependent gBASIC diagnostics. For the public path through
-  `decision.calibrate`, the numeric-array refusal at `stdev` is blocked by
-  the earlier `mean` over the same array; `decision.bad-effect` witnesses
-  that order. Insight's even median uses floating addition internally,
-  so the former synthetic 442:9 overflow warning has no native counterpart
-  (`insight.even-median`).
-* The HTML session preserves the observed recovered-tag diagnostic; it is
-  not a general libxml2 parser-error compatibility layer. The XML parser
-  inventory does not claim identical text for other malformed documents
-  that are translated by the JDK XML reader.
-* The data-handling scanner flagged the same synthetic number in the native
-  caller and Java test. It is the integer one above
-  2^63 used as an AUC score, not a card number.
-* `tools/push_ready.sh` reported `NOT READY`: neither full lane had a stamp.
-  The full native gate was not run for this Java follow-up; the earlier waiver
-  did not establish that a gate would now pass.
+A matched location is counted once per source, line and column, even if
+multiple tests exercise it. The following 172 locations are matched by
+named tests in `AutomationLabDiagnosticsTest.nativeDiagnostics` (178 TSV
+scenarios). The repro command above accepts any of these test names.
+
+**`java/src/test/resources/wave-2-08-diagnostics.bas` (1 matched):**
+13:10 → `decision.bad-estimate`.
+
+**`stdlib/decision.bas` (50 matched):**
+50:13 → `decision.50`, 54:13 → `decision.54`, 62:13 → `decision.62`, 63:17 → `decision.63`;
+66:13 → `decision.66`, 67:17 → `decision.67`, 72:17 → `decision.72`, 88:17 → `decision.88`;
+96:17 → `decision.96`, 103:17 → `decision.103`, 110:9 → `decision.bad-effect`, 129:13 → `decision.129`;
+133:13 → `decision.133`, 136:13 → `decision.136`, 140:13 → `decision.140`, 158:17 → `decision.159`;
+164:17 → `decision.165`, 170:17 → `decision.170`, 183:17 → `decision.182`, 190:40 → `decision.bad-recovers`;
+194:54 → `decision.unknown-benefit-cost`, 195:58 → `decision.bad-limit`, 233:21 → `decision.219`, 237:21 → `decision.224`;
+242:35 → `decision.bad-cal-low`, 242:55 → `decision.bad-cal-high`, 251:17 → `decision.239`, 264:42 → `decision.bad-range-low`;
+264:56 → `decision.bad-range-high`, 265:17 → `decision.246`, 305:17 → `decision.294`, 372:13 → `decision.372`;
+376:17 → `decision.376`, 385:17 → `decision.385`, 391:23 → `decision.bad-interval`, 392:13 → `decision.392`;
+404:43 → `decision.quantity-span`, 404:57 → `decision.quantity-overflow`, 405:13 → `decision.405`, 411:42 → `decision.model-mixed-order`;
+424:17 → `decision.bad-round-point`, 436:13 → `decision.436`, 443:32 → `decision.443`, 448:33 → `decision.model-nonnumeric-range`;
+476:73 → `decision.bad-materiality`, 534:36 → `decision.sweep-overflow`, 543:44 → `decision.benefit-overflow`, 546:30 → `decision.sweep-overflow`;
+574:40 → `decision.benefit-overflow`, 577:26 → `decision.sweep-overflow`.
+
+**`stdlib/finio.bas` (6 matched):**
+64:13 → `finio.fixed`, 88:13 → `finio.terminated`, 122:13 → `finio.framing`, 738:5 → `finio.adapter`;
+859:9 → `finio.revision`, 1187:13 → `finio.option`.
+
+**`stdlib/finio_pain001.bas` (4 matched):**
+82:5 → `finio_pain001.extra-root`, 188:35 → `finio_pain001.188`, 251:35 → `finio_pain001.251`, 446:9 → `finio_pain001.449`.
+
+**`stdlib/insight.bas` (46 matched):**
+38:13 → `insight.38`, 48:21 → `insight.48`, 56:21 → `insight.56`, 62:17 → `insight.62`;
+66:13 → `insight.66`, 73:13 → `insight.73`, 79:13 → `insight.79`, 84:13 → `insight.84`;
+89:17 → `insight.89`, 95:17 → `insight.95`, 102:9 → `insight.bad-associations`, 104:17 → `insight.104`;
+114:13 → `insight.baseline-overflow`, 121:46 → `insight.string-baseline`, 129:37 → `insight.even-median`, 130:35 → `insight.wide-changes`;
+132:25 → `insight.net-overflow`, 155:13 → `insight.155`, 177:13 → `insight.net-overflow`, 219:13 → `insight.219`;
+230:13 → `insight.230`, 235:13 → `insight.235`, 250:13 → `insight.250`, 276:40 → `insight.bad-draws`;
+278:17 → `insight.278`, 281:41 → `insight.insufficient-wide-draws`, 310:61 → `insight.wide-repetitions`, 454:34 → `insight.wide-changes`;
+478:13 → `insight.wide-repetitions`, 562:13 → `insight.562`, 565:13 → `insight.565`, 575:13 → `insight.575`;
+584:17 → `insight.584`, 682:17 → `insight.682`, 766:47 → `insight.baseline-overflow`, 772:59 → `insight.bad-assoc-baseline`;
+775:45 → `insight.current-overflow`, 780:59 → `insight.bad-assoc-current`, 799:31 → `insight.string-assoc`, 821:34 → `insight.even-median`;
+822:38 → `warnings.dedup`, 912:19 → `insight.even-median`, 913:23 → `insight.even-median`, 1027:31 → `insight.bad-seed`;
+1039:22 → `insight.shuffle-wide`, 1040:9 → `insight.1040`.
+
+**`stdlib/scoring.bas` (65 matched):**
+38:13 → `scoring.38`, 50:13 → `scoring.50`, 61:17 → `scoring.61`, 66:13 → `scoring.66`;
+86:13 → `scoring.86`, 91:13 → `scoring.91`, 94:13 → `scoring.unknown-order`, 94:24 → `scoring.array-order`;
+95:17 → `scoring.95`, 121:18 → `scoring.121`, 134:13 → `scoring.134`, 139:13 → `scoring.139`;
+144:17 → `scoring.144`, 147:17 → `scoring.147`, 162:17 → `scoring.162`, 209:13 → `scoring.209`;
+212:13 → `scoring.212`, 216:13 → `scoring.216`, 226:13 → `scoring.226`, 232:37 → `scoring.woe-wrong-bin`;
+232:40 → `scoring.missing-bin-goods`, 232:47 → `scoring.woe-overflow`, 233:35 → `scoring.woe-overflow`, 233:38 → `scoring.bad-bads`;
+233:44 → `scoring.woe-overflow`, 235:23 → `scoring.bad-goods`, 235:41 → `scoring.woe-string-bads`, 236:13 → `scoring.236`;
+243:25 → `scoring.woe-overflow`, 244:24 → `scoring.woe-overflow`, 250:17 → `scoring.250`, 250:60 → `scoring.missing-empty-label`;
+257:13 → `scoring.woe-log-zero`, 257:31 → `scoring.woe-underflow`, 265:36 → `scoring.missing-bin-label`, 265:78 → `scoring.missing-bin-n`;
+267:45 → `scoring.bad-bin-rate`, 281:9 → `scoring.281`, 299:13 → `scoring.299`, 328:46 → `scoring.328`;
+360:13 → `scoring.360`, 370:50 → `scoring.370`, 403:13 → `scoring.403`, 407:17 → `scoring.407`;
+411:30 → `scoring.bad-odds`, 412:13 → `scoring.412`, 415:13 → `scoring.415`, 417:30 → `scoring.bad-pdo`;
+418:37 → `scoring.bad-score`, 418:46 → `scoring.odds-not-number`, 426:18 → `scoring.missing-offset`, 426:26 → `warnings.dedup`;
+426:30 → `scoring.missing-factor`, 426:38 → `scoring.bad-factor`, 430:21 → `scoring.bad-points`, 430:25 → `scoring.missing-inverse-offset`;
+430:34 → `scoring.bad-divisor`, 430:38 → `scoring.missing-inverse-factor`, 440:13 → `scoring.440`, 446:21 → `scoring.psi-record-expected`;
+447:21 → `scoring.psi-record-actual`, 449:15 → `scoring.psi-string-expected`, 449:26 → `scoring.psi-string-actual`, 450:13 → `scoring.450`;
+458:17 → `scoring.458`.
+
+| Additional matched location | JUnit test |
+| --- | --- |
+| `examples/edgar/monitor_alerts.bas:51:5` [2102] | `AutomationLabLibraryTest.monitorRoutesBothSeveritiesAndDeduplicates` |
+| `stdlib/finio.bas:827:13`, `:896:5` | `AutomationLabLibraryTest.painReadFailures` |
+| `examples/mdna_prepass_test.bas:10:5`, `:11:5` OS refusals | `AutomationLabMigrationTest.mdnaReadDiagnostics` |
+| `examples/../stdlib/mdna.bas:33:9` empty, stale error, no root and depth | `AutomationLabMigrationTest.mdnaReadDiagnostics`, `emptyCurrentFilingAfterTrackedPriorReportsLastHtmlError`, `mdnaHtmlDiagnostics` |
+
+`decision.bad-estimate` has empty stdout, exits 1, and reports:
+```text
+runtime error at java/src/test/resources/wave-2-08-diagnostics.bas:13:10: a string and a number have no order; = and != answer, the ordering operators do not
+  in limited  java/src/test/resources/wave-2-08-diagnostics.bas:13:10
+  in library decision
+  in main  java/src/test/resources/wave-2-08-diagnostics.bas:436:9
+```
+
+Java passes the estimate as a value into `GbFunction`; existing
+`Function<GbNumber, ?>` callers retain their numeric contract.
+`GbWarnings` and `GbRuntimeException` render the located rows.
+Sales Decline and MD&A Panel themselves have no diagnostic renderer;
+the panel calls shared `Mdna` functions.
+
+### BOM and invalid UTF-8 probes
+
+Only the two MD&A Prepass `read_lines` calls open input files in the
+assigned programs. MD&A Panel uses inline replies; MonitorAlerts receives
+filing records; Sales Decline generates inputs; Scoring, Decision and
+Insight accept values. The payment writer witness separately exercises the
+pain.001 adapter through `Finio.readFile` at `stdlib/finio.bas:896:5`.
+The upstream `Finio.scan` directory API is not called by the batch.
+
+For the prepass, use the scratch setup above and copy in both tracked
+filings. Prefix FY2024 only, FY2025 only, or both with `EF BB BF`, `FF`, or
+`EF BB BF FF`; run both prepass commands above. Native always produces the
+635 tracked stdout bytes and exits 0. Invalid-only has no stderr. In every
+BOM case the affected read prints the following line (`:11:5` for FY2025),
+in read order:
+
+```text
+warning: read_lines: the text begins with a UTF-8 byte-order mark (EF BB BF, written by Windows tools before the first character); it was skipped at examples/mdna_prepass_test.bas:10:5 [2132]
+```
+
+Java omits the BOM warnings. For invalid bytes `Files.readAllLines` stops
+before HTML parsing, with empty stdout and exit 1, and reports
+`could not read file: <filing path> (Input length = 1)` at the first affected
+read. `AutomationLabMigrationTest.mdnaReadBom`, `mdnaReadInvalidUtf8` and
+`mdnaReadBomAndInvalidUtf8` pin these nine native cases and are disabled
+pending PR #56's shared reader.
+
+For pain.001, run the payment writer commands above on a copy of
+`tests/finio/pain/payments.xml` with the same three byte prefixes, or insert
+`FF` immediately before the first `</Nm>`. Native `read(f)` preserves raw
+bytes and does not issue [2132]. With BOM only both writers have empty
+streams, exit 0 and produce an artifact byte-identical to the prefixed input.
+With invalid input both have empty stdout, exit 1 and produce no artifact.
+The two invalid prefixes report `xml: Start tag expected, '<' not found
+(line 1, column 1)`; the interior case reports the following. All four are
+asserted in `AutomationLabLibraryTest.painReadEncoding`.
+
+```text
+runtime error at stdlib/finio_pain001.bas:82:5: xml: Input is not proper UTF-8, indicate encoding !
+Bytes: 0xFF 0x3C 0x2F 0x4E (line 9, column 37)
+  in library finio
+  in main  java/src/test/resources/wave-2-08-pain-write.bas:6:5
+```
+
+### Open audit items
+
+There are **178 matched locations**, **7 known unmatched emissions or
+file-behavior cases**, and **4 unreachable guards** listed below. A location
+can emit a matched diagnostic in one case and an unmatched one in another.
+These counts do not classify every operator site or the full APIs of shared
+helpers. In particular, the inherited Finio write-policy paths and unused
+XML operations still need a per-site audit.
+
+| Status | Location and reason | Native repro |
+| --- | --- | --- |
+| Unmatched | `examples/mdna_prepass_test.bas:10:5` [2132] | FY2024-only BOM probe above; pending #56 |
+| Unmatched | `examples/mdna_prepass_test.bas:11:5` [2132] | FY2025-only BOM probe above; pending #56 |
+| Unmatched | `examples/mdna_prepass_test.bas:10:5` Java-only invalid-byte I/O refusal | FY2024-only invalid probe above; pending #56 |
+| Unmatched | `examples/mdna_prepass_test.bas:11:5` Java-only invalid-byte I/O refusal | FY2025-only invalid probe above; pending #56 |
+| Unmatched | `stdlib/finio_pain001.bas:82:5` StAX fallback for malformed markup | `finio_pain001.bad-markup`: exit 1, empty stdout, `xml: Extra content at the end of the document (line 1, column 4)`; Java reports that element type `a` must be followed by an attribute, `>`, or `/>` |
+| Unmatched | `stdlib/insight.bas:1039:22` direct wrong-type call targets a native helper with no Java public equivalent; the overflow at the same token is matched | `insight.private-bit`: exit 1, empty stdout, `arithmetic operator '*' expected number but got record` |
+| Unmatched | `stdlib/decision.bas:534:30` native helper accepts a malformed range directly, bypassing the validation before Java's private sweep | `decision.private-sweep`: exit 1, empty stdout, `arithmetic operator '-' expected number but got string` |
+| Unreachable | `stdlib/decision.bas:111:9` numeric-array `stdev` refusal is blocked by `mean` on the same array | `decision.bad-effect` stops at `110:9` |
+| Unreachable | Scoring and shared Decision/Insight source map defaults (two Java guards); no native input or location | Call sites supply literal source lines, not gBASIC data |
+| Unreachable | `GbHtml` JDK entity table load failure; no native source location | Broken Java runtime resource, not a gBASIC input |
+
+The unmatched caller IDs above use the same `GBASIC_PATH=stdlib ./gbasic
+java/src/test/resources/wave-2-08-diagnostics.bas <case-id>` command.
+Insight's even median uses floating addition internally, so the former
+synthetic `442:9` warning has no native counterpart (`insight.even-median`).
+
+The scan's possible-card finding is a synthetic AUC score one above 2^63.
+The full native two-lane gate was not run; `tools/push_ready.sh` reported
+`NOT READY`.

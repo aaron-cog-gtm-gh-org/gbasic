@@ -1,10 +1,15 @@
 package org.gbasic.migration.stdlib;
 
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.IntStream;
+import javax.xml.stream.XMLStreamException;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbXml;
@@ -61,8 +66,17 @@ public final class FinioPain001 {
         Map<String, Object> xml;
         try {
             xml = GbXml.parse(text);
+            if (text.indexOf('\ufffd') >= 0) validateXmlEncoding(src.text().bytes());
         } catch (GbXmlException e) {
-            String message = text.isEmpty() ? "xml: Document is empty (line 1, column 1)" : e.getMessage();
+            String message = e.getMessage();
+            if (text.isEmpty()) {
+                message = "xml: Document is empty (line 1, column 1)";
+            } else if (text.chars().allMatch(c -> c == ' ' || c == '\t' || c == '\n' || c == '\r')
+                    && e.getCause() instanceof XMLStreamException streamError && streamError.getLocation() != null) {
+                var end = streamError.getLocation();
+                message = "xml: Start tag expected, '<' not found (line " + end.getLineNumber()
+                        + ", column " + end.getColumnNumber() + ")";
+            }
             throw new GbRuntimeException(5001, message, "stdlib/finio_pain001.bas", 82, 5);
         }
         List<Map<String, Object>> records = new ArrayList<>();
@@ -89,6 +103,28 @@ public final class FinioPain001 {
             blocks.add(rec("payment_info", index, "transactions", txs));
         }
         return rec("records", records, "entities", rec("header", header, "blocks", blocks), "loss", List.of());
+    }
+
+    private static void validateXmlEncoding(byte[] bytes) {
+        var input = ByteBuffer.wrap(bytes);
+        var output = CharBuffer.allocate(1024);
+        var decoder = StandardCharsets.UTF_8.newDecoder();
+        var result = decoder.decode(input, output, true);
+        while (result.isOverflow()) {
+            output.clear();
+            result = decoder.decode(input, output, true);
+        }
+        if (!result.isError()) return;
+        int offset = input.position();
+        String prefix = new String(bytes, 0, offset, StandardCharsets.UTF_8)
+                .replace("\r\n", "\n").replace('\r', '\n');
+        int start = prefix.lastIndexOf('\n') + 1;
+        if (start == 0 && prefix.startsWith("\ufeff")) start++;
+        var message = new StringBuilder("xml: Input is not proper UTF-8, indicate encoding !\nBytes:");
+        for (int i = offset; i < Math.min(offset + 4, bytes.length); i++)
+            message.append(String.format(Locale.ROOT, " 0x%02X", bytes[i] & 255));
+        throw new GbXmlException(message + " (line " + (prefix.chars().filter(c -> c == '\n').count() + 1)
+                + ", column " + (prefix.codePointCount(start, prefix.length()) + 1) + ")");
     }
 
     private static Map<String, Object> readRecord(Object node, String path, String kind, int occurrence,

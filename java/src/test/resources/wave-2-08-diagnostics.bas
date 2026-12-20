@@ -469,4 +469,163 @@ program main(args)
     if args[0] = "decision.bad-round-point" then
         print decision.quantity({parameter:{estimate:0,low:0,high:1},map:broken_round,model:"m"})
     end if
+    if args[0] = "scoring.psi-record-expected" then
+        print scoring.psi([{bad:1}],[1])
+    end if
+    if args[0] = "scoring.psi-record-actual" then
+        print scoring.psi([1],[{bad:1}])
+    end if
+    if args[0] = "scoring.psi-string-expected" then
+        print scoring.psi(["1"],[1])
+    end if
+    if args[0] = "scoring.psi-string-actual" then
+        print scoring.psi([1],["1"])
+    end if
+    if args[0] = "scoring.missing-offset" then
+        print scoring.points_of({factor:1},1)
+    end if
+    if args[0] = "scoring.missing-factor" then
+        print scoring.points_of({offset:1},1)
+    end if
+    if args[0] = "scoring.missing-inverse-offset" then
+        print scoring.log_odds_of({factor:1},1)
+    end if
+    if args[0] = "scoring.missing-inverse-factor" then
+        print scoring.log_odds_of({offset:1},1)
+    end if
+    if args[0] = "scoring.missing-bin-goods" then
+        print scoring.woe_table([{bads:1,n:1}],{orientation:"good_bad"})
+    end if
+    if args[0] = "scoring.missing-bin-n" then
+        print scoring.woe_table([{label:"x",goods:1,bads:1}],{orientation:"good_bad"})
+    end if
+    if args[0] = "scoring.missing-bin-label" then
+        print scoring.woe_table([{goods:1,bads:1,n:2}],{orientation:"good_bad"})
+    end if
+    if args[0] = "scoring.bad-bin-rate" then
+        print scoring.woe_table([{label:"x",goods:1,bads:1,n:"bad"}],{orientation:"good_bad"})
+    end if
+    if args[0] = "decision.bad-interval" then
+        print decision.quantity({parameter:{estimate:0,low:"bad",high:1},map:id,model:"m"})
+    end if
+    if args[0] = "decision.bad-range-low" then
+        print decision.evaluate(f,ctx,opts,{sizing:"leading_cell",sensitivity_range:["bad",1]})
+    end if
+    if args[0] = "decision.bad-range-high" then
+        print decision.evaluate(f,ctx,opts,{sizing:"leading_cell",sensitivity_range:[0,"bad"]})
+    end if
+    if args[0] = "insight.bad-assoc-baseline" then
+        print insight.explain_change(frame.from_rows([{cell:"a",p:"old",v:1,assoc:{bad:1}}]),combine(s,{associations:["assoc"]}))
+    end if
+    if args[0] = "insight.bad-assoc-current" then
+        print insight.explain_change(frame.from_rows([{cell:"a",p:"new",v:1,assoc:{bad:1}}]),combine(s,{associations:["assoc"]}))
+    end if
+    if args[0] = "scoring.unknown-points" then
+        print scoring.log_odds_of({offset:0,factor:1},unknown)
+    end if
+    if args[0] = "decision.unknown-benefit-cost" then
+        print decision.evaluate(f,ctx,[{name:"x",cost:{bad:1},benefit:1}],{})
+    end if
+    if args[0] = "scoring.array-order" then
+        print scoring.bin_numeric([1,2],[0,1],[1,[]])
+    end if
+    if args[0] = "scoring.function-order" then
+        print scoring.bin_numeric([1,2],[0,1],[1,id])
+    end if
+    if args[0] = "scoring.unknown-order" then
+        print scoring.bin_numeric([1,2],[0,1],[1,unknown])
+    end if
+    if args[0] = "scoring.missing-empty-label" then
+        print scoring.woe_table([{goods:0,bads:1,n:1},{label:"y",goods:1,bads:1,n:2}],{orientation:"good_bad"})
+    end if
+    if args[0] = "scoring.woe-wrong-bin" then
+        print scoring.woe_table([3],{orientation:"good_bad"})
+    end if
+    if args[0] = "scoring.woe-string-bads" then
+        print scoring.woe_table([{label:"x",goods:1,bads:"bad",n:2}],{orientation:"good_bad"})
+    end if
+    if args[0] = "decision.bad-recovers" then
+        print decision.evaluate(f,ctx,[{name:"x",cost:0,recovers:"bad"}],{sizing:"leading_cell",sensitivity_range:[0,1]})
+    end if
+    if args[0] = "decision.bad-materiality" then
+        print decision.evaluate(f,combine(ctx,{thresholds:{v:"bad"}}),[{name:"x",cost:0,benefit:1}],{})
+    end if
+    if args[0] = "decision.bad-cal-low" then
+        print decision.evaluate(f,ctx,opts,{sizing:"leading_cell",calibration:{estimate:1,low:"bad",high:1}})
+    end if
+    if args[0] = "decision.bad-cal-high" then
+        print decision.evaluate(f,ctx,opts,{sizing:"leading_cell",calibration:{estimate:1,low:0,high:"bad"}})
+    end if
+    if args[0] = "insight.bad-associations" then
+        print insight.explain_change(df,combine(s,{associations:8}))
+    end if
+    if args[0] = "insight.string-baseline" then
+        print insight.explain_change(frame.from_rows([{cell:"a",p:"old",v:"bad"},{cell:"b",p:"old",v:1}]),s)
+    end if
+    if args[0] = "insight.string-current" then
+        print insight.explain_change(frame.from_rows([{cell:"a",p:"new",v:"bad"},{cell:"b",p:"old",v:1}]),s)
+    end if
+    if args[0] = "finio_pain001.bad-closing-tag" then
+        print finio_pain001.read_source({text:"<Open></Wrong>"},"pain.001.001.03")
+    end if
+    if args[0] = "finio_pain001.blank-source" then
+        print finio_pain001.read_source({text:" "},"pain.001.001.03")
+    end if
+    if args[0] = "decision.model-mixed-order" then
+        print decision.quantity({parameter:{estimate:0,low:0,high:1},map:mixed_model,model:"m"})
+    end if
+    if args[0] = "decision.model-nonnumeric-range" then
+        print decision.quantity({parameter:{estimate:0,low:0,high:1},map:string_model,model:"m"})
+    end if
+    if args[0] = "decision.quantity-underflow-denominator" then
+        print decision.quantity({parameter:{estimate:0,low:-1,high:1e-400},map:id,model:"m"})
+    end if
+    if args[0] = "insight.string-assoc" then
+        rows = [{cell:"a",p:"old",v:1,assoc:"bad"},{cell:"b",p:"old",v:1,assoc:1},{cell:"c",p:"old",v:1,assoc:1},{cell:"d",p:"old",v:1,assoc:1}]
+        print insight.explain_change(frame.from_rows(rows),combine(s,{associations:["assoc"]}))
+    end if
+    if args[0] = "insight.net-overflow" then
+        print insight.explain_change(frame.from_rows([{cell:"a",p:"old",v:-1},{cell:"b",p:"new",v:9223372036854775807}]),s)
+    end if
+    if args[0] = "insight.private-bit" then
+        print insight._bit({bad:1},2,3)
+    end if
+    if args[0] = "decision.private-sweep" then
+        print decision._sweep(opts,ctx.authority,0,["bad",1],"action")
+    end if
+    if args[0] = "finio_pain001.extra-root" then
+        print finio_pain001.read_source({text:"<A/><B/>"},"pain.001.001.03")
+    end if
+    if args[0] = "finio.fixed" then
+        print finio.read_text(finio.registry([finio_pain001.adapter()]),"",{adapter:"iso20022.pain001",framing:"fixed"})
+    end if
+    if args[0] = "finio.terminated" then
+        print finio.read_text(finio.registry([finio_pain001.adapter()]),"",{adapter:"iso20022.pain001",framing:"terminated"})
+    end if
+    if args[0] = "finio.framing" then
+        print finio.read_text(finio.registry([finio_pain001.adapter()]),"",{adapter:"iso20022.pain001",framing:"bad"})
+    end if
+    if args[0] = "finio.option" then
+        print finio.read_text(finio.registry([finio_pain001.adapter()]),"",{bad:1})
+    end if
+    if args[0] = "finio.adapter" then
+        print finio.read_text(finio.registry([finio_pain001.adapter()]),"",{adapter:"bad"})
+    end if
+    if args[0] = "finio.revision" then
+        print finio.read_text(finio.registry([finio_pain001.adapter()]),"",{adapter:"iso20022.pain001",revision:"bad"})
+    end if
+    if args[0] = "finio_pain001.bad-markup" then
+        print finio_pain001.read_source({text:"<a &>"},"pain.001.001.03")
+    end if
 end program
+
+function mixed_model(x)
+    if x > 0 then
+        return "bad"
+    end if
+    return 1
+end function
+
+function string_model(x)
+    return "bad"
+end function

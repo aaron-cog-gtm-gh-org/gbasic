@@ -242,7 +242,7 @@ public final class Decision {
         Object broke = UNKNOWN, min = UNKNOWN, max = UNKNOWN;
         for (int k = 0; k <= 100; k++) {
             GbNumber v = point(low, high, k, 100, 404);
-            Object q = apply(f, v);
+            Object q = apply(f, v, 405);
             if (q == UNKNOWN) {
                 if (broke == UNKNOWN) broke = v;
             } else {
@@ -250,7 +250,7 @@ public final class Decision {
                 if (max == UNKNOWN || M.lt(max, q, 414)) max = q;
             }
         }
-        Object estimate = apply(f, M.n(get(par, "estimate"), 420));
+        Object estimate = apply(f, get(par, "estimate"), 420);
         if (broke != UNKNOWN) return record("recommended", UNKNOWN, "model", model, "defined", false,
                 "broke_at", broke, "point_estimate_would_say", estimate,
                 "why", "the parameter interval reaches " + text(M.n(broke, 429).round(4))
@@ -270,9 +270,18 @@ public final class Decision {
     }
 
     @SuppressWarnings("unchecked")
-    private static Object apply(Object map, GbNumber value) {
-        if (map instanceof Function<?, ?> fn) return ((Function<GbNumber, ?>) fn).apply(value);
-        if (map instanceof GbFunction fn) return fn.invoke(value);
+    private static Object apply(Object map, Object value, int line) {
+        if (map instanceof GbFunction fn) {
+            try {
+                return fn.invoke(value);
+            } catch (GbRuntimeException e) {
+                if (e.source().isEmpty()) throw e;
+                throw e.addFrame(new GbRuntimeException.Frame(fn.name().function(), fn.name().library(),
+                                e.source(), e.line(), e.column()))
+                        .addFrame(new GbRuntimeException.Frame("quantity", "decision", "stdlib/decision.bas", line, 13));
+            }
+        }
+        if (map instanceof Function<?, ?> fn) return ((Function<GbNumber, ?>) fn).apply(M.n(value, line));
         throw M.error(1003, 405, 13, "undefined function: f -- no function, library function or builtin of that name is in scope"
                 + " at this call (has_builtin(\"f\") asks without raising)");
     }
@@ -359,12 +368,20 @@ public final class Decision {
         }
         boolean le(Object a, Object b, int line) { return lt(a, b, line) || eq(a, b); }
         GbNumber add(Object a, Object b, int line) { return add(a, b, line, column(line)); }
+        Object sum(Object a, Object b, int line) {
+            if (a instanceof String || b instanceof String) return text(a) + text(b);
+            return add(a, b, line);
+        }
         GbNumber sub(Object a, Object b, int line) { return sub(a, b, line, column(line)); }
         GbNumber mul(Object a, Object b, int line) { return mul(a, b, line, column(line)); }
         GbNumber add(Object a, Object b, int line, int col) { return op(a, b, ADD, line, col); }
         GbNumber sub(Object a, Object b, int line, int col) { return op(a, b, SUBTRACT, line, col); }
         GbNumber mul(Object a, Object b, int line, int col) { return op(a, b, MULTIPLY, line, col); }
-        GbNumber abs(Object v, int line) { GbNumber x = n(v, line); return lt(x, integer(0), line) ? x.negate() : x; }
+        GbNumber abs(Object v, int line) {
+            GbNumber x = n(v, line);
+            if (x.kind() == GbNumber.Kind.INEXACT) return binary(Math.abs(x.doubleValue()));
+            return lt(x, integer(0), line) ? x.negate() : x;
+        }
 
         GbNumber round(Object value, int places, int line, int col) {
             GbNumber n = number(value);

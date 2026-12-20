@@ -1,3 +1,49 @@
+finio.fixed	1		runtime error at stdlib/finio.bas:64:13: finio.open_text: framing 'fixed' requires a record_length greater than zero\n
+finio.terminated	1		runtime error at stdlib/finio.bas:88:13: finio.open_text: framing 'terminated' requires a one-byte record_terminator\n
+finio.framing	1		runtime error at stdlib/finio.bas:122:13: finio.open_text: framing 'bad' is not one of lines, fixed, terminated\n
+finio.option	1		runtime error at stdlib/finio.bas:1187:13: finio.read_text: unknown field 'bad' (known: adapter, revision, asof, framing, record_length, record_terminator, origin)\n
+finio.adapter	1		runtime error at stdlib/finio.bas:738:5: finio: no adapter 'bad' in this registry -- it holds iso20022.pain001\n
+finio.revision	1		runtime error at stdlib/finio.bas:859:9: finio.read_text: adapter 'iso20022.pain001' does not implement revision 'bad' -- it has pain.001.001.03\n
+decision.model-mixed-order	1		runtime error at stdlib/decision.bas:411:42: a string and a number have no order; = and != answer, the ordering operators do not\n
+decision.model-nonnumeric-range	1		runtime error at stdlib/decision.bas:448:33: arithmetic operator '/' expected number but got string\n
+decision.quantity-underflow-denominator	0	{"recommended":0,"model":"m","defined":true,"low":-1,"high":0,"parameter":{"estimate":0,"low":-1,"high":0},"parameter_spread":1,"quantity_spread":0,"amplification":0,"amplification_is":"how much this model magnifies the parameter's uncertainty into the answer's; 1 would be proportional"}\n	-
+insight.string-assoc	1		runtime error at stdlib/insight.bas:799:31: arithmetic operator '-' expected number but got string\n
+insight.net-overflow	1		warning: this difference of two exact integers does not fit a whole number the runtime can hold, so the answer is approximate from here on at stdlib/insight.bas:132:25 [2112]\nruntime error at stdlib/insight.bas:177:13: insight.explain_change: 2 cells is too few to judge one against the others -- a leave-one-out spread needs at least two degrees of freedom, and a search this narrow cannot establish anything. Decompose by fewer dimensions, or accept that this question is not answerable from this data\n
+finio_pain001.extra-root	1		runtime error at stdlib/finio_pain001.bas:82:5: xml: Extra content at the end of the document (line 1, column 5)\n
+scoring.missing-empty-label	1		runtime error at stdlib/scoring.bas:250:60: unknown record field: label\n
+scoring.woe-wrong-bin	1		runtime error at stdlib/scoring.bas:232:37: field access expects a record\n
+scoring.woe-string-bads	1		runtime error at stdlib/scoring.bas:235:41: a string and a number have no order; = and != answer, the ordering operators do not\n
+decision.bad-recovers	1		runtime error at stdlib/decision.bas:190:40: arithmetic operator '*' expected number but got string\n
+decision.bad-materiality	1		runtime error at stdlib/decision.bas:476:73: a string and a number have no order; = and != answer, the ordering operators do not\n
+decision.bad-cal-low	1		runtime error at stdlib/decision.bas:242:35: arithmetic operator '/' expected number but got string\n
+decision.bad-cal-high	1		runtime error at stdlib/decision.bas:242:55: arithmetic operator '/' expected number but got string\n
+insight.bad-associations	1		runtime error at stdlib/insight.bas:102:9: for in expects an array, a file, an sql block or a csv source\n
+insight.string-baseline	1		runtime error at stdlib/insight.bas:121:46: arithmetic operator '-' expected number but got string\n
+insight.string-current	1		runtime error at stdlib/insight.bas:121:46: arithmetic operator '-' expected number but got string\n
+finio_pain001.blank-source	1		runtime error at stdlib/finio_pain001.bas:82:5: xml: Start tag expected, '<' not found (line 1, column 2)\n
+finio_pain001.bad-closing-tag	1		runtime error at stdlib/finio_pain001.bas:82:5: xml: Opening and ending tag mismatch: Open line 1 and Wrong (line 1, column 15)\n
+scoring.psi-record-expected	1		runtime error at stdlib/scoring.bas:446:21: arithmetic operator '+' expected number but got record\n
+scoring.psi-record-actual	1		runtime error at stdlib/scoring.bas:447:21: arithmetic operator '+' expected number but got record\n
+scoring.psi-string-expected	1		runtime error at stdlib/scoring.bas:449:15: a string and a number have no order; = and != answer, the ordering operators do not\n
+scoring.psi-string-actual	1		runtime error at stdlib/scoring.bas:449:26: a string and a number have no order; = and != answer, the ordering operators do not\n
+scoring.missing-offset	1		runtime error at stdlib/scoring.bas:426:18: unknown record field: offset\n
+scoring.missing-factor	1		runtime error at stdlib/scoring.bas:426:30: unknown record field: factor\n
+scoring.missing-inverse-offset	1		runtime error at stdlib/scoring.bas:430:25: unknown record field: offset\n
+scoring.missing-inverse-factor	1		runtime error at stdlib/scoring.bas:430:38: unknown record field: factor\n
+scoring.missing-bin-goods	1		runtime error at stdlib/scoring.bas:232:40: unknown record field: goods\n
+scoring.missing-bin-n	1		runtime error at stdlib/scoring.bas:265:78: unknown record field: n\n
+scoring.missing-bin-label	1		runtime error at stdlib/scoring.bas:265:36: unknown record field: label\n
+scoring.bad-bin-rate	1		runtime error at stdlib/scoring.bas:267:45: arithmetic operator '/' expected number but got string\n
+decision.bad-interval	1		runtime error at stdlib/decision.bas:391:23: a string and a number have no order; = and != answer, the ordering operators do not\n
+decision.bad-range-low	1		runtime error at stdlib/decision.bas:264:42: a string and a number have no order; = and != answer, the ordering operators do not\n
+decision.bad-range-high	1		runtime error at stdlib/decision.bas:264:56: a string and a number have no order; = and != answer, the ordering operators do not\n
+insight.bad-assoc-baseline	1		runtime error at stdlib/insight.bas:772:59: arithmetic operator '+' expected number but got record\n
+insight.bad-assoc-current	1		runtime error at stdlib/insight.bas:780:59: arithmetic operator '+' expected number but got record\n
+decision.unknown-benefit-cost	1		runtime error at stdlib/decision.bas:194:54: arithmetic operator '-' expected number but got record\n
+scoring.array-order	1		runtime error at stdlib/scoring.bas:94:24: arrays support only = and !=\n
+scoring.function-order	1		runtime error at stdlib/scoring.bas:94:24: functions support only = and !=\n
+scoring.unknown-order	1		runtime error at stdlib/scoring.bas:94:13: unknown cannot be used as a condition\n
+decision.bad-estimate	1		runtime error at java/src/test/resources/wave-2-08-diagnostics.bas:13:10: a string and a number have no order; = and != answer, the ordering operators do not\n  in limited  java/src/test/resources/wave-2-08-diagnostics.bas:13:10\n  in library decision\n  in main  java/src/test/resources/wave-2-08-diagnostics.bas:436:9\n
 insight.even-median	0	9.223372036854776e+18\n	warning: this sum of two exact integers does not fit a whole number the runtime can hold, so the answer is approximate from here on at stdlib/insight.bas:129:37 [2112]\nwarning: this product of two exact integers does not fit a whole number the runtime can hold, so the answer is approximate from here on at stdlib/insight.bas:913:23 [2112]\nwarning: this sum of two exact integers does not fit a whole number the runtime can hold, so the answer is approximate from here on at stdlib/insight.bas:912:19 [2112]\nwarning: this product of two exact integers does not fit a whole number the runtime can hold, so the answer is approximate from here on at stdlib/insight.bas:821:34 [2112]\n
 insight.baseline-overflow	1		warning: this sum of two exact integers does not fit a whole number the runtime can hold, so the answer is approximate from here on at stdlib/insight.bas:766:47 [2112]\nruntime error at stdlib/insight.bas:114:13: insight.explain_change: the decomposition produced 1 cell -- a null needs siblings to be drawn from, so there is nothing to compare this against\n
 insight.current-overflow	1		warning: this sum of two exact integers does not fit a whole number the runtime can hold, so the answer is approximate from here on at stdlib/insight.bas:775:45 [2112]\nruntime error at stdlib/insight.bas:114:13: insight.explain_change: the decomposition produced 1 cell -- a null needs siblings to be drawn from, so there is nothing to compare this against\n

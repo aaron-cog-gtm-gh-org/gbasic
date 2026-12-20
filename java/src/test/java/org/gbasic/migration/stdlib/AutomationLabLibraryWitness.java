@@ -30,7 +30,8 @@ public final class AutomationLabLibraryWitness {
         } catch (Finio.ReadException e) {
             return fail(e.source(), e.line(), e.column(), e.getMessage());
         } catch (GbRuntimeException e) {
-            return fail(e.source(), e.line(), e.column(), e.getMessage());
+            System.err.println(e.diagnostic());
+            return 1;
         }
     }
 
@@ -43,7 +44,16 @@ public final class AutomationLabLibraryWitness {
         switch (args[0]) {
             case "monitor" -> monitor();
             case "pain" -> totals(Path.of(args[1]));
-            case "write" -> Finio.writeFile(registry(), read(Path.of(args[1])), Path.of(args[2]));
+            case "write" -> {
+                Finio.Document doc;
+                try {
+                    doc = read(Path.of(args[1]));
+                } catch (GbRuntimeException e) {
+                    throw e.addCallerFrame(new GbRuntimeException.Frame("main", null,
+                            "java/src/test/resources/wave-2-08-pain-write.bas", 6, 5));
+                }
+                Finio.writeFile(registry(), doc, Path.of(args[2]));
+            }
             case "analytics" -> analytics();
             default -> throw new IllegalArgumentException(args[0]);
         }

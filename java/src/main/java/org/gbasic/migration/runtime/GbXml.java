@@ -284,6 +284,18 @@ public final class GbXml {
             }
             throw new GbXmlException("xml: document has no root element");
         } catch (XMLStreamException e) {
+            String message = e.getMessage();
+            Location location = e.getLocation();
+            if (message != null && location != null) {
+                if (message.contains("Content is not allowed in prolog.")) {
+                    throw new GbXmlException("xml: Start tag expected, '<' not found (line " + location.getLineNumber()
+                            + ", column " + location.getColumnNumber() + ")", e);
+                }
+                if (message.contains("The markup in the document following the root element must be well-formed.")) {
+                    throw new GbXmlException("xml: Extra content at the end of the document (line " + location.getLineNumber()
+                            + ", column " + (location.getColumnNumber() - 1) + ")", e);
+                }
+            }
             throw translateStreamException(e, "xml: document is not well-formed");
         } finally {
             if (sr != null) {
@@ -331,6 +343,22 @@ public final class GbXml {
                     Location end = e.getLocation();
                     throw new GbXmlException("xml: Premature end of data in tag " + qname + " line " + line
                             + " (line " + end.getLineNumber() + ", column " + end.getColumnNumber() + ")", e);
+                }
+                if (e.getLocation() != null && e.getMessage() != null
+                        && e.getMessage().contains("must be terminated by the matching end-tag")) {
+                    Location end = e.getLocation();
+                    String[] lines = new String(bytes, StandardCharsets.UTF_8).split("\\r\\n|\\r|\\n", -1);
+                    int row = end.getLineNumber(), start = end.getColumnNumber() - 1;
+                    if (row > 0 && row <= lines.length && start >= 2 && start < lines[row - 1].length()) {
+                        String endLine = lines[row - 1];
+                        int close = endLine.indexOf('>', start);
+                        if (close > start && endLine.substring(start - 2, start).equals("</")) {
+                            String actual = endLine.substring(start, close).stripTrailing();
+                            throw new GbXmlException("xml: Opening and ending tag mismatch: " + qname + " line "
+                                    + line + " and " + actual + " (line " + row + ", column "
+                                    + (endLine.codePointCount(0, close + 1) + 1) + ")", e);
+                        }
+                    }
                 }
                 throw e;
             }

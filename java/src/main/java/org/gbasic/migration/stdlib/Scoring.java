@@ -30,6 +30,8 @@ public final class Scoring {
         outcomes(outcomes);
         if (cuts == null || cuts.isEmpty()) throw error(91, "scoring.bin_numeric expects a non-empty array of cut points");
         for (int i = 1; i < cuts.size(); i++) {
+            if (cuts.get(i) == UNKNOWN || cuts.get(i - 1) == UNKNOWN)
+                throw new GbError("unknown cannot be used as a condition", 1003, SOURCE, 94, 13);
             if (le(cuts.get(i), cuts.get(i - 1), 94)) {
                 throw error(95, "scoring.bin_numeric: cut points must ascend, but "
                         + text(cuts.get(i)) + " follows " + text(cuts.get(i - 1)));
@@ -109,6 +111,7 @@ public final class Scoring {
         Object totalGood = ZERO;
         Object totalBad = ZERO;
         for (Object b : bins) {
+            if (!(b instanceof Map<?, ?>)) throw new GbError("field access expects a record", 1003, SOURCE, 232, 37);
             totalGood = sum(sum(totalGood, field(b, "goods", 232, 40), 232, 37), smoothing, 232, 47);
             totalBad = sum(sum(totalBad, field(b, "bads", 233, 38), 233, 35), smoothing, 233, 44);
         }
@@ -117,10 +120,11 @@ public final class Scoring {
         List<Map<String, Object>> rows = new ArrayList<>();
         GbNumber iv = ZERO;
         for (Object b : bins) {
-            Object goods = get(b, "goods"), bads = get(b, "bads"), n = get(b, "n"), label = get(b, "label");
+            Object goods = get(b, "goods"), bads = get(b, "bads");
             GbNumber g = add(goods, smoothing, 243), d = add(bads, smoothing, 244);
             if (le(g, ZERO, 245, 18) || le(d, ZERO, 245, 28)) {
-                throw error(250, "scoring.woe_table: bin " + text(label) + " has no " + (le(g, ZERO, 247, 22) ? "goods" : "bads")
+                throw error(250, "scoring.woe_table: bin " + text(field(b, "label", 250, 60))
+                        + " has no " + (le(g, ZERO, 247, 22) ? "goods" : "bads")
                         + ", so its weight of evidence is infinite. Re-bin, or declare a smoothing -- but note smoothing"
                         + " INVENTS evidence in proportion to how small the bin is");
             }
@@ -129,6 +133,7 @@ public final class Scoring {
             double log = log(divide(inexact(dg), inexact(db), 257, 31), 257, 13);
             GbNumber part = inexact((dg - db) * log);
             iv = add(iv, part, 264);
+            Object label = field(b, "label", 265, 36), n = field(b, "n", 265, 78);
             rows.add(rec("label", label, "goods", goods, "bads", bads, "n", n,
                     "dist_good", inexact(dg), "dist_bad", inexact(db), "bad_rate", divide(bads, n, 267),
                     "woe", inexact("bad_good".equals(orientation) ? 0 - log : log), "iv_part", part));
@@ -211,10 +216,10 @@ public final class Scoring {
     public static Map<String, Object> psi(List<?> expected, List<?> actual) {
         if (expected.size() != actual.size()) throw error(440, "scoring.psi: " + expected.size() + " expected bands against "
                 + actual.size() + " -- the bands must match");
-        GbNumber te = ZERO, ta = ZERO;
+        Object te = ZERO, ta = ZERO;
         for (int i = 0; i < expected.size(); i++) {
-            te = add(te, expected.get(i), 446);
-            ta = add(ta, actual.get(i), 447);
+            te = sum(te, expected.get(i), 446, 21);
+            ta = sum(ta, actual.get(i), 447, 21);
         }
         if (le(te, ZERO, 449, 15) || le(ta, ZERO, 449, 26)) throw error(450, "scoring.psi: a population is empty");
         GbNumber total = ZERO;
