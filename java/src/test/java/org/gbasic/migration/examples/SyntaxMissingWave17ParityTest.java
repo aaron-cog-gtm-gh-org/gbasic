@@ -2,6 +2,7 @@ package org.gbasic.migration.examples;
 
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbStrings;
+import org.gbasic.migration.runtime.GbText;
 import org.gbasic.migration.runtime.GoldenTestSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,7 +19,7 @@ import java.util.Locale;
 import static org.gbasic.migration.examples.ComparisonLensTest.Operator.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-class ModifierSyntaxMissingParityTest {
+class SyntaxMissingWave17ParityTest {
     @Test
     void abV01BuiltinsPrintValuesNotRewrittenSource() throws Exception {
         // examples/add_uses_builtins_test.bas:1-5
@@ -119,9 +120,9 @@ class ModifierSyntaxMissingParityTest {
         // examples/modifier_escape_test.bas:51-76,81-100
         String clause = ModifierEscapeTest.decodeClause("\\\"\\\\\\n\\t\\u{263A}");
         assertEquals("\"\\\n\t☺", clause);
-        assertEquals(List.of("first", "second"), GbStrings.split("first" + clause + "second", clause));
+        assertEquals(List.of("first", "second"), GbText.split("first" + clause + "second", clause));
         assertEquals(List.of("one", "two", "three"),
-                GbStrings.split("one\ntwo\nthree", ModifierEscapeTest.decodeClause("\\n")));
+                GbText.split("one\ntwo\nthree", ModifierEscapeTest.decodeClause("\\n")));
         assertEquals("\r\f", ModifierEscapeTest.decodeClause("\\r\\f"));
         assertThrows(IllegalArgumentException.class, () -> ModifierEscapeTest.decodeClause("\\"));
         assertThrows(IllegalArgumentException.class, () -> ModifierEscapeTest.decodeClause("\\u{D800}"));
@@ -183,19 +184,19 @@ class ModifierSyntaxMissingParityTest {
     @Test
     void msV02WhitespaceVersusExplicitSeparatorAndUnicodeLength() {
         // examples/modifier_string_helpers_test.bas:1-9,14-15
-        assertEquals("x\u0000", GbStrings.trim(" \tx\u0000 "));
-        assertEquals(List.of("apple", "banana"), GbStrings.splitWords(" \tapple  banana\n"));
-        assertEquals(List.of(), GbStrings.splitWords(" \t\n"));
-        assertEquals(List.of("", "a", "", ""), GbStrings.split(",a,,", ","));
-        assertThrows(IllegalArgumentException.class, () -> GbStrings.split("a", ""));
-        assertEquals(1, GbStrings.length("😀"));
+        assertEquals("x\u0000", GbText.trim(" \tx\u0000 "));
+        assertEquals(List.of("apple", "banana"), GbText.split(" \tapple  banana\n"));
+        assertEquals(List.of(), GbText.split(" \t\n"));
+        assertEquals(List.of("", "a", "", ""), GbText.split(",a,,", ","));
+        assertThrows(IllegalArgumentException.class, () -> GbText.split("a", ""));
+        assertEquals(1, GbStrings.codepointLength("😀"));
     }
 
     @Test
     void msV03JoinOnlyInsertsSeparatorsBetweenElements() {
         // examples/modifier_string_helpers_test.bas:11-12
-        assertEquals("", GbStrings.join(List.of(), ", "));
-        assertEquals("apple", GbStrings.join(List.of("apple"), ", "));
-        assertEquals("apple, banana", GbStrings.join(List.of("apple", "banana"), ", "));
+        assertEquals("", GbText.join(List.of(), ", "));
+        assertEquals("apple", GbText.join(List.of("apple"), ", "));
+        assertEquals("apple, banana", GbText.join(List.of("apple", "banana"), ", "));
     }
 }

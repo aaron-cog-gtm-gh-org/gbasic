@@ -1,7 +1,7 @@
 package org.gbasic.migration.examples;
 
 import org.gbasic.migration.runtime.GbPrint;
-import org.gbasic.migration.runtime.GbStrings;
+import org.gbasic.migration.runtime.GbText;
 
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -28,24 +28,24 @@ public final class ModifierEscapeTest {
 
         GbPrint.print(out, "-- the reported case: split on a real newline");
         String text = "one\ntwo\nthree";
-        List<String> clause = GbStrings.split(text, decodeClause("\\n"));
+        List<String> clause = GbText.split(text, decodeClause("\\n"));
         GbPrint.print(out, "clause split count=" + clause.size());
         String sep = "\n";
-        List<String> variable = GbStrings.split(text, sep);
+        List<String> variable = GbText.split(text, sep);
         GbPrint.print(out, "variable split count=" + variable.size());
         GbPrint.print(out, "agree=" + (clause.size() == variable.size()));
         GbPrint.print(out, "first=" + clause.get(0) + " last=" + clause.get(2));
 
         GbPrint.print(out, "-- a separator that is itself a quote or a backslash");
-        GbPrint.print(out, "quote sep count=" + GbStrings.split("a\"b", decodeClause("\\\"")).size());
-        GbPrint.print(out, "backslash sep count=" + GbStrings.split("a\\b", decodeClause("\\\\")).size());
+        GbPrint.print(out, "quote sep count=" + GbText.split("a\"b", decodeClause("\\\"")).size());
+        GbPrint.print(out, "backslash sep count=" + GbText.split("a\\b", decodeClause("\\\\")).size());
 
         GbPrint.print(out, "-- escapes still work in the trailing position and alone");
         joinReport(out, pair, "two nl   ", "\\n\\n", "\n\n");
     }
 
     private static void joinReport(PrintStream out, List<String> pair, String label, String clause, String literal) {
-        report(out, label, GbStrings.join(pair, decodeClause(clause)), pair.get(0) + literal + pair.get(1));
+        report(out, label, GbText.join(pair, decodeClause(clause)), pair.get(0) + literal + pair.get(1));
     }
 
     static void report(PrintStream out, String label, String fromClause, String fromLiteral) {
