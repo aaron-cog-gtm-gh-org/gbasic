@@ -4,6 +4,7 @@ import org.gbasic.migration.runtime.GbNumber;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BinaryOperator;
 import java.util.function.IntConsumer;
 
 import static org.gbasic.migration.runtime.GbNumber.Operator.ADD;
@@ -41,6 +42,12 @@ public final class Matrix {
 
     public static Object matMul(List<? extends List<GbNumber>> a, List<? extends List<GbNumber>> b,
                                 IntConsumer warnings) {
+        return matMul(a, b, ZERO, (x, y) -> x.calculate(ADD, y, warnings),
+                (x, y) -> x.calculate(MULTIPLY, y, warnings));
+    }
+
+    static <T> Object matMul(List<? extends List<? extends T>> a, List<? extends List<? extends T>> b, T zero,
+                             BinaryOperator<T> add, BinaryOperator<T> multiply) {
         if (a.isEmpty()) {
             return List.of();
         }
@@ -49,13 +56,13 @@ public final class Matrix {
             return UNKNOWN;
         }
         int columns = b.get(0).size();
-        var out = new ArrayList<List<GbNumber>>();
-        for (List<GbNumber> left : a) {
-            var row = new ArrayList<GbNumber>();
+        var out = new ArrayList<List<T>>();
+        for (List<? extends T> left : a) {
+            var row = new ArrayList<T>();
             for (int j = 0; j < columns; j++) {
-                GbNumber sum = ZERO;
+                T sum = zero;
                 for (int k = 0; k < inner; k++) {
-                    sum = sum.calculate(ADD, left.get(k).calculate(MULTIPLY, b.get(k).get(j), warnings), warnings);
+                    sum = add.apply(sum, multiply.apply(left.get(k), b.get(k).get(j)));
                 }
                 row.add(sum);
             }
@@ -65,15 +72,25 @@ public final class Matrix {
     }
 
     public static Object matVec(List<? extends List<GbNumber>> a, List<GbNumber> v, IntConsumer warnings) {
+        return matVec(a, v, ZERO, (x, y) -> x.calculate(ADD, y, warnings),
+                (x, y) -> x.calculate(MULTIPLY, y, warnings));
+    }
+
+    static <T> Object matVec(List<? extends List<? extends T>> a, List<? extends T> v, T zero,
+                             BinaryOperator<T> add, BinaryOperator<T> multiply) {
         if (a.isEmpty()) {
             return List.of();
         }
         if (v.size() != matCols(a)) {
             return UNKNOWN;
         }
-        var out = new ArrayList<GbNumber>();
-        for (List<GbNumber> row : a) {
-            out.add(dot(row, v, v.size(), warnings));
+        var out = new ArrayList<T>();
+        for (List<? extends T> row : a) {
+            T sum = zero;
+            for (int i = 0; i < v.size(); i++) {
+                sum = add.apply(sum, multiply.apply(row.get(i), v.get(i)));
+            }
+            out.add(sum);
         }
         return List.copyOf(out);
     }

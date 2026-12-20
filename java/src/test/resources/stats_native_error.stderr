@@ -1,0 +1,1 @@
+runtime error at stdlib/stats.bas:3623:36: arithmetic operator '-' expected number but got string

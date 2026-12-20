@@ -1,0 +1,2 @@
+warning: this product of two exact integers does not fit a whole number the runtime can hold, so the answer is approximate from here on at stdlib/stats.bas:1858:30 [2112]
+warning: this product of two exact integers does not fit a whole number the runtime can hold, so the answer is approximate from here on at stdlib/matrix.bas:65:37 [2112]

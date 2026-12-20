@@ -93,7 +93,22 @@ final class GbHtml {
         if (root == null) {
             throw new GbXmlException("xml: HTML document has no root element");
         }
+        trimIndentation(root.children);
         return root.record;
+    }
+
+    private static void trimIndentation(List<Object> children) {
+        boolean mixed = children.stream().anyMatch(child -> child instanceof String s && !GbXml.isAllWhitespace(s));
+        if (!mixed) {
+            children.removeIf(child -> child instanceof String);
+        }
+        for (Object child : children) {
+            if (child instanceof java.util.Map<?, ?> node) {
+                @SuppressWarnings("unchecked")
+                List<Object> nested = (List<Object>) node.get("children");
+                trimIndentation(nested);
+            }
+        }
     }
 
     private void skipDeclaration() {

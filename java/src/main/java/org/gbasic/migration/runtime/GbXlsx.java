@@ -6,10 +6,12 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.math.MathContext;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -39,6 +41,12 @@ public final class GbXlsx {
     public record Dims(boolean cells, long firstRow, long lastRow, long firstCol, long lastCol) {}
 
     public record CellInfo(String ref, String kind, long style, String format, String formula, Object value) {}
+
+    public record MergeRange(int firstRow, int firstCol, int lastRow, int lastCol) {}
+
+    public record GridCell(int column, Object value, String kind) {}
+
+    public record GridSheet(Map<Integer, List<GridCell>> rows, List<MergeRange> merges) {}
 
     public record CheckNote(String ref, String verdict, String formula, String computed, String cached, String blockedBy) {}
 
@@ -114,6 +122,7 @@ public final class GbXlsx {
 
     private static final class SheetModel {
         final TreeMap<Integer, TreeMap<Integer, RawCell>> rows = new TreeMap<>();
+        final List<MergeRange> merges = new ArrayList<>();
         List<Double> colWidths = new ArrayList<>();
         int freezeRows;
         int freezeCols;
@@ -312,6 +321,60 @@ public final class GbXlsx {
         SheetModel model = loadSheetModel(sheet);
         RawCell raw = model.get(rc[1], rc[0]);
         return raw == null ? null : toCellInfo(raw);
+    }
+
+    public GridSheet gridSheet(String sheetName) {
+        SheetModel model = loadSheetModel(requireSheet(sheetName));
+        ensureStylesLoaded();
+        var rows = new LinkedHashMap<Integer, List<GridCell>>();
+        for (var entry : model.rows.entrySet()) {
+            var cells = new ArrayList<GridCell>();
+            for (RawCell cell : entry.getValue().values()) {
+                cells.add(toGridCell(cell));
+            }
+            rows.put(entry.getKey(), List.copyOf(cells));
+        }
+        return new GridSheet(Collections.unmodifiableMap(rows), List.copyOf(model.merges));
+    }
+
+    private GridCell toGridCell(RawCell cell) {
+        CellInfo info = toCellInfo(cell);
+        if (info.value == GbPrint.Missing.UNKNOWN) {
+            return new GridCell(cell.col, info.value, "blank");
+        }
+        if (!"number".equals(info.kind) && !"date".equals(info.kind)) {
+            return new GridCell(cell.col, info.value, info.kind);
+        }
+        BigDecimal serial = XlsxFormatUtil.tryParseDecimal(cell.rawValue);
+        if (serial != null && !cell.money) {
+            var cls = XlsxFormatUtil.classifyFormat(info.format);
+            if (cls == XlsxFormatUtil.FormatClass.DURATION) {
+                long seconds = serial.multiply(BigDecimal.valueOf(86400)).setScale(0, RoundingMode.HALF_UP)
+                        .longValueExact();
+                return new GridCell(cell.col, new GbDuration(0, 0, 0, 0, (int) (seconds / 3600),
+                        (int) ((seconds / 60) % 60), (int) (seconds % 60)), "duration");
+            }
+            if (serial.signum() >= 0 && (cls == XlsxFormatUtil.FormatClass.TIME
+                    || cls == XlsxFormatUtil.FormatClass.DATE || cls == XlsxFormatUtil.FormatClass.DATETIME)) {
+                BigDecimal day = serial.setScale(0, RoundingMode.FLOOR);
+                long seconds = serial.subtract(day).multiply(BigDecimal.valueOf(86400))
+                        .setScale(0, RoundingMode.HALF_UP).longValueExact();
+                LocalTime clock = LocalTime.ofSecondOfDay(seconds % 86400);
+                if (cls == XlsxFormatUtil.FormatClass.TIME) {
+                    return new GridCell(cell.col, GbDateTime.time(clock, GbDateTime.Precision.SECOND), "time");
+                }
+                LocalDate date = XlsxFormatUtil.serialToLocalDate(day.add(BigDecimal.valueOf(seconds / 86400)),
+                        date1904);
+                if (date != null) {
+                    return cls == XlsxFormatUtil.FormatClass.DATE
+                            ? new GridCell(cell.col, GbDateTime.date(date, GbDateTime.Precision.DAY), "date")
+                            : new GridCell(cell.col, new GbDateTime(date.atTime(clock), GbDateTime.Precision.SECOND,
+                                    false), "datetime");
+                }
+                return new GridCell(cell.col, XlsxFormatUtil.normalizeNumeric(serial), "number");
+            }
+        }
+        return new GridCell(cell.col, info.value, info.kind);
     }
 
     public void set(String sheetName, String ref, Object value) {
@@ -1071,6 +1134,18 @@ public final class GbXlsx {
             return model;
         }
         Document doc = parseXml(sp);
+        NodeList merges = doc.getElementsByTagNameNS("*", "mergeCell");
+        for (int i = 0; i < merges.getLength(); i++) {
+            String ref = ((Element) merges.item(i)).getAttribute("ref");
+            int colon = ref.indexOf(':');
+            if (colon >= 0) {
+                int[] first = XlsxFormatUtil.parseCellRef(ref.substring(0, colon));
+                int[] last = XlsxFormatUtil.parseCellRef(ref.substring(colon + 1));
+                if (first != null && last != null) {
+                    model.merges.add(new MergeRange(first[1], first[0], last[1], last[0]));
+                }
+            }
+        }
         NodeList cNodes = doc.getElementsByTagNameNS("*", "c");
         for (int i = 0; i < cNodes.getLength(); i++) {
             Element cel = (Element) cNodes.item(i);
@@ -1400,6 +1475,15 @@ public final class GbXlsx {
         sb.append("</sheetData>");
         if (model.autoFilterRef != null && !model.autoFilterRef.isEmpty()) {
             sb.append("<autoFilter ref=\"").append(escapeXml(model.autoFilterRef)).append("\"/>");
+        }
+        if (!model.merges.isEmpty()) {
+            sb.append("<mergeCells count=\"").append(model.merges.size()).append("\">");
+            for (MergeRange range : model.merges) {
+                sb.append("<mergeCell ref=\"")
+                        .append(XlsxFormatUtil.formatCellRef(range.firstCol, range.firstRow)).append(':')
+                        .append(XlsxFormatUtil.formatCellRef(range.lastCol, range.lastRow)).append("\"/>");
+            }
+            sb.append("</mergeCells>");
         }
         sb.append("</worksheet>");
         return sb.toString().getBytes(StandardCharsets.UTF_8);

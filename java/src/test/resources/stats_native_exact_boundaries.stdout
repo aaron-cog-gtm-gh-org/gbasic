@@ -1,0 +1,46 @@
+binomial pmf above one unknown
+binomial cdf fractional floor 0.5
+holt-winters fractional period [6.706054687500002]
+normal quantile upper tail 8.493793
+normal quantile outside unknown
+normal close subtraction 10
+student quantile outside unknown
+student fractional degrees 0.774432
+chi-square degrees below two unknown
+chi-square degrees above two 0
+f numerator degrees above two 0
+binomial fractional trials at support 0
+binomial fractional trial quantile 1
+poisson floor 0.367879
+poisson cdf floor 0.367879
+uniform just outside support 0
+uniform exact quantile 1.000000000000000001
+exponential tiny tail true
+gamma below shape one unknown
+gamma above shape one 0
+beta outside support 0
+beta close to endpoint true
+lognormal quantile outside unknown
+weibull below shape one unknown
+weibull tiny tail true
+negative-binomial outside unknown
+negative-binomial cdf floor 0.5
+inference sample fractional count [20,10]
+inference sample outside unknown
+regression exact interaction [1.00000000000000001,0.99999999999999999]
+regression exact categories [0.99999999999999999,1,1.00000000000000001]
+multivariate clusters outside unknown
+series fractional window [unknown,2,3.3333333333333335]
+series fractional differences [2]
+series smoothing outside unknown
+design fractional sample below two unknown
+design fractional proportions 0.428571
+design null proportion outside unknown
+optimization fractional iteration cap 2
+econometrics fractional horizon [3,2.5]
+finance exact event date 2
+survival fractional coefficient index 1.648721
+survival exact timeline [0.99999999999999999,1.00000000000000001]
+latent factor count below one false
+causal exact treatment indicator treated must be 0/1 or true/false
+fractional indexed read and writes [10,40] [30]
