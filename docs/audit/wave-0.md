@@ -1,8 +1,50 @@
 # Wave 0 independent parity audit
 
-**Current verdict: FAIL (fixes required) at `788c7bef`.** The standard HTTP/1.1 reason phrase now matches, but the new Java transport no longer honors an overall request timeout across redirects. This is the only blocking finding in the re-audit.
+**Current verdict: PASS WITH GAPS at `d0cb2ec0`.** No blocking findings remain. The three untested cases are live httpbin and the two approved crypto program deferrals.
+
+## Re-audit @ d0cb2ec0
+
+Audited migration tip `d0cb2ec016096798340520d0cd90833c5aae7783`, merged into the audit branch as `7b2fd785`. This section supersedes the verdicts below; the earlier sections retain the original evidence and finding history.
+
+| Finding | Current disposition | Independent evidence |
+| --- | --- | --- |
+| W0-04 — GOTO shadowing note | Resolved | `java/src/main/java/org/gbasic/migration/examples/GotoTest.java:9–10`: `GBASIC_PATH=stdlib ./gbasic examples/goto_test.gb` and Java now have byte-identical stdout and stderr and both exit 0. Stderr contains the native `[2102]` note at `examples/goto_test.gb:1:1`. The spec and existing golden test now cover both streams. |
+| W0-05 — XLSX ampersand diagnostic | Accepted divergence; nonblocking | [.migration/progress.md:597–603](../../.migration/progress.md#wave-0-independent-audit-follow-up-pr-33) records the native libxml2 diagnostic and the deliberate decision not to reproduce it. The native diagnostic still occurs; Java stderr is empty and both still match the stdout golden. A disposable Java probe read back cell A3 from the generated workbook and returned `Brant & Sons`. |
+| W0-09 — whole-request timeout | Resolved | `java/src/main/java/org/gbasic/migration/runtime/GbWebClient.java:214–229,265–295,331–365`: both transports now run within a shared caller deadline. The original GET redirect repro and its 3 s control matched native success/timeout outcomes. An otherwise identical PATCH probe selected the fallback transport and also matched. Slow body and stalled loopback TCP connect probes exercised both transports. |
+
+W0-01 remains an accepted exact-money divergence, and W0-02, W0-03, W0-06, W0-07 and W0-08 remain resolved. The reason-phrase probe still produced `Status: 200 OK` and identical full output on the standard-method path. The documented fallback reason-phrase limitation remains outside the playground path.
+
+### W0-09 regression evidence
+
+Reran the exact redirect reproduction below: three redirects and a final response, each delayed by 250 ms. For both ordinary GET (`HttpURLConnection`) and PATCH (the `java.net.http` fallback), native and Java returned `200` with a 3 s budget and exited 1 with no stdout at 0.60 s. Native reported a libcurl timeout; Java reported `webclient request failed: Timeout was reached` in roughly 0.61 s measured inside the Java caller. These are semantically equivalent transport errors, not byte-identical diagnostics. The loopback server did not receive the final redirect target on any of the short-budget runs.
+
+For slow body reads, the loopback server sent four bytes 250 ms apart. Both methods received the complete `xxxx` body at 3 s and timed out without returning a body at 0.60 s. For TCP connect, a disposable loopback listener did not accept connections and its queue was occupied; an independent TCP connect control also stalled. Native reported a connect timeout and both Java paths returned timeout at about 0.61 s. This did not test public-network or TLS-handshake behavior.
+
+`WebclientPlaygroundTest.java:90–127` makes real loopback requests, asserts status and reason on the redirect control, asserts the timeout error on the original redirect scenario, and checks successful and timed-out body reads for GET and PATCH. It does not synthesize a transport result. The separate native/Java PATCH redirect and TCP-connect probes are audit evidence, not new repository tests.
+
+### Scope and results
+
+- `make -j4` completed; `./gbasic --version` reported `gBASIC (Good BASIC) 1.0.0-rc1+7b2fd785`. Reran all **188 original stdout goldens**: 187 byte-identical native/Java/golden executable comparisons, plus one source-transform golden in its owning `--add-uses` mode. That program's separate runtime baseline and the two other native CLI mode oracles also matched. The BAG and NACHA file artifacts remained byte-identical.
+- Reran both native/Java WebClient playground fixture variants and all WebClient and SOAP suites in Maven. An additional real-transport SOAP 1.1 loopback smoke test used the default clients; the request path, content type, action header, XML body and result matched. Carried forward the 27 independent native library branch comparisons from the prior audit; none of their source files or added test assertions changed, and their Java tests ran again.
+- Reviewed the seven-file fix diff: no stubs, TODO bodies, or golden-output echo. The constant GOTO note is the separately reproduced diagnostic of the unchanged fixture; stdout still comes from executing the Java implementation. Both original-file comparisons against `origin/master` show no modifications, deletions, renames, or type changes in original `.bas`, `.gb`, `.gbas`, or `.out` files; the 34 additions in those extensions are Java test resources.
+
+```text
+$ (cd java && mvn -B test)
+[INFO] Tests run: 810, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+```
+
+| Re-audit cases | PASS | FAIL | UNTESTED | Accepted divergence |
+| --- | ---: | ---: | ---: | ---: |
+| Primary (225 manifest programs, including library branches and the loopback playground) | 224 | 0 | 0 | 1 |
+| Supplemental (prior cases plus PATCH redirects, slow body, stalled connect and SOAP loopback) | 11 | 0 | 3 | 1 |
+| **Total** | **235** | **0** | **3** | **2** |
+
+The two accepted divergences are W0-01 and W0-05. The three untested cases are the live httpbin contract and the approved `crypto_kdf_test` and `password_hash_test` deferrals. The loopback tests do not assert live-service availability, payloads, or TLS negotiation.
 
 ## Re-audit @ 788c7bef
+
+**Historical verdict: FAIL (fixes required).** At this tip, W0-09 was blocking; see the current re-audit above for its resolution.
 
 Audited migration tip `788c7bef6723cc214cea41e31efecb7f70f7e5e8`, merged into this audit branch as `3cea28d6`. The approved Wave 0 scope is unchanged. No migration implementation, tests, original sources, or goldens were edited by the auditor.
 
