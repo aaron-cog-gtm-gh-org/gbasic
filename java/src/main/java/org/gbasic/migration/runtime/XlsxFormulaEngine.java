@@ -1,0 +1,2018 @@
+package org.gbasic.migration.runtime;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.WeekFields;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+final class XlsxFormulaEngine {
+    enum ValKind {
+        EMPTY, NUMBER, BOOLEAN, STRING, ERROR, RANGE
+    }
+
+    record Val(ValKind kind, double num, boolean bool, String str, RangeRef range) {
+        static final Val EMPTY = new Val(ValKind.EMPTY, 0.0, false, "", null);
+
+        static Val ofNum(double d) {
+            if (!Double.isFinite(d)) {
+                return ofErr("#NUM!");
+            }
+            return new Val(ValKind.NUMBER, d, false, "", null);
+        }
+
+        static Val ofBool(boolean b) {
+            return new Val(ValKind.BOOLEAN, b ? 1.0 : 0.0, b, "", null);
+        }
+
+        static Val ofStr(String s) {
+            return new Val(ValKind.STRING, 0.0, false, s == null ? "" : s, null);
+        }
+
+        static Val ofErr(String code) {
+            return new Val(ValKind.ERROR, 0.0, false, code, null);
+        }
+
+        static Val ofRange(RangeRef r) {
+            return new Val(ValKind.RANGE, 0.0, false, "", r);
+        }
+
+        boolean isErr() {
+            return kind == ValKind.ERROR;
+        }
+
+        Object toGbasicValue() {
+            return switch (kind) {
+                case EMPTY -> GbPrint.Missing.UNKNOWN;
+                case NUMBER -> XlsxFormatUtil.normalizeNumeric(num);
+                case BOOLEAN -> bool;
+                case STRING, ERROR -> str;
+                case RANGE -> "#VALUE!";
+            };
+        }
+
+        String toDisplayText() {
+            return switch (kind) {
+                case EMPTY -> "";
+                case NUMBER -> GbPrint.format(XlsxFormatUtil.normalizeNumeric(num));
+                case BOOLEAN -> bool ? "true" : "false";
+                case STRING, ERROR -> str;
+                case RANGE -> "#VALUE!";
+            };
+        }
+    }
+
+    record RangeRef(String sheet, int r1, int c1, int r2, int c2) {}
+
+    interface SheetLookup {
+        Val cellValue(String sheet, int row1, int col0);
+        int lastRow(String sheet);
+        boolean hasSheet(String sheet);
+    }
+
+    record EvalOutcome(Val value, boolean unsupported, String blockedBy) {}
+
+    private static final Set<String> VOLATILE = Set.of(
+            "NOW", "TODAY", "RAND", "RANDBETWEEN", "OFFSET", "INDIRECT", "INFO", "CELL"
+    );
+
+    private XlsxFormulaEngine() {}
+
+    static boolean containsVolatile(String formula) {
+        if (formula == null) {
+            return false;
+        }
+        int n = formula.length();
+        boolean inQuote = false;
+        for (int i = 0; i < n; i++) {
+            char ch = formula.charAt(i);
+            if (ch == '"') {
+                inQuote = !inQuote;
+                continue;
+            }
+            if (inQuote) {
+                continue;
+            }
+            if (Character.isLetter(ch)) {
+                int start = i;
+                while (i < n && Character.isLetter(formula.charAt(i))) {
+                    i++;
+                }
+                String word = formula.substring(start, i).toUpperCase(Locale.ROOT);
+                if (VOLATILE.contains(word)) {
+                    return true;
+                }
+                i--;
+            }
+        }
+        return false;
+    }
+
+    static List<int[]> directCellDependencies(String formula, String currentSheet) {
+        List<int[]> deps = new ArrayList<>();
+        if (formula == null) {
+            return deps;
+        }
+        Parser p = new Parser(formula, currentSheet, new SheetLookup() {
+            @Override
+            public Val cellValue(String sheet, int row1, int col0) {
+                if (sheet.equals(currentSheet)) {
+                    deps.add(new int[]{row1, col0});
+                }
+                return Val.ofNum(0);
+            }
+
+            @Override
+            public int lastRow(String sheet) {
+                return 0;
+            }
+
+            @Override
+            public boolean hasSheet(String sheet) {
+                return true;
+            }
+        });
+        p.collectDependencies(deps);
+        return deps;
+    }
+
+    static EvalOutcome evaluate(String formula, String currentSheet, SheetLookup lookup) {
+        Parser parser = new Parser(formula, currentSheet, lookup);
+        Val result = parser.parseAndEval();
+        return new EvalOutcome(result, parser.unsupported, parser.blockedBy);
+    }
+
+    private enum TokKind {
+        NUM, STR, BOOL, ERR, IDENT, CELL_REF, SHEET_PREFIX,
+        LPAREN, RPAREN, COMMA, COLON,
+        PLUS, MINUS, STAR, SLASH, CARET, PERCENT, AMP,
+        EQ, NE, LT, LE, GT, GE,
+        EOF
+    }
+
+    private record Tok(TokKind kind, String text) {}
+
+    private static final class Parser {
+        private final String src;
+        private final String currentSheet;
+        private final SheetLookup lookup;
+        private final List<Tok> tokens;
+        private int pos;
+        boolean unsupported;
+        String blockedBy = "";
+
+        Parser(String src, String currentSheet, SheetLookup lookup) {
+            this.src = src == null ? "" : src.trim();
+            this.currentSheet = currentSheet;
+            this.lookup = lookup;
+            this.tokens = tokenize(this.src);
+            this.pos = 0;
+        }
+
+        void collectDependencies(List<int[]> deps) {
+            for (int i = 0; i < tokens.size(); i++) {
+                Tok t = tokens.get(i);
+                if (t.kind == TokKind.SHEET_PREFIX) {
+                    i++;
+                    continue;
+                }
+                if (t.kind == TokKind.CELL_REF) {
+                    int[] a = XlsxFormatUtil.parseCellRef(t.text);
+                    if (a != null) {
+                        if (i + 2 < tokens.size() && tokens.get(i + 1).kind == TokKind.COLON
+                                && tokens.get(i + 2).kind == TokKind.CELL_REF) {
+                            int[] b = XlsxFormatUtil.parseCellRef(tokens.get(i + 2).text);
+                            if (b != null) {
+                                int r1 = Math.min(a[1], b[1]);
+                                int r2 = Math.max(a[1], b[1]);
+                                int c1 = Math.min(a[0], b[0]);
+                                int c2 = Math.max(a[0], b[0]);
+                                for (int r = r1; r <= r2; r++) {
+                                    for (int c = c1; c <= c2; c++) {
+                                        deps.add(new int[]{r, c});
+                                    }
+                                }
+                                i += 2;
+                                continue;
+                            }
+                        }
+                        deps.add(new int[]{a[1], a[0]});
+                    }
+                }
+            }
+        }
+
+        Val parseAndEval() {
+            if (tokens.isEmpty() || peek().kind == TokKind.EOF) {
+                return Val.EMPTY;
+            }
+            Val v = parseComparison();
+            if (v.kind == ValKind.RANGE) {
+                return Val.ofErr("#VALUE!");
+            }
+            return v;
+        }
+
+        private Tok peek() {
+            return pos < tokens.size() ? tokens.get(pos) : new Tok(TokKind.EOF, "");
+        }
+
+        private Tok peek(int offset) {
+            int idx = pos + offset;
+            return idx < tokens.size() ? tokens.get(idx) : new Tok(TokKind.EOF, "");
+        }
+
+        private Tok next() {
+            Tok t = peek();
+            if (pos < tokens.size()) {
+                pos++;
+            }
+            return t;
+        }
+
+        private boolean match(TokKind kind) {
+            if (peek().kind == kind) {
+                pos++;
+                return true;
+            }
+            return false;
+        }
+
+        private Val parseComparison() {
+            Val left = parseConcat();
+            while (true) {
+                TokKind k = peek().kind;
+                if (k == TokKind.EQ || k == TokKind.NE || k == TokKind.LT
+                        || k == TokKind.LE || k == TokKind.GT || k == TokKind.GE) {
+                    next();
+                    Val right = parseConcat();
+                    left = evalComparison(k, left, right);
+                } else {
+                    break;
+                }
+            }
+            return left;
+        }
+
+        private Val parseConcat() {
+            Val left = parseAdditive();
+            while (match(TokKind.AMP)) {
+                Val right = parseAdditive();
+                if (left.isErr()) {
+                    return left;
+                }
+                if (right.isErr()) {
+                    return right;
+                }
+                left = Val.ofStr(left.toDisplayText() + right.toDisplayText());
+            }
+            return left;
+        }
+
+        private Val parseAdditive() {
+            Val left = parseMultiplicative();
+            while (peek().kind == TokKind.PLUS || peek().kind == TokKind.MINUS) {
+                TokKind op = next().kind;
+                Val right = parseMultiplicative();
+                left = evalArith(op, left, right);
+            }
+            return left;
+        }
+
+        private Val parseMultiplicative() {
+            Val left = parsePower();
+            while (peek().kind == TokKind.STAR || peek().kind == TokKind.SLASH) {
+                TokKind op = next().kind;
+                Val right = parsePower();
+                left = evalArith(op, left, right);
+            }
+            return left;
+        }
+
+        private Val parsePower() {
+            Val left = parsePostfix();
+            while (match(TokKind.CARET)) {
+                Val right = parsePostfix();
+                left = evalArith(TokKind.CARET, left, right);
+            }
+            return left;
+        }
+
+        private Val parsePostfix() {
+            Val val = parseUnary();
+            while (match(TokKind.PERCENT)) {
+                if (val.isErr()) {
+                    return val;
+                }
+                Double d = toNumber(val);
+                if (d == null) {
+                    return Val.ofErr("#VALUE!");
+                }
+                val = Val.ofNum(d / 100.0);
+            }
+            return val;
+        }
+
+        private Val parseUnary() {
+            if (match(TokKind.PLUS)) {
+                Val v = parseUnary();
+                if (v.isErr()) {
+                    return v;
+                }
+                Double d = toNumber(v);
+                return d == null ? Val.ofErr("#VALUE!") : Val.ofNum(d);
+            }
+            if (match(TokKind.MINUS)) {
+                Val v = parseUnary();
+                if (v.isErr()) {
+                    return v;
+                }
+                Double d = toNumber(v);
+                return d == null ? Val.ofErr("#VALUE!") : Val.ofNum(-d);
+            }
+            return parsePrimary();
+        }
+
+        private Val parsePrimary() {
+            Tok t = peek();
+            switch (t.kind) {
+                case NUM -> {
+                    next();
+                    return Val.ofNum(Double.parseDouble(t.text));
+                }
+                case STR -> {
+                    next();
+                    return Val.ofStr(t.text);
+                }
+                case BOOL -> {
+                    next();
+                    return Val.ofBool(t.text.equalsIgnoreCase("TRUE"));
+                }
+                case ERR -> {
+                    next();
+                    return Val.ofErr(t.text);
+                }
+                case LPAREN -> {
+                    next();
+                    Val v = parseComparison();
+                    match(TokKind.RPAREN);
+                    return v;
+                }
+                case SHEET_PREFIX -> {
+                    next();
+                    return parseReference(t.text);
+                }
+                case CELL_REF -> {
+                    return parseReference(currentSheet);
+                }
+                case IDENT -> {
+                    if (peek(1).kind == TokKind.LPAREN) {
+                        String fnName = next().text;
+                        return parseFunctionCall(fnName);
+                    }
+                    if (peek(1).kind == TokKind.COLON && peek(2).kind == TokKind.IDENT) {
+                        return parseReference(currentSheet);
+                    }
+                    next();
+                    markUnsupported(t.text);
+                    return Val.ofErr("#NAME?");
+                }
+                default -> {
+                    next();
+                    return Val.ofErr("#VALUE!");
+                }
+            }
+        }
+
+        private Val parseReference(String sheet) {
+            if (sheet.startsWith("[")) {
+                markUnsupported("external reference");
+                if (peek().kind == TokKind.CELL_REF || peek().kind == TokKind.IDENT) {
+                    next();
+                    if (match(TokKind.COLON)) {
+                        next();
+                    }
+                }
+                return Val.ofErr("#REF!");
+            }
+            if (!lookup.hasSheet(sheet)) {
+                if (peek().kind == TokKind.CELL_REF || peek().kind == TokKind.IDENT) {
+                    next();
+                    if (match(TokKind.COLON)) {
+                        next();
+                    }
+                }
+                return Val.ofErr("#REF!");
+            }
+            Tok first = next();
+            if (match(TokKind.COLON)) {
+                Tok second = next();
+                if (first.kind == TokKind.CELL_REF && second.kind == TokKind.CELL_REF) {
+                    int[] a = XlsxFormatUtil.parseCellRef(first.text);
+                    int[] b = XlsxFormatUtil.parseCellRef(second.text);
+                    if (a == null || b == null) {
+                        return Val.ofErr("#REF!");
+                    }
+                    return Val.ofRange(new RangeRef(sheet, Math.min(a[1], b[1]), Math.min(a[0], b[0]),
+                            Math.max(a[1], b[1]), Math.max(a[0], b[0])));
+                }
+                int c1 = XlsxFormatUtil.parseColLetters(first.text.replace("$", ""));
+                int c2 = XlsxFormatUtil.parseColLetters(second.text.replace("$", ""));
+                if (c1 >= 0 && c2 >= 0) {
+                    int lastRow = Math.max(1, lookup.lastRow(sheet));
+                    return Val.ofRange(new RangeRef(sheet, 1, Math.min(c1, c2), lastRow, Math.max(c1, c2)));
+                }
+                return Val.ofErr("#REF!");
+            }
+            int[] cell = XlsxFormatUtil.parseCellRef(first.text);
+            if (cell == null) {
+                return Val.ofErr("#REF!");
+            }
+            return lookup.cellValue(sheet, cell[1], cell[0]);
+        }
+
+        private Val parseFunctionCall(String rawName) {
+            match(TokKind.LPAREN);
+            List<Val> args = new ArrayList<>();
+            if (peek().kind != TokKind.RPAREN && peek().kind != TokKind.EOF) {
+                while (true) {
+                    if (peek().kind == TokKind.COMMA) {
+                        args.add(Val.EMPTY);
+                    } else {
+                        args.add(parseComparison());
+                    }
+                    if (!match(TokKind.COMMA)) {
+                        break;
+                    }
+                }
+            }
+            match(TokKind.RPAREN);
+            return evalFunction(rawName, args);
+        }
+
+        private void markUnsupported(String name) {
+            if (!unsupported) {
+                unsupported = true;
+                blockedBy = name;
+            }
+        }
+
+        private static String normalizeFnName(String raw) {
+            String upper = raw.toUpperCase(Locale.ROOT);
+            if (upper.startsWith("_XLFN._XLWS.")) {
+                return upper.substring("_XLFN._XLWS.".length());
+            }
+            if (upper.startsWith("_XLFN.")) {
+                return upper.substring("_XLFN.".length());
+            }
+            return upper;
+        }
+
+        private Val evalFunction(String rawName, List<Val> args) {
+            String upperRaw = rawName.toUpperCase(Locale.ROOT);
+            if (upperRaw.startsWith("_XLL.") || upperRaw.startsWith("_XLUDF.")) {
+                markUnsupported(rawName);
+                return Val.ofErr("#NAME?");
+            }
+            String fn = normalizeFnName(rawName);
+            return switch (fn) {
+                case "SUM" -> fnSum(args);
+                case "AVERAGE" -> fnAverage(args);
+                case "MIN" -> fnMin(args);
+                case "MAX" -> fnMax(args);
+                case "COUNT" -> fnCount(args);
+                case "COUNTA" -> fnCountA(args);
+                case "ROUND" -> fnRound(args);
+                case "ABS" -> fnUnaryNum(args, Math::abs);
+                case "INT" -> fnUnaryNum(args, Math::floor);
+                case "IF" -> fnIf(args);
+                case "IFERROR" -> fnIfError(args);
+                case "IFNA" -> fnIfNa(args);
+                case "NA" -> Val.ofErr("#N/A");
+                case "ISNA" -> Val.ofBool(!args.isEmpty() && args.get(0).isErr() && "#N/A".equals(args.get(0).str));
+                case "ISERROR" -> Val.ofBool(!args.isEmpty() && args.get(0).isErr());
+                case "IFS" -> fnIfs(args);
+                case "SWITCH" -> fnSwitch(args);
+                case "AND" -> fnAnd(args);
+                case "OR" -> fnOr(args);
+                case "NOT" -> fnNot(args);
+                case "XOR" -> fnXor(args);
+                case "VLOOKUP" -> fnVlookup(args);
+                case "HLOOKUP" -> fnHlookup(args);
+                case "MATCH" -> fnMatch(args);
+                case "INDEX" -> fnIndex(args);
+                case "XLOOKUP" -> fnXlookup(args);
+                case "XMATCH" -> fnXmatch(args);
+                case "SUMIF" -> fnSumIf(args);
+                case "COUNTIF" -> fnCountIf(args);
+                case "AVERAGEIF" -> fnAverageIf(args);
+                case "SUMIFS" -> fnSumIfs(args);
+                case "COUNTIFS" -> fnCountIfs(args);
+                case "AVERAGEIFS" -> fnAverageIfs(args);
+                case "MAXIFS" -> fnMaxMinIfs(args, true);
+                case "MINIFS" -> fnMaxMinIfs(args, false);
+                case "CONCAT", "CONCATENATE" -> fnConcat(args);
+                case "TEXTJOIN" -> fnTextJoin(args);
+                case "TEXTBEFORE" -> fnTextBeforeAfter(args, true);
+                case "TEXTAFTER" -> fnTextBeforeAfter(args, false);
+                case "LEN" -> args.isEmpty() ? Val.ofErr("#VALUE!") : Val.ofNum(args.get(0).toDisplayText().length());
+                case "UPPER" -> args.isEmpty() ? Val.ofErr("#VALUE!") : Val.ofStr(args.get(0).toDisplayText().toUpperCase(Locale.ROOT));
+                case "LOWER" -> args.isEmpty() ? Val.ofErr("#VALUE!") : Val.ofStr(args.get(0).toDisplayText().toLowerCase(Locale.ROOT));
+                case "TRIM" -> args.isEmpty() ? Val.ofErr("#VALUE!") : Val.ofStr(args.get(0).toDisplayText().trim().replaceAll(" +", " "));
+                case "DATE" -> fnDate(args);
+                case "YEAR" -> fnDatePart(args, 0);
+                case "MONTH" -> fnDatePart(args, 1);
+                case "DAY" -> fnDatePart(args, 2);
+                case "EOMONTH" -> fnEomonth(args);
+                case "EDATE" -> fnEdate(args);
+                case "DAYS" -> fnDays(args);
+                case "YEARFRAC" -> fnYearfrac(args);
+                case "NETWORKDAYS" -> fnNetworkdays(args);
+                case "ISOWEEKNUM" -> fnIsoWeekNum(args);
+                case "WEEKDAY" -> fnWeekday(args);
+                case "STDEV.S", "STDEV" -> fnStatVar(args, true, true);
+                case "STDEV.P", "STDEVP" -> fnStatVar(args, false, true);
+                case "VAR.S", "VAR" -> fnStatVar(args, true, false);
+                case "VAR.P", "VARP" -> fnStatVar(args, false, false);
+                case "MEDIAN" -> fnMedian(args);
+                case "PERCENTILE.INC", "PERCENTILE" -> fnPercentileInc(args);
+                case "QUARTILE.INC", "QUARTILE" -> fnQuartileInc(args);
+                case "RANK.EQ", "RANK" -> fnRankEq(args);
+                case "SMALL" -> fnSmallLarge(args, true);
+                case "LARGE" -> fnSmallLarge(args, false);
+                case "SUBTOTAL" -> fnSubtotal(args);
+                case "AGGREGATE" -> fnAggregate(args);
+                default -> {
+                    markUnsupported(rawName);
+                    yield Val.ofErr("#NAME?");
+                }
+            };
+        }
+
+        private List<Val> expandRange(RangeRef r) {
+            List<Val> out = new ArrayList<>();
+            for (int row = r.r1; row <= r.r2; row++) {
+                for (int col = r.c1; col <= r.c2; col++) {
+                    out.add(lookup.cellValue(r.sheet, row, col));
+                }
+            }
+            return out;
+        }
+
+        private Val collectNumbers(List<Val> args, List<Double> out, boolean skipErrors) {
+            for (Val a : args) {
+                if (a.kind == ValKind.RANGE) {
+                    for (Val cell : expandRange(a.range)) {
+                        if (cell.isErr()) {
+                            if (!skipErrors) {
+                                return cell;
+                            }
+                            continue;
+                        }
+                        if (cell.kind == ValKind.NUMBER) {
+                            out.add(cell.num);
+                        }
+                    }
+                } else if (a.isErr()) {
+                    if (!skipErrors) {
+                        return a;
+                    }
+                } else if (a.kind == ValKind.NUMBER) {
+                    out.add(a.num);
+                } else if (a.kind == ValKind.BOOLEAN) {
+                    out.add(a.bool ? 1.0 : 0.0);
+                } else if (a.kind == ValKind.STRING) {
+                    Double d = tryParseDouble(a.str);
+                    if (d != null) {
+                        out.add(d);
+                    }
+                }
+            }
+            return null;
+        }
+
+        private Val fnSum(List<Val> args) {
+            List<Double> nums = new ArrayList<>();
+            Val err = collectNumbers(args, nums, false);
+            if (err != null) {
+                return err;
+            }
+            double s = 0.0;
+            for (double d : nums) {
+                s += d;
+            }
+            return Val.ofNum(s);
+        }
+
+        private Val fnAverage(List<Val> args) {
+            List<Double> nums = new ArrayList<>();
+            Val err = collectNumbers(args, nums, false);
+            if (err != null) {
+                return err;
+            }
+            if (nums.isEmpty()) {
+                return Val.ofErr("#DIV/0!");
+            }
+            double s = 0.0;
+            for (double d : nums) {
+                s += d;
+            }
+            return Val.ofNum(s / nums.size());
+        }
+
+        private Val fnMin(List<Val> args) {
+            List<Double> nums = new ArrayList<>();
+            Val err = collectNumbers(args, nums, false);
+            if (err != null) {
+                return err;
+            }
+            if (nums.isEmpty()) {
+                return Val.ofNum(0.0);
+            }
+            double m = nums.get(0);
+            for (double d : nums) {
+                m = Math.min(m, d);
+            }
+            return Val.ofNum(m);
+        }
+
+        private Val fnMax(List<Val> args) {
+            List<Double> nums = new ArrayList<>();
+            Val err = collectNumbers(args, nums, false);
+            if (err != null) {
+                return err;
+            }
+            if (nums.isEmpty()) {
+                return Val.ofNum(0.0);
+            }
+            double m = nums.get(0);
+            for (double d : nums) {
+                m = Math.max(m, d);
+            }
+            return Val.ofNum(m);
+        }
+
+        private Val fnCount(List<Val> args) {
+            int count = 0;
+            for (Val a : args) {
+                if (a.kind == ValKind.RANGE) {
+                    for (Val cell : expandRange(a.range)) {
+                        if (cell.kind == ValKind.NUMBER) {
+                            count++;
+                        }
+                    }
+                } else if (a.kind == ValKind.NUMBER || a.kind == ValKind.BOOLEAN) {
+                    count++;
+                } else if (a.kind == ValKind.STRING && tryParseDouble(a.str) != null) {
+                    count++;
+                }
+            }
+            return Val.ofNum(count);
+        }
+
+        private Val fnCountA(List<Val> args) {
+            int count = 0;
+            for (Val a : args) {
+                if (a.kind == ValKind.RANGE) {
+                    for (Val cell : expandRange(a.range)) {
+                        if (cell.kind != ValKind.EMPTY) {
+                            count++;
+                        }
+                    }
+                } else if (a.kind != ValKind.EMPTY) {
+                    count++;
+                }
+            }
+            return Val.ofNum(count);
+        }
+
+        private Val fnRound(List<Val> args) {
+            if (args.size() < 2) {
+                return Val.ofErr("#VALUE!");
+            }
+            if (args.get(0).isErr()) {
+                return args.get(0);
+            }
+            if (args.get(1).isErr()) {
+                return args.get(1);
+            }
+            Double x = toNumber(args.get(0));
+            Double digits = toNumber(args.get(1));
+            if (x == null || digits == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            int d = (int) Math.floor(digits);
+            BigDecimal bd = BigDecimal.valueOf(x).setScale(d, RoundingMode.HALF_UP);
+            return Val.ofNum(bd.doubleValue());
+        }
+
+        private Val fnUnaryNum(List<Val> args, java.util.function.DoubleUnaryOperator op) {
+            if (args.isEmpty()) {
+                return Val.ofErr("#VALUE!");
+            }
+            if (args.get(0).isErr()) {
+                return args.get(0);
+            }
+            Double d = toNumber(args.get(0));
+            return d == null ? Val.ofErr("#VALUE!") : Val.ofNum(op.applyAsDouble(d));
+        }
+
+        private Val fnIf(List<Val> args) {
+            if (args.size() < 2) {
+                return Val.ofErr("#VALUE!");
+            }
+            if (args.get(0).isErr()) {
+                return args.get(0);
+            }
+            Boolean cond = toBoolean(args.get(0));
+            if (cond == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            if (cond) {
+                return args.get(1);
+            }
+            return args.size() >= 3 ? args.get(2) : Val.ofBool(false);
+        }
+
+        private Val fnIfError(List<Val> args) {
+            if (args.size() < 2) {
+                return Val.ofErr("#VALUE!");
+            }
+            return args.get(0).isErr() ? args.get(1) : args.get(0);
+        }
+
+        private Val fnIfNa(List<Val> args) {
+            if (args.size() < 2) {
+                return Val.ofErr("#VALUE!");
+            }
+            Val v = args.get(0);
+            return (v.isErr() && "#N/A".equals(v.str)) ? args.get(1) : v;
+        }
+
+        private Val fnIfs(List<Val> args) {
+            for (int i = 0; i + 1 < args.size(); i += 2) {
+                Val condVal = args.get(i);
+                if (condVal.isErr()) {
+                    return condVal;
+                }
+                Boolean b = toBoolean(condVal);
+                if (b == null) {
+                    return Val.ofErr("#VALUE!");
+                }
+                if (b) {
+                    return args.get(i + 1);
+                }
+            }
+            return Val.ofErr("#N/A");
+        }
+
+        private Val fnSwitch(List<Val> args) {
+            if (args.size() < 3) {
+                return Val.ofErr("#VALUE!");
+            }
+            Val target = args.get(0);
+            if (target.isErr()) {
+                return target;
+            }
+            int i = 1;
+            while (i + 1 < args.size()) {
+                if (valsEqual(target, args.get(i))) {
+                    return args.get(i + 1);
+                }
+                i += 2;
+            }
+            return i < args.size() ? args.get(i) : Val.ofErr("#N/A");
+        }
+
+        private Val fnAnd(List<Val> args) {
+            boolean result = true;
+            for (Val a : args) {
+                if (a.isErr()) {
+                    return a;
+                }
+                Boolean b = toBoolean(a);
+                if (b != null && !b) {
+                    result = false;
+                }
+            }
+            return Val.ofBool(result);
+        }
+
+        private Val fnOr(List<Val> args) {
+            boolean result = false;
+            for (Val a : args) {
+                if (a.isErr()) {
+                    return a;
+                }
+                Boolean b = toBoolean(a);
+                if (b != null && b) {
+                    result = true;
+                }
+            }
+            return Val.ofBool(result);
+        }
+
+        private Val fnNot(List<Val> args) {
+            if (args.isEmpty()) {
+                return Val.ofErr("#VALUE!");
+            }
+            if (args.get(0).isErr()) {
+                return args.get(0);
+            }
+            Boolean b = toBoolean(args.get(0));
+            return b == null ? Val.ofErr("#VALUE!") : Val.ofBool(!b);
+        }
+
+        private Val fnXor(List<Val> args) {
+            int trueCount = 0;
+            for (Val a : args) {
+                if (a.kind == ValKind.RANGE) {
+                    for (Val cell : expandRange(a.range)) {
+                        if (cell.isErr()) {
+                            return cell;
+                        }
+                        Boolean b = toBoolean(cell);
+                        if (b != null && b) {
+                            trueCount++;
+                        }
+                    }
+                } else {
+                    if (a.isErr()) {
+                        return a;
+                    }
+                    Boolean b = toBoolean(a);
+                    if (b != null && b) {
+                        trueCount++;
+                    }
+                }
+            }
+            return Val.ofBool((trueCount & 1) == 1);
+        }
+
+        private Val fnVlookup(List<Val> args) {
+            if (args.size() < 3 || args.get(1).kind != ValKind.RANGE) {
+                return Val.ofErr("#VALUE!");
+            }
+            Val needle = args.get(0);
+            if (needle.isErr()) {
+                return needle;
+            }
+            RangeRef table = args.get(1).range;
+            Double colIdxD = toNumber(args.get(2));
+            if (colIdxD == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            int colIdx = (int) Math.floor(colIdxD);
+            if (colIdx < 1 || table.c1 + colIdx - 1 > table.c2) {
+                return Val.ofErr("#REF!");
+            }
+            boolean approx = args.size() < 4 || Boolean.TRUE.equals(toBoolean(args.get(3)));
+            if (!approx) {
+                for (int r = table.r1; r <= table.r2; r++) {
+                    Val cell = lookup.cellValue(table.sheet, r, table.c1);
+                    if (valsEqual(needle, cell)) {
+                        return lookup.cellValue(table.sheet, r, table.c1 + colIdx - 1);
+                    }
+                }
+                return Val.ofErr("#N/A");
+            }
+            int bestRow = -1;
+            for (int r = table.r1; r <= table.r2; r++) {
+                Val cell = lookup.cellValue(table.sheet, r, table.c1);
+                if (cell.kind == ValKind.EMPTY) {
+                    continue;
+                }
+                int cmp = compareVals(cell, needle);
+                if (cmp <= 0) {
+                    bestRow = r;
+                } else {
+                    break;
+                }
+            }
+            return bestRow < 0 ? Val.ofErr("#N/A") : lookup.cellValue(table.sheet, bestRow, table.c1 + colIdx - 1);
+        }
+
+        private Val fnHlookup(List<Val> args) {
+            if (args.size() < 3 || args.get(1).kind != ValKind.RANGE) {
+                return Val.ofErr("#VALUE!");
+            }
+            Val needle = args.get(0);
+            if (needle.isErr()) {
+                return needle;
+            }
+            RangeRef table = args.get(1).range;
+            Double rowIdxD = toNumber(args.get(2));
+            if (rowIdxD == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            int rowIdx = (int) Math.floor(rowIdxD);
+            if (rowIdx < 1 || table.r1 + rowIdx - 1 > table.r2) {
+                return Val.ofErr("#REF!");
+            }
+            boolean approx = args.size() < 4 || Boolean.TRUE.equals(toBoolean(args.get(3)));
+            if (!approx) {
+                for (int c = table.c1; c <= table.c2; c++) {
+                    Val cell = lookup.cellValue(table.sheet, table.r1, c);
+                    if (valsEqual(needle, cell)) {
+                        return lookup.cellValue(table.sheet, table.r1 + rowIdx - 1, c);
+                    }
+                }
+                return Val.ofErr("#N/A");
+            }
+            int bestCol = -1;
+            for (int c = table.c1; c <= table.c2; c++) {
+                Val cell = lookup.cellValue(table.sheet, table.r1, c);
+                if (cell.kind == ValKind.EMPTY) {
+                    continue;
+                }
+                if (compareVals(cell, needle) <= 0) {
+                    bestCol = c;
+                } else {
+                    break;
+                }
+            }
+            return bestCol < 0 ? Val.ofErr("#N/A") : lookup.cellValue(table.sheet, table.r1 + rowIdx - 1, bestCol);
+        }
+
+        private Val fnMatch(List<Val> args) {
+            if (args.size() < 2 || args.get(1).kind != ValKind.RANGE) {
+                return Val.ofErr("#VALUE!");
+            }
+            Val needle = args.get(0);
+            if (needle.isErr()) {
+                return needle;
+            }
+            RangeRef r = args.get(1).range;
+            int matchType = 1;
+            if (args.size() >= 3 && args.get(2).kind != ValKind.EMPTY) {
+                Double mt = toNumber(args.get(2));
+                if (mt != null) {
+                    matchType = (int) Math.floor(mt);
+                }
+            }
+            List<Val> cells = expandRange(r);
+            if (matchType == 0) {
+                for (int i = 0; i < cells.size(); i++) {
+                    if (valsEqual(needle, cells.get(i))) {
+                        return Val.ofNum(i + 1);
+                    }
+                }
+                return Val.ofErr("#N/A");
+            }
+            int best = -1;
+            for (int i = 0; i < cells.size(); i++) {
+                int cmp = compareVals(cells.get(i), needle);
+                if (matchType > 0 ? cmp <= 0 : cmp >= 0) {
+                    best = i + 1;
+                }
+            }
+            return best < 0 ? Val.ofErr("#N/A") : Val.ofNum(best);
+        }
+
+        private Val fnIndex(List<Val> args) {
+            if (args.size() < 2 || args.get(0).kind != ValKind.RANGE) {
+                return Val.ofErr("#VALUE!");
+            }
+            RangeRef r = args.get(0).range;
+            Double rowD = toNumber(args.get(1));
+            if (rowD == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            int rowIdx = (int) Math.floor(rowD);
+            int colIdx = 1;
+            if (args.size() >= 3 && args.get(2).kind != ValKind.EMPTY) {
+                Double colD = toNumber(args.get(2));
+                if (colD == null) {
+                    return Val.ofErr("#VALUE!");
+                }
+                colIdx = (int) Math.floor(colD);
+            }
+            if (r.r1 == r.r2 && args.size() == 2) {
+                colIdx = rowIdx;
+                rowIdx = 1;
+            }
+            int targetRow = r.r1 + rowIdx - 1;
+            int targetCol = r.c1 + colIdx - 1;
+            if (targetRow < r.r1 || targetRow > r.r2 || targetCol < r.c1 || targetCol > r.c2) {
+                return Val.ofErr("#REF!");
+            }
+            return lookup.cellValue(r.sheet, targetRow, targetCol);
+        }
+
+        private Val fnXlookup(List<Val> args) {
+            if (args.size() < 3 || args.get(1).kind != ValKind.RANGE || args.get(2).kind != ValKind.RANGE) {
+                return Val.ofErr("#VALUE!");
+            }
+            Val needle = args.get(0);
+            if (needle.isErr()) {
+                return needle;
+            }
+            List<Val> keys = expandRange(args.get(1).range);
+            List<Val> rets = expandRange(args.get(2).range);
+            int n = Math.min(keys.size(), rets.size());
+            for (int i = 0; i < n; i++) {
+                if (valsEqual(needle, keys.get(i))) {
+                    return rets.get(i);
+                }
+            }
+            return args.size() >= 4 && args.get(3).kind != ValKind.EMPTY ? args.get(3) : Val.ofErr("#N/A");
+        }
+
+        private Val fnXmatch(List<Val> args) {
+            if (args.size() < 2 || args.get(1).kind != ValKind.RANGE) {
+                return Val.ofErr("#VALUE!");
+            }
+            Val needle = args.get(0);
+            if (needle.isErr()) {
+                return needle;
+            }
+            List<Val> keys = expandRange(args.get(1).range);
+            for (int i = 0; i < keys.size(); i++) {
+                if (valsEqual(needle, keys.get(i))) {
+                    return Val.ofNum(i + 1);
+                }
+            }
+            return Val.ofErr("#N/A");
+        }
+
+        private Val fnSumIf(List<Val> args) {
+            if (args.size() < 2 || args.get(0).kind != ValKind.RANGE) {
+                return Val.ofErr("#VALUE!");
+            }
+            List<Val> critCells = expandRange(args.get(0).range);
+            Val crit = args.get(1);
+            List<Val> sumCells = args.size() >= 3 && args.get(2).kind == ValKind.RANGE
+                    ? expandRange(args.get(2).range)
+                    : critCells;
+            double sum = 0.0;
+            int n = Math.min(critCells.size(), sumCells.size());
+            for (int i = 0; i < n; i++) {
+                if (matchesCriteria(critCells.get(i), crit) && sumCells.get(i).kind == ValKind.NUMBER) {
+                    sum += sumCells.get(i).num;
+                }
+            }
+            return Val.ofNum(sum);
+        }
+
+        private Val fnCountIf(List<Val> args) {
+            if (args.size() < 2 || args.get(0).kind != ValKind.RANGE) {
+                return Val.ofErr("#VALUE!");
+            }
+            List<Val> cells = expandRange(args.get(0).range);
+            Val crit = args.get(1);
+            int count = 0;
+            for (Val c : cells) {
+                if (matchesCriteria(c, crit)) {
+                    count++;
+                }
+            }
+            return Val.ofNum(count);
+        }
+
+        private Val fnAverageIf(List<Val> args) {
+            if (args.size() < 2 || args.get(0).kind != ValKind.RANGE) {
+                return Val.ofErr("#VALUE!");
+            }
+            List<Val> critCells = expandRange(args.get(0).range);
+            Val crit = args.get(1);
+            List<Val> avgCells = args.size() >= 3 && args.get(2).kind == ValKind.RANGE
+                    ? expandRange(args.get(2).range)
+                    : critCells;
+            double sum = 0.0;
+            int count = 0;
+            int n = Math.min(critCells.size(), avgCells.size());
+            for (int i = 0; i < n; i++) {
+                if (matchesCriteria(critCells.get(i), crit) && avgCells.get(i).kind == ValKind.NUMBER) {
+                    sum += avgCells.get(i).num;
+                    count++;
+                }
+            }
+            return count == 0 ? Val.ofErr("#DIV/0!") : Val.ofNum(sum / count);
+        }
+
+        private List<Double> filterIfsValues(List<Val> args) {
+            List<Val> target = expandRange(args.get(0).range);
+            int pairs = (args.size() - 1) / 2;
+            List<List<Val>> critRanges = new ArrayList<>(pairs);
+            List<Val> crits = new ArrayList<>(pairs);
+            for (int p = 0; p < pairs; p++) {
+                critRanges.add(expandRange(args.get(1 + p * 2).range));
+                crits.add(args.get(2 + p * 2));
+            }
+            List<Double> matched = new ArrayList<>();
+            for (int i = 0; i < target.size(); i++) {
+                boolean ok = true;
+                for (int p = 0; p < pairs; p++) {
+                    List<Val> cr = critRanges.get(p);
+                    Val cell = i < cr.size() ? cr.get(i) : Val.EMPTY;
+                    if (!matchesCriteria(cell, crits.get(p))) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok && target.get(i).kind == ValKind.NUMBER) {
+                    matched.add(target.get(i).num);
+                }
+            }
+            return matched;
+        }
+
+        private Val fnSumIfs(List<Val> args) {
+            if (args.size() < 3 || args.get(0).kind != ValKind.RANGE) {
+                return Val.ofErr("#VALUE!");
+            }
+            double sum = 0.0;
+            for (double d : filterIfsValues(args)) {
+                sum += d;
+            }
+            return Val.ofNum(sum);
+        }
+
+        private Val fnCountIfs(List<Val> args) {
+            if (args.size() < 2 || args.get(0).kind != ValKind.RANGE) {
+                return Val.ofErr("#VALUE!");
+            }
+            int pairs = args.size() / 2;
+            List<List<Val>> critRanges = new ArrayList<>(pairs);
+            List<Val> crits = new ArrayList<>(pairs);
+            for (int p = 0; p < pairs; p++) {
+                critRanges.add(expandRange(args.get(p * 2).range));
+                crits.add(args.get(p * 2 + 1));
+            }
+            int n = critRanges.get(0).size();
+            int count = 0;
+            for (int i = 0; i < n; i++) {
+                boolean ok = true;
+                for (int p = 0; p < pairs; p++) {
+                    List<Val> cr = critRanges.get(p);
+                    Val cell = i < cr.size() ? cr.get(i) : Val.EMPTY;
+                    if (!matchesCriteria(cell, crits.get(p))) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok) {
+                    count++;
+                }
+            }
+            return Val.ofNum(count);
+        }
+
+        private Val fnAverageIfs(List<Val> args) {
+            if (args.size() < 3 || args.get(0).kind != ValKind.RANGE) {
+                return Val.ofErr("#VALUE!");
+            }
+            List<Double> vals = filterIfsValues(args);
+            if (vals.isEmpty()) {
+                return Val.ofErr("#DIV/0!");
+            }
+            double sum = 0.0;
+            for (double d : vals) {
+                sum += d;
+            }
+            return Val.ofNum(sum / vals.size());
+        }
+
+        private Val fnMaxMinIfs(List<Val> args, boolean isMax) {
+            if (args.size() < 3 || args.get(0).kind != ValKind.RANGE) {
+                return Val.ofErr("#VALUE!");
+            }
+            List<Double> vals = filterIfsValues(args);
+            if (vals.isEmpty()) {
+                return Val.ofNum(0.0);
+            }
+            double best = vals.get(0);
+            for (double d : vals) {
+                best = isMax ? Math.max(best, d) : Math.min(best, d);
+            }
+            return Val.ofNum(best);
+        }
+
+        private Val fnConcat(List<Val> args) {
+            StringBuilder sb = new StringBuilder();
+            for (Val a : args) {
+                if (a.kind == ValKind.RANGE) {
+                    for (Val cell : expandRange(a.range)) {
+                        if (cell.isErr()) {
+                            return cell;
+                        }
+                        sb.append(cell.toDisplayText());
+                    }
+                } else {
+                    if (a.isErr()) {
+                        return a;
+                    }
+                    sb.append(a.toDisplayText());
+                }
+            }
+            return Val.ofStr(sb.toString());
+        }
+
+        private Val fnTextJoin(List<Val> args) {
+            if (args.size() < 3) {
+                return Val.ofErr("#VALUE!");
+            }
+            if (args.get(0).isErr()) {
+                return args.get(0);
+            }
+            String delim = args.get(0).toDisplayText();
+            boolean ignoreEmpty = Boolean.TRUE.equals(toBoolean(args.get(1)));
+            List<String> parts = new ArrayList<>();
+            for (int i = 2; i < args.size(); i++) {
+                Val a = args.get(i);
+                if (a.kind == ValKind.RANGE) {
+                    for (Val cell : expandRange(a.range)) {
+                        if (cell.isErr()) {
+                            return cell;
+                        }
+                        String s = cell.toDisplayText();
+                        if (!ignoreEmpty || !s.isEmpty()) {
+                            parts.add(s);
+                        }
+                    }
+                } else {
+                    if (a.isErr()) {
+                        return a;
+                    }
+                    String s = a.toDisplayText();
+                    if (!ignoreEmpty || !s.isEmpty()) {
+                        parts.add(s);
+                    }
+                }
+            }
+            return Val.ofStr(String.join(delim, parts));
+        }
+
+        private Val fnTextBeforeAfter(List<Val> args, boolean before) {
+            if (args.size() < 2) {
+                return Val.ofErr("#VALUE!");
+            }
+            if (args.get(0).isErr()) {
+                return args.get(0);
+            }
+            if (args.get(1).isErr()) {
+                return args.get(1);
+            }
+            String text = args.get(0).toDisplayText();
+            String delim = args.get(1).toDisplayText();
+            if (delim.isEmpty()) {
+                return before ? Val.ofStr("") : Val.ofStr(text);
+            }
+            int idx = text.indexOf(delim);
+            if (idx < 0) {
+                return Val.ofErr("#N/A");
+            }
+            return before ? Val.ofStr(text.substring(0, idx)) : Val.ofStr(text.substring(idx + delim.length()));
+        }
+
+        private Val fnDate(List<Val> args) {
+            if (args.size() < 3) {
+                return Val.ofErr("#VALUE!");
+            }
+            Double yd = toNumber(args.get(0));
+            Double md = toNumber(args.get(1));
+            Double dd = toNumber(args.get(2));
+            if (yd == null || md == null || dd == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            int y = (int) Math.floor(yd);
+            int m = (int) Math.floor(md);
+            int d = (int) Math.floor(dd);
+            if (y >= 0 && y < 1900) {
+                y += 1900;
+            }
+            LocalDate date = LocalDate.of(y, 1, 1).plusMonths((long) m - 1).plusDays((long) d - 1);
+            return Val.ofNum(XlsxFormatUtil.localDateToSerial(date, false));
+        }
+
+        private Val fnDatePart(List<Val> args, int part) {
+            if (args.isEmpty()) {
+                return Val.ofErr("#VALUE!");
+            }
+            Double s = toNumber(args.get(0));
+            if (s == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            LocalDate d = XlsxFormatUtil.serialToLocalDate(s, false);
+            if (d == null) {
+                return Val.ofErr("#NUM!");
+            }
+            return switch (part) {
+                case 0 -> Val.ofNum(d.getYear());
+                case 1 -> Val.ofNum(d.getMonthValue());
+                default -> Val.ofNum(d.getDayOfMonth());
+            };
+        }
+
+        private Val fnEomonth(List<Val> args) {
+            if (args.size() < 2) {
+                return Val.ofErr("#VALUE!");
+            }
+            Double s = toNumber(args.get(0));
+            Double m = toNumber(args.get(1));
+            if (s == null || m == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            LocalDate d = XlsxFormatUtil.serialToLocalDate(s, false);
+            if (d == null) {
+                return Val.ofErr("#NUM!");
+            }
+            LocalDate shifted = d.plusMonths((long) Math.floor(m));
+            LocalDate eom = shifted.withDayOfMonth(shifted.lengthOfMonth());
+            return Val.ofNum(XlsxFormatUtil.localDateToSerial(eom, false));
+        }
+
+        private Val fnEdate(List<Val> args) {
+            if (args.size() < 2) {
+                return Val.ofErr("#VALUE!");
+            }
+            Double s = toNumber(args.get(0));
+            Double m = toNumber(args.get(1));
+            if (s == null || m == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            LocalDate d = XlsxFormatUtil.serialToLocalDate(s, false);
+            if (d == null) {
+                return Val.ofErr("#NUM!");
+            }
+            LocalDate shifted = d.plusMonths((long) Math.floor(m));
+            return Val.ofNum(XlsxFormatUtil.localDateToSerial(shifted, false));
+        }
+
+        private Val fnDays(List<Val> args) {
+            if (args.size() < 2) {
+                return Val.ofErr("#VALUE!");
+            }
+            Double end = toNumber(args.get(0));
+            Double start = toNumber(args.get(1));
+            if (end == null || start == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            return Val.ofNum(Math.floor(end) - Math.floor(start));
+        }
+
+        private Val fnYearfrac(List<Val> args) {
+            if (args.size() < 2) {
+                return Val.ofErr("#VALUE!");
+            }
+            Double s1 = toNumber(args.get(0));
+            Double s2 = toNumber(args.get(1));
+            if (s1 == null || s2 == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            int basis = 0;
+            if (args.size() >= 3 && args.get(2).kind != ValKind.EMPTY) {
+                Double b = toNumber(args.get(2));
+                if (b == null) {
+                    return Val.ofErr("#VALUE!");
+                }
+                basis = (int) Math.floor(b);
+            }
+            LocalDate d1 = XlsxFormatUtil.serialToLocalDate(s1, false);
+            LocalDate d2 = XlsxFormatUtil.serialToLocalDate(s2, false);
+            if (d1 == null || d2 == null) {
+                return Val.ofErr("#NUM!");
+            }
+            if (d1.isAfter(d2)) {
+                LocalDate tmp = d1;
+                d1 = d2;
+                d2 = tmp;
+            }
+            long actualDays = ChronoUnit.DAYS.between(d1, d2);
+            return switch (basis) {
+                case 0 -> {
+                    int day1 = d1.getDayOfMonth();
+                    int day2 = d2.getDayOfMonth();
+                    if (day1 == 31 || (d1.getMonthValue() == 2 && day1 == d1.lengthOfMonth())) {
+                        day1 = 30;
+                    }
+                    if (day2 == 31 && day1 >= 30) {
+                        day2 = 30;
+                    }
+                    long days360 = (d2.getYear() - d1.getYear()) * 360L
+                            + (d2.getMonthValue() - d1.getMonthValue()) * 30L
+                            + (day2 - day1);
+                    yield Val.ofNum(days360 / 360.0);
+                }
+                case 1 -> {
+                    double yearDays = d1.isLeapYear() ? 366.0 : 365.0;
+                    yield Val.ofNum(actualDays / yearDays);
+                }
+                case 2 -> Val.ofNum(actualDays / 360.0);
+                case 3 -> Val.ofNum(actualDays / 365.0);
+                case 4 -> {
+                    int day1 = Math.min(d1.getDayOfMonth(), 30);
+                    int day2 = Math.min(d2.getDayOfMonth(), 30);
+                    long days360 = (d2.getYear() - d1.getYear()) * 360L
+                            + (d2.getMonthValue() - d1.getMonthValue()) * 30L
+                            + (day2 - day1);
+                    yield Val.ofNum(days360 / 360.0);
+                }
+                default -> Val.ofErr("#NUM!");
+            };
+        }
+
+        private Val fnNetworkdays(List<Val> args) {
+            if (args.size() < 2) {
+                return Val.ofErr("#VALUE!");
+            }
+            Double s1 = toNumber(args.get(0));
+            Double s2 = toNumber(args.get(1));
+            if (s1 == null || s2 == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            LocalDate d1 = XlsxFormatUtil.serialToLocalDate(s1, false);
+            LocalDate d2 = XlsxFormatUtil.serialToLocalDate(s2, false);
+            if (d1 == null || d2 == null) {
+                return Val.ofErr("#NUM!");
+            }
+            int sign = 1;
+            if (d1.isAfter(d2)) {
+                sign = -1;
+                LocalDate tmp = d1;
+                d1 = d2;
+                d2 = tmp;
+            }
+            int count = 0;
+            for (LocalDate cur = d1; !cur.isAfter(d2); cur = cur.plusDays(1)) {
+                DayOfWeek dow = cur.getDayOfWeek();
+                if (dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY) {
+                    count++;
+                }
+            }
+            return Val.ofNum(count * sign);
+        }
+
+        private Val fnIsoWeekNum(List<Val> args) {
+            if (args.isEmpty()) {
+                return Val.ofErr("#VALUE!");
+            }
+            Double s = toNumber(args.get(0));
+            if (s == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            LocalDate d = XlsxFormatUtil.serialToLocalDate(s, false);
+            if (d == null) {
+                return Val.ofErr("#NUM!");
+            }
+            return Val.ofNum(d.get(WeekFields.ISO.weekOfWeekBasedYear()));
+        }
+
+        private Val fnWeekday(List<Val> args) {
+            if (args.isEmpty()) {
+                return Val.ofErr("#VALUE!");
+            }
+            Double s = toNumber(args.get(0));
+            if (s == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            int returnType = 1;
+            if (args.size() >= 2 && args.get(1).kind != ValKind.EMPTY) {
+                Double rt = toNumber(args.get(1));
+                if (rt == null) {
+                    return Val.ofErr("#VALUE!");
+                }
+                returnType = (int) Math.floor(rt);
+            }
+            LocalDate d = XlsxFormatUtil.serialToLocalDate(s, false);
+            if (d == null) {
+                return Val.ofErr("#NUM!");
+            }
+            int iso = d.getDayOfWeek().getValue(); // Mon=1..Sun=7
+            return switch (returnType) {
+                case 1 -> Val.ofNum(iso == 7 ? 1 : iso + 1);
+                case 2 -> Val.ofNum(iso);
+                case 3 -> Val.ofNum(iso - 1);
+                default -> Val.ofErr("#NUM!");
+            };
+        }
+
+        private Val fnStatVar(List<Val> args, boolean sample, boolean sqrt) {
+            List<Double> nums = new ArrayList<>();
+            Val err = collectNumbers(args, nums, false);
+            if (err != null) {
+                return err;
+            }
+            int n = nums.size();
+            if (n == 0 || (sample && n < 2)) {
+                return Val.ofErr("#DIV/0!");
+            }
+            double mean = 0.0;
+            for (double d : nums) {
+                mean += d;
+            }
+            mean /= n;
+            double sumSq = 0.0;
+            for (double d : nums) {
+                double diff = d - mean;
+                sumSq += diff * diff;
+            }
+            double var = sumSq / (sample ? (n - 1) : n);
+            return Val.ofNum(sqrt ? Math.sqrt(var) : var);
+        }
+
+        private Val fnMedian(List<Val> args) {
+            List<Double> nums = new ArrayList<>();
+            Val err = collectNumbers(args, nums, false);
+            if (err != null) {
+                return err;
+            }
+            if (nums.isEmpty()) {
+                return Val.ofErr("#NUM!");
+            }
+            double[] arr = nums.stream().mapToDouble(Double::doubleValue).sorted().toArray();
+            int n = arr.length;
+            double med = (n % 2 == 1) ? arr[n / 2] : (arr[n / 2 - 1] + arr[n / 2]) / 2.0;
+            return Val.ofNum(med);
+        }
+
+        private Val fnPercentileInc(List<Val> args) {
+            if (args.size() < 2) {
+                return Val.ofErr("#VALUE!");
+            }
+            List<Double> nums = new ArrayList<>();
+            Val err = collectNumbers(List.of(args.get(0)), nums, false);
+            if (err != null) {
+                return err;
+            }
+            Double k = toNumber(args.get(1));
+            if (k == null || k < 0.0 || k > 1.0 || nums.isEmpty()) {
+                return Val.ofErr("#NUM!");
+            }
+            double[] arr = nums.stream().mapToDouble(Double::doubleValue).sorted().toArray();
+            double idx = k * (arr.length - 1);
+            int lo = (int) Math.floor(idx);
+            int hi = (int) Math.ceil(idx);
+            double frac = idx - lo;
+            return Val.ofNum(arr[lo] + frac * (arr[hi] - arr[lo]));
+        }
+
+        private Val fnQuartileInc(List<Val> args) {
+            if (args.size() < 2) {
+                return Val.ofErr("#VALUE!");
+            }
+            Double q = toNumber(args.get(1));
+            if (q == null || q < 0.0 || q > 4.0) {
+                return Val.ofErr("#NUM!");
+            }
+            return fnPercentileInc(List.of(args.get(0), Val.ofNum(Math.floor(q) / 4.0)));
+        }
+
+        private Val fnRankEq(List<Val> args) {
+            if (args.size() < 2) {
+                return Val.ofErr("#VALUE!");
+            }
+            Double val = toNumber(args.get(0));
+            if (val == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            List<Double> nums = new ArrayList<>();
+            Val err = collectNumbers(List.of(args.get(1)), nums, false);
+            if (err != null) {
+                return err;
+            }
+            boolean asc = args.size() >= 3 && toNumber(args.get(2)) != null && toNumber(args.get(2)) != 0.0;
+            int rank = 1;
+            boolean found = false;
+            for (double d : nums) {
+                if (d == val) {
+                    found = true;
+                } else if (asc ? d < val : d > val) {
+                    rank++;
+                }
+            }
+            return found ? Val.ofNum(rank) : Val.ofErr("#N/A");
+        }
+
+        private Val fnSmallLarge(List<Val> args, boolean small) {
+            if (args.size() < 2) {
+                return Val.ofErr("#VALUE!");
+            }
+            List<Double> nums = new ArrayList<>();
+            Val err = collectNumbers(List.of(args.get(0)), nums, false);
+            if (err != null) {
+                return err;
+            }
+            Double kd = toNumber(args.get(1));
+            if (kd == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            int k = (int) Math.floor(kd);
+            if (k < 1 || k > nums.size()) {
+                return Val.ofErr("#NUM!");
+            }
+            double[] arr = nums.stream().mapToDouble(Double::doubleValue).sorted().toArray();
+            return Val.ofNum(small ? arr[k - 1] : arr[arr.length - k]);
+        }
+
+        private Val fnSubtotal(List<Val> args) {
+            if (args.size() < 2) {
+                return Val.ofErr("#VALUE!");
+            }
+            Double fnNumD = toNumber(args.get(0));
+            if (fnNumD == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            int fnNum = (int) Math.floor(fnNumD);
+            int base = fnNum > 100 ? fnNum - 100 : fnNum;
+            List<Val> rest = args.subList(1, args.size());
+            return switch (base) {
+                case 1 -> fnAverage(rest);
+                case 2 -> fnCount(rest);
+                case 3 -> fnCountA(rest);
+                case 4 -> fnMax(rest);
+                case 5 -> fnMin(rest);
+                case 7 -> fnStatVar(rest, true, true);
+                case 8 -> fnStatVar(rest, false, true);
+                case 9 -> fnSum(rest);
+                case 10 -> fnStatVar(rest, true, false);
+                case 11 -> fnStatVar(rest, false, false);
+                default -> Val.ofErr("#VALUE!");
+            };
+        }
+
+        private Val fnAggregate(List<Val> args) {
+            if (args.size() < 3) {
+                return Val.ofErr("#VALUE!");
+            }
+            Double fnNumD = toNumber(args.get(0));
+            Double optD = toNumber(args.get(1));
+            if (fnNumD == null || optD == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            int fnNum = (int) Math.floor(fnNumD);
+            int opt = (int) Math.floor(optD);
+            boolean skipErr = opt == 2 || opt == 3 || opt == 6 || opt == 7;
+            List<Val> rest = args.subList(2, args.size());
+            List<Double> nums = new ArrayList<>();
+            Val err = collectNumbers(rest, nums, skipErr);
+            if (err != null) {
+                return err;
+            }
+            return switch (fnNum) {
+                case 1 -> nums.isEmpty() ? Val.ofErr("#DIV/0!") : Val.ofNum(nums.stream().mapToDouble(Double::doubleValue).average().orElse(0.0));
+                case 2 -> Val.ofNum(nums.size());
+                case 4 -> nums.isEmpty() ? Val.ofNum(0.0) : Val.ofNum(nums.stream().mapToDouble(Double::doubleValue).max().orElse(0.0));
+                case 5 -> nums.isEmpty() ? Val.ofNum(0.0) : Val.ofNum(nums.stream().mapToDouble(Double::doubleValue).min().orElse(0.0));
+                case 9 -> Val.ofNum(nums.stream().mapToDouble(Double::doubleValue).sum());
+                default -> Val.ofErr("#VALUE!");
+            };
+        }
+
+        private Val evalArith(TokKind op, Val left, Val right) {
+            if (left.isErr()) {
+                return left;
+            }
+            if (right.isErr()) {
+                return right;
+            }
+            Double a = toNumber(left);
+            Double b = toNumber(right);
+            if (a == null || b == null) {
+                return Val.ofErr("#VALUE!");
+            }
+            return switch (op) {
+                case PLUS -> Val.ofNum(a + b);
+                case MINUS -> Val.ofNum(a - b);
+                case STAR -> Val.ofNum(a * b);
+                case SLASH -> b == 0.0 ? Val.ofErr("#DIV/0!") : Val.ofNum(a / b);
+                case CARET -> Val.ofNum(Math.pow(a, b));
+                default -> Val.ofErr("#VALUE!");
+            };
+        }
+
+        private Val evalComparison(TokKind op, Val left, Val right) {
+            if (left.isErr()) {
+                return left;
+            }
+            if (right.isErr()) {
+                return right;
+            }
+            int cmp = compareVals(left, right);
+            return switch (op) {
+                case EQ -> Val.ofBool(cmp == 0);
+                case NE -> Val.ofBool(cmp != 0);
+                case LT -> Val.ofBool(cmp < 0);
+                case LE -> Val.ofBool(cmp <= 0);
+                case GT -> Val.ofBool(cmp > 0);
+                case GE -> Val.ofBool(cmp >= 0);
+                default -> Val.ofErr("#VALUE!");
+            };
+        }
+
+        private static Double toNumber(Val v) {
+            return switch (v.kind) {
+                case NUMBER -> v.num;
+                case EMPTY -> 0.0;
+                case BOOLEAN -> v.bool ? 1.0 : 0.0;
+                case STRING -> tryParseDouble(v.str);
+                default -> null;
+            };
+        }
+
+        private static Boolean toBoolean(Val v) {
+            return switch (v.kind) {
+                case BOOLEAN -> v.bool;
+                case NUMBER -> v.num != 0.0;
+                case EMPTY -> false;
+                case STRING -> v.str.equalsIgnoreCase("TRUE") ? Boolean.TRUE
+                        : (v.str.equalsIgnoreCase("FALSE") ? Boolean.FALSE : null);
+                default -> null;
+            };
+        }
+
+        private static Double tryParseDouble(String s) {
+            if (s == null || s.isBlank()) {
+                return null;
+            }
+            try {
+                return Double.parseDouble(s.trim());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+
+        private static boolean valsEqual(Val a, Val b) {
+            return compareVals(a, b) == 0;
+        }
+
+        private static int compareVals(Val a, Val b) {
+            if (a.kind == ValKind.EMPTY && b.kind == ValKind.EMPTY) {
+                return 0;
+            }
+            if (a.kind == ValKind.NUMBER && b.kind == ValKind.NUMBER) {
+                return Double.compare(a.num, b.num);
+            }
+            if (a.kind == ValKind.STRING && b.kind == ValKind.STRING) {
+                return a.str.compareToIgnoreCase(b.str);
+            }
+            if (a.kind == ValKind.BOOLEAN && b.kind == ValKind.BOOLEAN) {
+                return Boolean.compare(a.bool, b.bool);
+            }
+            if (a.kind == ValKind.EMPTY) {
+                if (b.kind == ValKind.NUMBER) {
+                    return Double.compare(0.0, b.num);
+                }
+                if (b.kind == ValKind.STRING) {
+                    return "".compareToIgnoreCase(b.str);
+                }
+            }
+            if (b.kind == ValKind.EMPTY) {
+                if (a.kind == ValKind.NUMBER) {
+                    return Double.compare(a.num, 0.0);
+                }
+                if (a.kind == ValKind.STRING) {
+                    return a.str.compareToIgnoreCase("");
+                }
+            }
+            return Integer.compare(typeRank(a.kind), typeRank(b.kind));
+        }
+
+        private static int typeRank(ValKind k) {
+            return switch (k) {
+                case EMPTY -> 0;
+                case NUMBER -> 1;
+                case STRING -> 2;
+                case BOOLEAN -> 3;
+                default -> 4;
+            };
+        }
+
+        private static boolean matchesCriteria(Val cell, Val crit) {
+            if (crit.kind == ValKind.NUMBER) {
+                return cell.kind == ValKind.NUMBER && cell.num == crit.num;
+            }
+            if (crit.kind == ValKind.BOOLEAN) {
+                return cell.kind == ValKind.BOOLEAN && cell.bool == crit.bool;
+            }
+            String s = crit.toDisplayText();
+            String op = "=";
+            String rhs = s;
+            if (s.startsWith(">=") || s.startsWith("<=") || s.startsWith("<>")) {
+                op = s.substring(0, 2);
+                rhs = s.substring(2);
+            } else if (s.startsWith(">") || s.startsWith("<") || s.startsWith("=")) {
+                op = s.substring(0, 1);
+                rhs = s.substring(1);
+            }
+            Double rhsNum = tryParseDouble(rhs);
+            if (rhsNum != null && cell.kind == ValKind.NUMBER) {
+                int cmp = Double.compare(cell.num, rhsNum);
+                return switch (op) {
+                    case "=" -> cmp == 0;
+                    case "<>" -> cmp != 0;
+                    case ">" -> cmp > 0;
+                    case ">=" -> cmp >= 0;
+                    case "<" -> cmp < 0;
+                    case "<=" -> cmp <= 0;
+                    default -> false;
+                };
+            }
+            if (rhsNum != null && (op.equals(">") || op.equals(">=") || op.equals("<") || op.equals("<="))) {
+                return false;
+            }
+            if (op.equals("=") || op.equals("<>")) {
+                boolean matched;
+                if (rhs.indexOf('*') >= 0 || rhs.indexOf('?') >= 0) {
+                    matched = cell.kind == ValKind.STRING && wildcardMatch(cell.str, rhs);
+                } else if (rhs.isEmpty()) {
+                    matched = cell.kind == ValKind.EMPTY || (cell.kind == ValKind.STRING && cell.str.isEmpty());
+                } else {
+                    matched = cell.kind == ValKind.STRING && cell.str.equalsIgnoreCase(rhs);
+                }
+                return op.equals("=") ? matched : !matched;
+            }
+            if (cell.kind == ValKind.STRING) {
+                int cmp = cell.str.compareToIgnoreCase(rhs);
+                return switch (op) {
+                    case ">" -> cmp > 0;
+                    case ">=" -> cmp >= 0;
+                    case "<" -> cmp < 0;
+                    case "<=" -> cmp <= 0;
+                    default -> false;
+                };
+            }
+            return false;
+        }
+
+        private static boolean wildcardMatch(String text, String pattern) {
+            StringBuilder regex = new StringBuilder("^");
+            for (int i = 0; i < pattern.length(); i++) {
+                char c = pattern.charAt(i);
+                if (c == '~' && i + 1 < pattern.length()) {
+                    regex.append(Pattern.quote(String.valueOf(pattern.charAt(++i))));
+                } else if (c == '*') {
+                    regex.append(".*");
+                } else if (c == '?') {
+                    regex.append('.');
+                } else {
+                    regex.append(Pattern.quote(String.valueOf(c)));
+                }
+            }
+            regex.append('$');
+            return Pattern.compile(regex.toString(), Pattern.CASE_INSENSITIVE | Pattern.DOTALL).matcher(text).matches();
+        }
+
+        private static List<Tok> tokenize(String s) {
+            List<Tok> out = new ArrayList<>();
+            int i = 0;
+            int n = s.length();
+            if (n > 0 && s.charAt(0) == '=') {
+                i = 1;
+            }
+            while (i < n) {
+                char ch = s.charAt(i);
+                if (Character.isWhitespace(ch)) {
+                    i++;
+                    continue;
+                }
+                if (ch == '"') {
+                    StringBuilder sb = new StringBuilder();
+                    i++;
+                    while (i < n) {
+                        char c = s.charAt(i++);
+                        if (c == '"') {
+                            if (i < n && s.charAt(i) == '"') {
+                                sb.append('"');
+                                i++;
+                            } else {
+                                break;
+                            }
+                        } else {
+                            sb.append(c);
+                        }
+                    }
+                    out.add(new Tok(TokKind.STR, sb.toString()));
+                    continue;
+                }
+                if (ch == '\'') {
+                    StringBuilder sb = new StringBuilder();
+                    i++;
+                    while (i < n) {
+                        char c = s.charAt(i++);
+                        if (c == '\'') {
+                            if (i < n && s.charAt(i) == '\'') {
+                                sb.append('\'');
+                                i++;
+                            } else {
+                                break;
+                            }
+                        } else {
+                            sb.append(c);
+                        }
+                    }
+                    if (i < n && s.charAt(i) == '!') {
+                        i++;
+                        out.add(new Tok(TokKind.SHEET_PREFIX, sb.toString()));
+                    } else {
+                        out.add(new Tok(TokKind.IDENT, sb.toString()));
+                    }
+                    continue;
+                }
+                if (ch == '[') {
+                    int start = i;
+                    while (i < n && s.charAt(i) != '!') {
+                        i++;
+                    }
+                    String ref = s.substring(start, i);
+                    if (i < n && s.charAt(i) == '!') {
+                        i++;
+                    }
+                    out.add(new Tok(TokKind.SHEET_PREFIX, ref));
+                    continue;
+                }
+                if (ch == '#') {
+                    int start = i++;
+                    while (i < n && (Character.isLetterOrDigit(s.charAt(i)) || s.charAt(i) == '/' || s.charAt(i) == '!' || s.charAt(i) == '?')) {
+                        char c = s.charAt(i++);
+                        if (c == '!' || c == '?') {
+                            break;
+                        }
+                    }
+                    out.add(new Tok(TokKind.ERR, s.substring(start, i).toUpperCase(Locale.ROOT)));
+                    continue;
+                }
+                if (Character.isDigit(ch) || (ch == '.' && i + 1 < n && Character.isDigit(s.charAt(i + 1)))) {
+                    int start = i;
+                    while (i < n && (Character.isDigit(s.charAt(i)) || s.charAt(i) == '.')) {
+                        i++;
+                    }
+                    if (i < n && (s.charAt(i) == 'e' || s.charAt(i) == 'E')) {
+                        i++;
+                        if (i < n && (s.charAt(i) == '+' || s.charAt(i) == '-')) {
+                            i++;
+                        }
+                        while (i < n && Character.isDigit(s.charAt(i))) {
+                            i++;
+                        }
+                    }
+                    out.add(new Tok(TokKind.NUM, s.substring(start, i)));
+                    continue;
+                }
+                if (Character.isLetter(ch) || ch == '_' || ch == '$') {
+                    int start = i;
+                    while (i < n && (Character.isLetterOrDigit(s.charAt(i)) || s.charAt(i) == '_' || s.charAt(i) == '.' || s.charAt(i) == '$')) {
+                        i++;
+                    }
+                    String word = s.substring(start, i);
+                    if (i < n && s.charAt(i) == '!') {
+                        i++;
+                        out.add(new Tok(TokKind.SHEET_PREFIX, word));
+                    } else if (word.equalsIgnoreCase("TRUE") || word.equalsIgnoreCase("FALSE")) {
+                        out.add(new Tok(TokKind.BOOL, word));
+                    } else if ((i >= n || s.charAt(i) != '(') && XlsxFormatUtil.parseCellRef(word) != null) {
+                        out.add(new Tok(TokKind.CELL_REF, word));
+                    } else {
+                        out.add(new Tok(TokKind.IDENT, word));
+                    }
+                    continue;
+                }
+                if (ch == '<' && i + 1 < n && s.charAt(i + 1) == '>') {
+                    out.add(new Tok(TokKind.NE, "<>"));
+                    i += 2;
+                    continue;
+                }
+                if (ch == '<' && i + 1 < n && s.charAt(i + 1) == '=') {
+                    out.add(new Tok(TokKind.LE, "<="));
+                    i += 2;
+                    continue;
+                }
+                if (ch == '>' && i + 1 < n && s.charAt(i + 1) == '=') {
+                    out.add(new Tok(TokKind.GE, ">="));
+                    i += 2;
+                    continue;
+                }
+                i++;
+                switch (ch) {
+                    case '(' -> out.add(new Tok(TokKind.LPAREN, "("));
+                    case ')' -> out.add(new Tok(TokKind.RPAREN, ")"));
+                    case ',' -> out.add(new Tok(TokKind.COMMA, ","));
+                    case ':' -> out.add(new Tok(TokKind.COLON, ":"));
+                    case '+' -> out.add(new Tok(TokKind.PLUS, "+"));
+                    case '-' -> out.add(new Tok(TokKind.MINUS, "-"));
+                    case '*' -> out.add(new Tok(TokKind.STAR, "*"));
+                    case '/' -> out.add(new Tok(TokKind.SLASH, "/"));
+                    case '^' -> out.add(new Tok(TokKind.CARET, "^"));
+                    case '%' -> out.add(new Tok(TokKind.PERCENT, "%"));
+                    case '&' -> out.add(new Tok(TokKind.AMP, "&"));
+                    case '=' -> out.add(new Tok(TokKind.EQ, "="));
+                    case '<' -> out.add(new Tok(TokKind.LT, "<"));
+                    case '>' -> out.add(new Tok(TokKind.GT, ">"));
+                    default -> {
+                        // ignore unrecognized character
+                    }
+                }
+            }
+            out.add(new Tok(TokKind.EOF, ""));
+            return out;
+        }
+    }
+}
