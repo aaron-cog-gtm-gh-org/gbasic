@@ -637,3 +637,16 @@ The native final-rollup gate remains open.
   ownership library. Both write the error to stderr at
   `examples/../stdlib/ownership.bas:227:9`, leave stdout empty, and exit 1.
   See the [ownership example spec](../docs/specs/OwnershipStakesTest.md).
+
+- **Intentional divergence — Finance FV guard-digit rounding:** For
+  `fv(rate, 1, 0, USD 0.000001)` at exact rates `0.49999999999999999`, `0.5`,
+  and `0.50000000000000001`, native returns `-0.000002` at all three rates.
+  Java returns `-0.000001`, `-0.000002`, and `-0.000002`, respectively.
+  Java intentionally preserves decimal Money arithmetic rather than collapsing
+  the below-tie rate into the tie. See [the Finance spec](../docs/specs/finance.md).
+
+- **Known gap — ARI discovery regex diagnostics (PR #43):** The Java port
+  translates the tested classes of regex compilation errors to native PCRE2
+  wording. Unmapped errors may still differ in wording or reported position,
+  and Java and PCRE2 do not accept identical regex syntax. See the
+  [ARI batch evidence](../docs/aidlc/gbasic-java-migration/evidence-wave-1-10-ari.md).
