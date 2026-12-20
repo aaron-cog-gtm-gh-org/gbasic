@@ -147,7 +147,7 @@ public final class GbCodec {
 
     /** decode(text): the lenient dialect reader; errors name the byte offset. */
     public static Object decode(String text) {
-        return decode(text.getBytes(StandardCharsets.UTF_8));
+        return decode(GbText.encodeUtf8(text));
     }
 
     public static Object decode(byte[] text) {
@@ -392,7 +392,7 @@ public final class GbCodec {
             while (pos < text.length) {
                 int ch = text[pos++] & 0xff;
                 if (ch == '"') {
-                    return out.toString(StandardCharsets.UTF_8);
+                    return jsonOnly ? out.toString(StandardCharsets.UTF_8) : GbText.decodeUtf8(out.toByteArray());
                 }
                 if (ch != '\\') {
                     if (jsonOnly && ch < 0x20) {

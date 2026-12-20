@@ -27,6 +27,7 @@
 - **Numeric formatting:** Scorecard numbers (`parsed`, `sources`, `rows`, `unknown_rate`, `positional_dependence`, `anchor_stability`, `layouts`) are formatted via gBASIC `string(...)` (`GbPrint.format(...)`), preserving exact integer vs decimal/double representation.
 - **Boolean formatting:** `string(allow)` formats as `"false"` / `"true"`.
 - **Count clamping:** Loop runs `i = 0` while `i < want`, checking `if i < count(truth.sources)` before loading. If `want <= 0`, `sources` is empty and `infer` raises before printing.
+- **Array roots:** Dotted access on an array projects the field from every record, with `unknown` for a missing field. Thus `[]` reaches the empty-corpus refusal, but `[{}]` fails at the later `.file` access (`29:27`). A non-record element in a projection raises with its index and kind.
 
 ## 5. Exhaustive Business Rules & Branches
 | Rule ID | Lines | Trigger | Calculation / Mutation | Observable Output |
