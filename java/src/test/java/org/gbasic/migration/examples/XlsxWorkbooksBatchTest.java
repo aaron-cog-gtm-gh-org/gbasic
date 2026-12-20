@@ -296,4 +296,43 @@ class XlsxWorkbooksBatchTest {
         assertEquals(4L, reopened.check("Money").agree());
         assertEquals(0L, reopened.check("Money").disagree());
     }
+
+    @Test
+    void exponentiationPreservesExactBigDecimalAndMoneyProvenance(@TempDir Path tmp) {
+        GbXlsx wb = GbXlsx.create("Pow");
+        wb.set("Pow", "B2", Money.of("USD", "4000000000000.000004"));
+        wb.setFormula("Pow", "C1", "B2 - 4000000000000");
+        wb.setFormula("Pow", "C2", "B2^1 - 4000000000000");
+        wb.setFormula("Pow", "C3", "(B2 + 0)^1 - 4000000000000");
+        wb.setFormula("Pow", "C4", "SUM(B2:B2)^1 - 4000000000000");
+        wb.setFormula("Pow", "C5", "(B2^-1)^-1 - 4000000000000");
+        wb.setFormula("Pow", "C6", "2^-2");
+        wb.setFormula("Pow", "C7", "B2^0.5");
+        wb.setFormula("Pow", "C8", "(B2 + 0)^0.5");
+        wb.setFormula("Pow", "C9", "SUM(B2:B2)^0.5");
+        wb.setFormula("Pow", "C10", "4^0.5");
+
+        Object expectedDiff = wb.evaluate("Pow", "C1");
+        assertEquals(0.000004, ((Number) expectedDiff).doubleValue());
+        assertEquals(expectedDiff, wb.evaluate("Pow", "C2"));
+        assertEquals(expectedDiff, wb.evaluate("Pow", "C3"));
+        assertEquals(expectedDiff, wb.evaluate("Pow", "C4"));
+        assertEquals(0.000004, ((Number) wb.evaluate("Pow", "C5")).doubleValue(), 1e-18);
+        assertEquals(0.25, wb.evaluate("Pow", "C6"));
+        assertEquals("#VALUE!", wb.evaluate("Pow", "C7"));
+        assertEquals("#VALUE!", wb.evaluate("Pow", "C8"));
+        assertEquals("#VALUE!", wb.evaluate("Pow", "C9"));
+        assertEquals(2L, wb.evaluate("Pow", "C10"));
+
+        wb.recalc();
+        Path out = tmp.resolve("money_pow.xlsx");
+        wb.save(out);
+        GbXlsx reopened = GbXlsx.open(out);
+        assertEquals(expectedDiff, reopened.evaluate("Pow", "C2"));
+        assertEquals(expectedDiff, reopened.evaluate("Pow", "C3"));
+        assertEquals(expectedDiff, reopened.evaluate("Pow", "C4"));
+        assertEquals("#VALUE!", reopened.evaluate("Pow", "C7"));
+        assertEquals("#VALUE!", reopened.evaluate("Pow", "C8"));
+        assertEquals("#VALUE!", reopened.evaluate("Pow", "C9"));
+    }
 }

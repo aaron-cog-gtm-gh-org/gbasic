@@ -159,6 +159,60 @@ final class XlsxFormatUtil {
         return FormatClass.NUMBER;
     }
 
+    static boolean isCurrencyFormat(String code) {
+        if (code == null || code.isEmpty() || code.equalsIgnoreCase("General")) {
+            return false;
+        }
+        int n = code.length();
+        for (int i = 0; i < n; i++) {
+            char ch = code.charAt(i);
+            if (ch == ';') {
+                break;
+            }
+            if (ch == '\\' || ch == '_' || ch == '*') {
+                i++;
+                continue;
+            }
+            if (ch == '"') {
+                int j = i + 1;
+                while (j < n && code.charAt(j) != '"') {
+                    j++;
+                }
+                String literal = code.substring(i + 1, j).trim();
+                if (literal.length() >= 2 && literal.length() <= 6) {
+                    boolean allUpper = true;
+                    for (int k = 0; k < literal.length(); k++) {
+                        char c = literal.charAt(k);
+                        if (c < 'A' || c > 'Z') {
+                            allUpper = false;
+                            break;
+                        }
+                    }
+                    if (allUpper) {
+                        return true;
+                    }
+                }
+                i = j;
+                continue;
+            }
+            if (ch == '[') {
+                int j = i + 1;
+                while (j < n && code.charAt(j) != ']') {
+                    j++;
+                }
+                if (i + 1 < j && code.charAt(i + 1) == '$') {
+                    return true;
+                }
+                i = j;
+                continue;
+            }
+            if (ch == '$' || ch == '€' || ch == '£' || ch == '¥') {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static LocalDate serialToLocalDate(double serial, boolean date1904) {
         long days = (long) Math.floor(serial);
         if (date1904) {

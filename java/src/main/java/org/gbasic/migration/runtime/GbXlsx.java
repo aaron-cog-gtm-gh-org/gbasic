@@ -101,6 +101,7 @@ public final class GbXlsx {
         String rawValue;
         String inlineText;
         boolean arrayFormula;
+        boolean money;
 
         RawCell(String ref, int row, int col) {
             this.ref = ref;
@@ -636,6 +637,7 @@ public final class GbXlsx {
             }
         } else if (value instanceof Money m) {
             cell.type = "";
+            cell.money = true;
             cell.rawValue = XlsxFormatUtil.formatDecimal(m.amount());
             if (effectiveFormat == null) {
                 effectiveFormat = "#,##0.00 \"" + m.currency().code() + "\"";
@@ -818,7 +820,8 @@ public final class GbXlsx {
         }
         BigDecimal bd = XlsxFormatUtil.tryParseDecimal(c.rawValue);
         if (bd != null) {
-            return XlsxFormulaEngine.Val.ofDec(bd);
+            boolean isMoney = c.money || XlsxFormatUtil.isCurrencyFormat(styleFormat(c.style));
+            return XlsxFormulaEngine.Val.ofDec(bd, isMoney);
         }
         try {
             return XlsxFormulaEngine.Val.ofNum(Double.parseDouble(c.rawValue.trim()));
@@ -831,6 +834,7 @@ public final class GbXlsx {
         switch (v.kind()) {
             case NUMBER -> {
                 c.type = "";
+                c.money = v.money();
                 c.rawValue = v.dec() != null
                         ? XlsxFormatUtil.formatDecimal(v.dec())
                         : GbPrint.format(XlsxFormatUtil.normalizeNumeric(v.num()));
