@@ -12,11 +12,14 @@ from audit import JAVA, R, W, classes, cp, env, run
 from package_evidence import capture, encode, read_rows, write_rows
 
 ARCHIVE = Path(__file__).resolve().parent
-SETS = ('bulk', 'strict', 'focused', 'fresh', 'boundary')
+SETS = ('bulk', 'strict', 'focused', 'fresh', 'boundary', 'round4')
 WORKERS = int(os.environ.get('WAVE4_JOBS', '8'))
 
 
 def inputs(kind):
+    if kind == 'round4':
+        from round4 import round4_inputs
+        return round4_inputs()
     if kind == 'boundary':
         from boundary import boundary_inputs
         return boundary_inputs()
@@ -59,7 +62,12 @@ def native_call(task):
             diags = [json.loads(line) for line in metadata.stderr.splitlines() if line.startswith(b'{')]
             diag = diags[-1] if diags else None
         result = capture(p.returncode, diag and diag['subcode'], encode(p.stdout), encode(p.stderr))
-        return dict(**row, native=result, native_json_diagnostic=diag)
+        captured = dict(**row, native=result, native_json_diagnostic=diag)
+        if row['name'].startswith('round4.sequence.'):
+            combined = subprocess.run([str(R / 'gbasic'), '--line-buffered', str(path)], cwd=R, env=env,
+                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False, timeout=12)
+            captured['native_combined_b64'] = encode(combined.stdout)
+        return captured
     except subprocess.TimeoutExpired as exc:
         return dict(**row, native=None, capture_error=f'native timed out: {exc.timeout}s',
                     partial_stdout_b64=encode(exc.stdout or b''), partial_stderr_b64=encode(exc.stderr or b''))
@@ -151,6 +159,15 @@ def java_group(task):
     return FinioNacha.validateDoc(doc);
   }
   interface Call''')
+    if kind == 'round4':
+        from round4 import DRIVER_HELPERS
+        driver = driver.replace('  interface Call', DRIVER_HELPERS + '  interface Call')
+        driver = driver.replace('var status=new PrintStream(path+".js"))',
+                                'var status=new PrintStream(path+".js");var combined=new PrintStream(path+".jc"))')
+        driver = driver.replace('System.setOut(stdout);System.setErr(stderr);',
+                                'System.setOut(tee(stdout,combined));System.setErr(tee(stderr,combined));')
+        driver = driver.replace('stderr.println(', 'System.err.println(')
+        driver = driver.replace('e.printStackTrace(stderr)', 'e.printStackTrace(System.err)')
     path.write_text(driver.replace('NAME', name).replace('BODY', body), encoding='utf-8')
     for cmd in (['javac', '-cp', cp, '-d', str(classes), str(path)], ['java', '-Xmx128m', '-cp', cp, name]):
         subprocess.run(cmd, cwd=R, env=env, check=True, timeout=60)
@@ -163,7 +180,7 @@ def java(kinds):
     for kind in kinds:
         (W / 'java' / kind).mkdir(parents=True, exist_ok=True)
         rows = inputs(kind)
-        width = 100 if kind in ('bulk', 'boundary') else len(rows)
+        width = 100 if kind in ('bulk', 'boundary', 'round4') else len(rows)
         list(parallel(java_group, ((kind, rows[i:i+width]) for i in range(0, len(rows), width))))
         print(f'{kind}: {len(rows)} Java calls captured', flush=True)
 
@@ -196,6 +213,12 @@ def collect(kinds, output):
                     ncaller = W / kind / f"{row['id']}.bas"
                     jcaller = path.with_suffix('.bas')
                     row['status'] = 'match' if compare_tuple(n, ncaller) == compare_tuple(j, jcaller) else 'differ'
+                    if 'native_combined_b64' in row:
+                        native_combined = base64.b64decode(row['native_combined_b64']).replace(os.fsencode(ncaller), b'<PROBE>.bas')
+                        java_combined = path.with_suffix('.jc').read_bytes()
+                        row['java_combined_b64'] = encode(java_combined)
+                        if native_combined != java_combined.replace(os.fsencode(jcaller), b'<PROBE>.bas'):
+                            row['status'] = 'differ'
                     if row['status'] == 'differ' and (
                             row['name'] in ('finance.accrue.1=i31', 'large exact rate', 'fresh.finance.accrue.wide')
                             and n['stdout_b64'] == encode(b'17650551237.528869\n')

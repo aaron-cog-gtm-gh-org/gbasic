@@ -1,6 +1,6 @@
 # Wave 4 independent parity audit
 
-**Final verdict: FAIL** at `899bfd7c82f660895b096aa13b2abcf7e1824910`. The F7/F8 reproductions now match, and all 21 Wave 4 programs and 17 sampled earlier programs match. Fresh probes found unaccepted FINIO diagnostic differences. See the [third-round re-audit](#re-audit-at-899bfd7c). The audit made no implementation or test changes.
+**Final verdict: PASS WITH GAPS** at `698bb2e3cc3ab3d0dd91862b8a6b7f5635357c51`. All 21 Wave 4 programs and 44 sampled earlier-wave programs match. The F9/F10 reproductions now match, and the only retained difference is the documented F4 accrual divergence. See the [round-four re-audit](#re-audit-at-698bb2e3) for evidence and untested areas. The audit made no implementation or test changes.
 
 **Original verdict: FAIL** at `75cd7ff1b381e3fb5aba55a73e5fb3fd8f74683f` on `devin/1797735878-java-migration` (PRs #66–#69). All 21 example programs matched their goldens, but independent probes found differences in FINIO framing, field extraction, and registry validation. The original results are retained below.
 
@@ -140,6 +140,8 @@ Sites: `stdlib/finio.bas:63–75` and `java/src/main/java/org/gbasic/migration/s
 
 ## Re-audit at `899bfd7c`
 
+**Round-three verdict: FAIL.** The F7/F8 reproductions matched, but fresh probes found unaccepted FINIO diagnostic differences (F9/F10).
+
 Confirmed the remote migration tip and merged it into PR #70's branch (signed merge `f8a6e331`). Rebuilt the native interpreter and Java. The independent standalone sweep matched all **21/21 Wave 4** and **17/17 earlier-wave** programs on stdout, full stderr and exit status, and both engines' stdout matched their checked-in goldens. Four earlier-wave cases from each of Waves 0–3 cover arrays, accounting, finance and automation; the additional Wave 0 XML positions case exercises an older Java byte-slice caller. See the [capture bundle](wave-4-probes/README.md#re-audit-at-899bfd7c) for case names.
 
 `git diff --name-status 4554ab36..899bfd7c -- '*.bas' '*.gb' '*.gbas' '*.out'` and the corresponding history check returned no paths or commits. In `5130e810..899bfd7c`, the only test changes add cases to `Wave4AuditMatrixTest.java` and add native matrix rows; no existing test or expectation is removed, and the status, output, stderr and diagnostic assertions are retained.
@@ -181,3 +183,97 @@ Load `finio_all`, `finio` and `finio_nacha`, read `tests/finio/nacha/payroll.ach
 - Not an exhaustive cross-product of nested values, offsets and lengths, custom adapter callbacks and recognition results, file formats, encodings, or write paths. Success probes sometimes compare selected fields. Static internal indices were not treated as caller-controlled inputs.
 - No physically large files or arrays at/above 2^53, no resource-prohibitive positive `coverage` widths or render allocations, no unbounded Finance/Credit terms, and no portability claim about native C casts on other architectures or builds.
 - Earlier-wave programs are a sample, not a full CLI sweep. Direct runtime controls exercise the shared Java helpers, not every generated caller or every mutation dispatch. Other locales, the full native gate and the exhaustive Finance library sweep were not run.
+
+## Re-audit at `698bb2e3`
+
+Confirmed that the remote migration branch pointed to `698bb2e3` and merged it
+into the audit branch with signed merge `d23b3d8f`. Rebuilt native with `make`
+and Java with `mvn -B verify`. All **21/21 Wave 4 programs** and **44/44 sampled
+earlier-wave programs** (11 from each of Waves 0–3) matched byte-for-byte
+stdout, full stderr, exit status, and the checked-in stdout golden. Earlier
+programs were chosen with priority for Java callers of `GbOps`, `GbWarnings`,
+and `GbValues`. The [round-four evidence](wave-4-probes/reaudit-698bb2e3/)
+lists the programs and retains the per-row captures.
+
+```text
+$ cd java && mvn -B verify
+[INFO] Tests run: 27090, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+```
+
+The range `899bfd7c..698bb2e3` added 187 native matrix expectations and
+removed none. It retains the assertions for exit, stdout, full stderr and
+structured diagnostic fields. The only replaced test lines correct the
+generated top-level frame name and extract the existing coverage projection.
+Neither the net diff nor the path-scoped history from `4554ab36` to
+`698bb2e3` showed original `.bas`, `.gb`, `.gbas` or `.out` changes.
+
+### Round-four results and findings
+
+Every row used an isolated untrapped native process and an isolated Java
+logical run. A separate native invocation recorded the structured diagnostic
+on errors. The sets overlap. Comparison normalizes only their generated caller
+filenames, not library frames, sites, messages, warning text, or raw stdout.
+
+| Probe set | Rows | Match | Differ | Of which accepted (F4) | Unresolved |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Bulk | 9,744 | 9,743 | 1 | 1 | 0 |
+| Strict | 1,275 | 1,275 | 0 | 0 | 0 |
+| Focused | 130 | 129 | 1 | 1 | 0 |
+| Round-two fresh | 1,140 | 1,139 | 1 | 1 | 0 |
+| Round-three boundary | 1,773 | 1,773 | 0 | 0 | 0 |
+| Round four | 281 | 281 | 0 | 0 | 0 |
+
+- **F1–F3 and F5:** The retained reproductions still match. **F4:** Native
+  still prints `17650551237.528869`, Java `17650551237.528871`; both exit 0
+  silently on stderr. The same accepted divergence is present in three
+  sets and documented in [.migration/progress.md](../../.migration/progress.md).
+  **F6–F8:** The stored-binary64 boundary remains in place and the previous
+  F7/F8 reproductions still match.
+- **F9:** All four retained text extent cases match. Of the 281 new probes,
+  87 cover both render arguments and nested layout/value fields, including
+  missing fields, malformed types, negative offsets and byte-length refusals
+  in plain, nested and multiline calls. They exercise the corrected field,
+  operator and `has` sites in `Finio.render` against
+  `stdlib/finio.bas:215–257`. Another 39 rows cover diagnostic positions in
+  `layout`, `source_value`, `coverage`, NACHA `batch_totals` and `set_field`.
+- **F10:** The retained NACHA record-length row now matches. The new cases
+  vary the text at that guard and show that native and Java both emit
+  `[2122]` at `stdlib/finio_nacha.bas:749:26` before refusing ordering at
+  `749:55` (or emit only the error for nonnumeric text).
+
+Native has **one** `[2122]` emission site, `warn_fmt` in
+`eval_comparison` (`src/eval.c:48693`). Its guard requires a number, text
+accepted by the plain numeric reader, and `=` or `!=`. Native membership's
+`values_equal` returns before reaching it for mixed number/text, and
+ordering does not warn. The diff centralizes only `[2122]`; it does not
+move `[2121]`, `[2123]`, `[2125]`–`[2128]`. The related shared exactness
+warning `[2112]` already uses `GbWarnings` through `GbOps.arithmetic`.
+Native issues that code from binary exact-decimal/integer overflow branches
+(`src/eval.c:49693,49721`) and separate `abs`, power and list-sum branches
+(`45368,45484,47676,47718`); the new controls cover the binary operator
+path with overflowing sum, difference and product.
+
+The direct non-FINIO rows compare equality, inequality and ordering with
+numeric text on either side; their controls include whitespace, exponents,
+wide text, Unicode digits, malformed numbers, NUL, and non-number values.
+They call `GbOps.compare` with a caller site counted in source bytes. The
+new rows produced **50** `[2122]` emissions across **48** rows and **3**
+`[2112]` emissions in each engine's separate stderr captures. Merged-stream
+controls confirm that repeat comparisons at one site warn once, distinct
+sites warn independently, and `FinioWatch.observations_for` emits again in
+a new logical run in the same JVM. The NACHA control checks that
+`before` on stdout, `[2122]`, and the terminal error occur in that order.
+No new parity finding remained.
+
+### Round-four remaining gaps
+
+- No exhaustive cross-product of nested values, option/adapter/callback
+  shapes, encodings, file formats, or read/write paths. Some successful probes
+  compare projections, not full round trips.
+- No physically large inputs at or above 2^53, resource-prohibitive widths
+  or allocations, or exhaustive Finance/Credit terms and API coverage.
+- No full earlier-wave CLI or native gate run. The direct operator tests use
+  caller-supplied diagnostic positions rather than a Java parser; warning
+  policy modes, unscoped or concurrent JVM embedding, other platforms and
+  locales were not exhaustively audited.
