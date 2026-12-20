@@ -44,6 +44,10 @@ public final class Grid {
         return new Grid(workbook.gridSheet(sheet));
     }
 
+    public static Grid ofWithNativeNumbers(GbXlsx workbook, String sheet) {
+        return new Grid(workbook.gridSheetWithNativeNumbers(sheet));
+    }
+
     public int firstRow() { return firstRow; }
     public int lastRow() { return lastRow; }
     public int firstCol() { return firstCol; }

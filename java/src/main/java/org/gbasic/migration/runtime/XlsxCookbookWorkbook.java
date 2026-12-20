@@ -469,8 +469,7 @@ public final class XlsxCookbookWorkbook {
         }
 
         String cellKey = cellKey(sheetName, ref);
-        XlsxMoneyMetadata.write(cellEl, value instanceof Money
-                && !isCurrencyFormat(resolveFormatCode(cellEl.getAttribute("s"))));
+        XlsxMoneyMetadata.write(cellEl, value instanceof Money);
         if (value instanceof Money) {
             moneyCells.add(cellKey);
             nonMoneyCells.remove(cellKey);
@@ -602,7 +601,8 @@ public final class XlsxCookbookWorkbook {
         cache.put(sheetName, sheetVals);
 
         long evaluated = 0, changed = 0, circularCount = 0, unsupportedCount = 0;
-        Map<String, XlsxFormulaEngine.Val> updatedCells = new HashMap<>();
+        Map<String, XlsxFormulaEngine.Val> evaluatedCells = new HashMap<>();
+        Set<String> changedCells = new HashSet<>();
 
         for (int idx : order) {
             if (circ[idx]) {
@@ -631,13 +631,13 @@ public final class XlsxCookbookWorkbook {
             }
             if (!valuesAgree(nextVal, prev)) {
                 changed++;
-                updatedCells.put(key, nextVal);
-            } else if (nextVal.money() != prev.money()) {
-                updatedCells.put(key, nextVal);
+                changedCells.add(key);
             }
+            evaluatedCells.put(key, nextVal);
         }
 
-        if (!updatedCells.isEmpty()) {
+        boolean dirty = false;
+        if (!evaluatedCells.isEmpty()) {
             Element sheetData = findChild(doc.getDocumentElement(), "sheetData");
             if (sheetData != null) {
                 for (Node r = sheetData.getFirstChild(); r != null; r = r.getNextSibling()) {
@@ -645,15 +645,18 @@ public final class XlsxCookbookWorkbook {
                     for (Node c = rowEl.getFirstChild(); c != null; c = c.getNextSibling()) {
                         if (!(c instanceof Element cellEl) || !"c".equals(localName(cellEl))) continue;
                         String ref = cellEl.getAttribute("r").toUpperCase(Locale.ROOT);
-                        XlsxFormulaEngine.Val nv = updatedCells.get(ref);
-                        if (nv != null) {
+                        XlsxFormulaEngine.Val nv = evaluatedCells.get(ref);
+                        if (nv != null && (changedCells.contains(ref)
+                                || nv.money() != XlsxMoneyMetadata.hasMoney(cellEl)
+                                || XlsxMoneyMetadata.hasLegacyDecimal(cellEl))) {
                             writeCachedFormulaVal(doc, cellEl, nv);
+                            dirty = true;
                         }
                     }
                 }
             }
-            sp.data = serializeXml(doc);
         }
+        if (dirty) sp.data = serializeXml(doc);
 
         return new RecalcResult(evaluated, changed, circularCount, unsupportedCount);
     }
@@ -690,9 +693,7 @@ public final class XlsxCookbookWorkbook {
     }
 
     private void writeCachedFormulaVal(Document doc, Element cellEl, XlsxFormulaEngine.Val val) {
-        XlsxMoneyMetadata.write(cellEl, val.money()
-                && (val.kind() != XlsxFormulaEngine.ValKind.NUMBER
-                || !isCurrencyFormat(resolveFormatCode(cellEl.getAttribute("s")))));
+        XlsxMoneyMetadata.write(cellEl, val.money());
         Element existingV = findChild(cellEl, "v");
         if (existingV != null) {
             cellEl.removeChild(existingV);

@@ -334,7 +334,7 @@ public final class XlsxWorkbook {
         Element node = entry.xml;
         for (Node child; (child = node.getFirstChild()) != null;) node.removeChild(child);
         writeValue(node, value instanceof Money money ? money.amount() : value, false);
-        XlsxMoneyMetadata.write(node, value instanceof Money && !currencyStyles.contains(node.getAttribute("s")));
+        XlsxMoneyMetadata.write(node, value instanceof Money);
         dirty.add(tab);
     }
 
@@ -578,11 +578,10 @@ public final class XlsxWorkbook {
                 Object stored = plain(item.getValue());
                 boolean money = item.getValue() instanceof XlsxFormulaEngine.Val value && value.money();
                 boolean changedValue = recalcDiffers(cached(entry), stored);
-                boolean marker = money && (!(stored instanceof BigDecimal)
-                        || !currencyStyles.contains(entry.xml.getAttribute("s")));
-                if (changedValue || marker != XlsxMoneyMetadata.hasMoney(entry.xml)) {
+                if (changedValue || money != XlsxMoneyMetadata.hasMoney(entry.xml)
+                        || XlsxMoneyMetadata.hasLegacyDecimal(entry.xml)) {
                     writeValue(entry.xml, stored, true);
-                    XlsxMoneyMetadata.write(entry.xml, marker);
+                    XlsxMoneyMetadata.write(entry.xml, money);
                     dirty.add(key.sheet);
                     if (changedValue) changed++;
                 }
