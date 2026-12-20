@@ -1,0 +1,18 @@
+=== Simple GET ===
+Status: 200 
+Content-Type: application/json
+Body bytes: 73
+Query parameter: gbasic
+
+=== POST encoded JSON ===
+Status: 200
+Response body bytes: 45
+
+=== Custom request and headers ===
+Status: 200
+Header received by server: webclient-playground
+Parsed JSON name: Ada
+
+=== HTTP error status ===
+404 request returned status: 404
+Execution continued after the HTTP error response.

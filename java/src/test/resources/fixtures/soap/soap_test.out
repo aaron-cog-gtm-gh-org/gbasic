@@ -1,0 +1,97 @@
+-- SOAP 1.1
+ok   1.1 echo 0 back exactly
+ANSWER 1.1 echo0 {"echoResult":"a<b"}
+ok   1.1 echo 1 back exactly
+ANSWER 1.1 echo1 {"echoResult":"x & y"}
+ok   1.1 echo 2 back exactly
+ANSWER 1.1 echo2 {"echoResult":"it's \"quoted\""}
+ok   1.1 echo 3 back exactly
+ANSWER 1.1 echo3 {"echoResult":"  spaced  "}
+ok   1.1 echo 4 back exactly
+ANSWER 1.1 echo4 {"echoResult":"ünïcödé €"}
+ok   1.1 echo 5 back exactly
+ANSWER 1.1 echo5 {"echoResult":"line\none"}
+ok   1.1 echo 6 back exactly
+ANSWER 1.1 echo6 {"echoResult":"]]>"}
+ok   1.1 echo 7 back exactly
+ANSWER 1.1 echo7 {"echoResult":""}
+ok   1.1 add
+ANSWER 1.1 add {"addResult":"42"}
+ok   1.1 a complex answer
+ANSWER 1.1 quote {"quoteResult":{"symbol":"ACME","price":"12.50","tags":{"string":["blue","chip & dip"]}}}
+ok   1.1 an answer left out: the empty wrapper's ""
+ANSWER 1.1 nothing ""
+ok   1.1 a fault raises
+ok   1.1   its reason
+ok   1.1   the HTTP status
+ok   1.1   and its detail, as XML
+ANSWER 1.1 fail_client {"fault":"soap11env:Client.Bad","subfault":"","reason":"bad input: client","detail":true}
+ok   1.1 a server fault
+ANSWER 1.1 fail_server {"fault":"soap11env:Server","subfault":"","reason":"the back end is down"}
+ok   1.1 an element the schema lacks is refused by spyne
+ok   1.1 so are unqualified children, which this schema does not take
+-- SOAP 1.2
+ok   1.2 echo 0 back exactly
+ANSWER 1.2 echo0 {"echoResult":"a<b"}
+ok   1.2 echo 1 back exactly
+ANSWER 1.2 echo1 {"echoResult":"x & y"}
+ok   1.2 echo 2 back exactly
+ANSWER 1.2 echo2 {"echoResult":"it's \"quoted\""}
+ok   1.2 echo 3 back exactly
+ANSWER 1.2 echo3 {"echoResult":"  spaced  "}
+ok   1.2 echo 4 back exactly
+ANSWER 1.2 echo4 {"echoResult":"ünïcödé €"}
+ok   1.2 echo 5 back exactly
+ANSWER 1.2 echo5 {"echoResult":"line\none"}
+ok   1.2 echo 6 back exactly
+ANSWER 1.2 echo6 {"echoResult":"]]>"}
+ok   1.2 echo 7 back exactly
+ANSWER 1.2 echo7 {"echoResult":""}
+ok   1.2 add
+ANSWER 1.2 add {"addResult":"42"}
+ok   1.2 a complex answer
+ANSWER 1.2 quote {"quoteResult":{"symbol":"ACME","price":"12.50","tags":{"string":["blue","chip & dip"]}}}
+ok   1.2 an answer left out: the empty wrapper's ""
+ANSWER 1.2 nothing ""
+ok   1.2 a fault raises
+ok   1.2   its reason
+ok   1.2   the HTTP status
+ok   1.2   and its detail, as XML
+ANSWER 1.2 fail_client {"fault":"soap12env:Sender","subfault":"Bad","reason":"bad input: client","detail":true}
+ok   1.2 a server fault
+ANSWER 1.2 fail_server {"fault":"soap12env:Receiver","subfault":"","reason":"the back end is down"}
+ok   1.2 an element the schema lacks is refused by spyne
+ok   1.2 so are unqualified children, which this schema does not take
+
+-- what is sent, as /raw recorded it
+ok   an empty Body answers unknown
+ok   1.1: SOAPAction quoted
+ok   1.1: the content type
+ok   the client's HTTP headers
+ok   the envelope, the client's Header block then the call's
+ok   1.2: the action in the content type
+ok   1.2: no SOAPAction header
+ok   a 1.2 fault: its code
+ok     its subcode
+ok     its reason
+ok     its node
+ok     its detail
+ok     the message
+
+-- answers that are not what was asked, each said
+ok   an HTML 404
+ok   text that is not XML
+ok   a 1.2 envelope to a 1.1 client
+ok   a fault with HTTP 200 is still a fault
+ok   an envelope with no Body
+ok   XML that is not an envelope
+
+-- refusals, each beside the call that works above
+ok   a version there is none of
+ok   a misspelt option
+ok   a NUL in a value
+ok   an element name XML has no such
+ok   a body that is not XML text
+ok   an action holding a quote
+checks: 61
+mismatches: 0
