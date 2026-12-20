@@ -62,7 +62,7 @@ public final class GbPrint {
         throw new IllegalArgumentException("Not a supported gBASIC display value");
     }
 
-    private static String quote(String text) {
+    static String quote(String text) {
         StringBuilder result = new StringBuilder().append('"');
         for (int i = 0; i < text.length(); i++) {
             char ch = text.charAt(i);
