@@ -206,4 +206,44 @@ class AriAdvisorTest {
                 assertLocatedRuntimeError(1003, 314, 27,
                         () -> AriAdvisor.adopt(Map.of("fields", List.of("bad")), "x")).getMessage());
     }
+
+    private static void assertOnlyGbRuntimeOrSuccess(Runnable action) {
+        try {
+            action.run();
+        } catch (GbRuntimeException | org.gbasic.migration.runtime.GbError expected) {
+            assertTrue(expected.getMessage() != null);
+        }
+    }
+
+    @Test
+    void everyPublicEntryPointNeverLeaksRawJavaExceptions() {
+        Object[] badValues = {
+            "bad",
+            org.gbasic.migration.runtime.GbNumber.integer(42),
+            org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN,
+            Map.of(),
+            null
+        };
+        for (Object bad : badValues) {
+            assertOnlyGbRuntimeOrSuccess(() -> AriAdvisor.resolveOptions(bad));
+            assertOnlyGbRuntimeOrSuccess(() -> AriAdvisor.evidence(bad));
+            assertOnlyGbRuntimeOrSuccess(() -> AriAdvisor.evidence(Map.of("fields", List.of()), bad));
+            assertOnlyGbRuntimeOrSuccess(() -> AriAdvisor.adopt(bad, "x"));
+            Map<String, Object> badFieldsProp = new LinkedHashMap<>();
+            if (bad != null) {
+                badFieldsProp.put("fields", bad);
+            }
+            assertOnlyGbRuntimeOrSuccess(() -> AriAdvisor.evidence(badFieldsProp));
+            assertOnlyGbRuntimeOrSuccess(() -> AriAdvisor.adopt(badFieldsProp, "x"));
+            Map<String, Object> badDomainOpt = new LinkedHashMap<>();
+            if (bad != null) {
+                badDomainOpt.put("domain", bad);
+            }
+            assertOnlyGbRuntimeOrSuccess(() -> AriAdvisor.nameSystem(badDomainOpt));
+        }
+        assertOnlyGbRuntimeOrSuccess(() -> AriAdvisor.mask(null));
+        assertOnlyGbRuntimeOrSuccess(() -> AriAdvisor.nameSystem(null));
+        assertOnlyGbRuntimeOrSuccess(() -> AriAdvisor.adviseNames(null, Map.of(), Map.of("mode", "redacted")));
+        assertOnlyGbRuntimeOrSuccess(() -> AriAdvisor.adopt(Map.of("fields", List.of()), null));
+    }
 }

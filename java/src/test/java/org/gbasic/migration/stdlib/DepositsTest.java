@@ -343,4 +343,70 @@ class DepositsTest {
                 assertLocatedRuntimeError(1003, "stdlib/deposits.bas", 169, 33,
                         () -> Deposits.apply(badBalance, List.of(), EOM)).getMessage());
     }
+
+    private static void assertOnlyGbRuntimeOrSuccess(Runnable action) {
+        try {
+            action.run();
+        } catch (GbRuntimeException | org.gbasic.migration.runtime.GbError expected) {
+            assertTrue(expected.getMessage() != null);
+        }
+    }
+
+    @Test
+    void everyPublicEntryPointNeverLeaksRawJavaExceptions() {
+        Object[] badValues = { "bad", GbNumber.integer(42), GbPrint.Missing.UNKNOWN, Map.of(), null };
+        List<String> acctFields = List.of("opened", "balance", "rate", "day_count", "balance_method", "crediting");
+        List<String> certFields = List.of(
+                "opened", "balance", "rate", "day_count", "balance_method", "crediting", "term_days", "penalty_days");
+
+        for (Object bad : badValues) {
+            assertOnlyGbRuntimeOrSuccess(() -> Deposits.account(bad));
+            assertOnlyGbRuntimeOrSuccess(() -> Deposits.certificate(bad));
+            assertOnlyGbRuntimeOrSuccess(() -> Deposits.tieredRate(bad, usd("100.00"), "whole"));
+            assertOnlyGbRuntimeOrSuccess(() -> Deposits.tieredInterest(bad, usd("100.00"), OPENED, EOM, "actual/365"));
+            assertOnlyGbRuntimeOrSuccess(() -> Deposits.apply(mk("daily"), bad, EOM));
+            assertOnlyGbRuntimeOrSuccess(() -> Deposits.apply(mk("daily"), List.of(bad == null ? Map.of() : bad), EOM));
+        }
+
+        Map<String, Object> baseAcct = mk("daily");
+        for (String field : acctFields) {
+            for (Object bad : badValues) {
+                Map<String, Object> mutated = new LinkedHashMap<>(baseAcct);
+                if (bad == null) {
+                    mutated.remove(field);
+                } else {
+                    mutated.put(field, bad);
+                }
+                assertOnlyGbRuntimeOrSuccess(() -> Deposits.account(mutated));
+                assertOnlyGbRuntimeOrSuccess(() -> Deposits.apply(mutated, List.of(), EOM));
+                assertOnlyGbRuntimeOrSuccess(() -> Deposits.apply(
+                        mutated, List.of(Map.of("on", MID, "kind", "deposit", "amount", usd("10.00"))), EOM));
+            }
+        }
+        assertOnlyGbRuntimeOrSuccess(() -> Deposits.apply(null, List.of(), EOM));
+        assertOnlyGbRuntimeOrSuccess(() -> Deposits.apply(Map.of(), List.of(), EOM));
+        assertOnlyGbRuntimeOrSuccess(() -> Deposits.tieredRate(List.of(Map.of("from", usd("0.00"), "rate", GbNumber.parse("0.01"))), null, "whole"));
+        assertOnlyGbRuntimeOrSuccess(() -> Deposits.tieredInterest(List.of(Map.of("from", usd("0.00"), "rate", GbNumber.parse("0.01"))), null, OPENED, EOM, "actual/365"));
+
+        Map<String, Object> baseCert = new LinkedHashMap<>(baseAcct);
+        baseCert.put("term_days", GbNumber.integer(365));
+        baseCert.put("penalty_days", GbNumber.integer(30));
+        for (String field : certFields) {
+            for (Object bad : badValues) {
+                Map<String, Object> mutated = new LinkedHashMap<>(baseCert);
+                if (bad == null) {
+                    mutated.remove(field);
+                } else {
+                    mutated.put(field, bad);
+                }
+                assertOnlyGbRuntimeOrSuccess(() -> Deposits.certificate(mutated));
+                assertOnlyGbRuntimeOrSuccess(() -> Deposits.matures(mutated));
+                assertOnlyGbRuntimeOrSuccess(() -> Deposits.redeem(mutated, EOM));
+            }
+        }
+        assertOnlyGbRuntimeOrSuccess(() -> Deposits.matures(null));
+        assertOnlyGbRuntimeOrSuccess(() -> Deposits.matures(Map.of()));
+        assertOnlyGbRuntimeOrSuccess(() -> Deposits.redeem(null, EOM));
+        assertOnlyGbRuntimeOrSuccess(() -> Deposits.redeem(Map.of(), EOM));
+    }
 }

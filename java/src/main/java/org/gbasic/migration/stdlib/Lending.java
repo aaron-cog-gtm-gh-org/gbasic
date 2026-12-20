@@ -76,6 +76,11 @@ public final class Lending {
                             + " or \"interest_principal_fees\"");
         }
         Object dayCount = spec.get("day_count");
+        if (!(dayCount instanceof String)) {
+            throw new GbRuntimeException(2000,
+                    "finance.year_fraction: unknown day-count convention",
+                    "stdlib/finance.bas", 401, 9);
+        }
         Finance.yearFraction(PROBE_A, PROBE_B, dayCount);
         Object periods = GbNumber.integer(12);
         if (!isMissing(spec, "periods_per_year")) {
@@ -94,16 +99,39 @@ public final class Lending {
     }
 
     public static GbNumber periodRate(Map<String, Object> l) {
+        if (l == null) {
+            throw runtimeErr(92, 29, "field access expects a record");
+        }
+        if (!l.containsKey("rate")) {
+            throw runtimeErr(92, 29, "unknown record field: rate");
+        }
+        if (!l.containsKey("periods_per_year")) {
+            throw runtimeErr(92, 37, "unknown record field: periods_per_year");
+        }
         return Finance.periodic(l.get("rate"), l.get("periods_per_year"));
     }
 
     public static Money payment(Map<String, Object> l) {
-        return Finance.pmt(periodRate(l), l.get("term"), l.get("principal"))
+        GbNumber r = periodRate(l);
+        if (!l.containsKey("term")) {
+            throw runtimeErr(99, 34, "unknown record field: term");
+        }
+        if (!l.containsKey("principal")) {
+            throw runtimeErr(99, 42, "unknown record field: principal");
+        }
+        return Finance.pmt(r, l.get("term"), l.get("principal"))
                 .multiply(GbNumber.integer(-1));
     }
 
     public static List<Finance.Installment> schedule(Map<String, Object> l) {
-        return Finance.schedule(periodRate(l), l.get("term"), l.get("principal"));
+        GbNumber r = periodRate(l);
+        if (!l.containsKey("term")) {
+            throw runtimeErr(106, 39, "unknown record field: term");
+        }
+        if (!l.containsKey("principal")) {
+            throw runtimeErr(106, 47, "unknown record field: principal");
+        }
+        return Finance.schedule(r, l.get("term"), l.get("principal"));
     }
 
     private static Money zero(Map<String, Object> l) {
@@ -126,7 +154,13 @@ public final class Lending {
             return z;
         }
         if ("daily_simple".equals(l.get("basis"))) {
-            return Finance.accrue(balance, l.get("rate"), fromD, toD, l.get("day_count"));
+            Object dayCount = l.get("day_count");
+            if (!(dayCount instanceof String)) {
+                throw new GbRuntimeException(2000,
+                        "finance.year_fraction: unknown day-count convention",
+                        "stdlib/finance.bas", 401, 9);
+            }
+            return Finance.accrue(balance, l.get("rate"), fromD, toD, dayCount);
         }
         GbNumber elapsed = periodsAt(l, toD).calculate(GbNumber.Operator.SUBTRACT, periodsAt(l, fromD), code -> {});
         if (elapsed.compare(GbNumber.integer(0)) != GbNumber.Order.GREATER) {
@@ -304,8 +338,8 @@ public final class Lending {
 
     public static Map<String, Object> payoff(Map<String, Object> l, Object eventsObj, GbDateTime asOf) {
         Map<String, Object> st = apply(l, eventsObj, false);
-        GbDateTime lastAccruedTo = (GbDateTime) st.get("last_accrued_to");
-        if (asOf == null) {
+        Object lastAccruedObj = st.get("last_accrued_to");
+        if (asOf == null || !(lastAccruedObj instanceof GbDateTime lastAccruedTo)) {
             throw runtimeErr(294, 18, "date/time comparison requires date/time values");
         }
         if (asOf.compareTo(lastAccruedTo) < 0) {
@@ -359,18 +393,27 @@ public final class Lending {
             Map<String, Object> l,
             List<?> events,
             Map<String, ?> accounts) {
+        if (accounts == null) {
+            throw runtimeErr(357, 16, "has: first argument must be a record");
+        }
         for (String role : REQUIRED_ACCOUNT_ROLES) {
             if (isMissing(accounts, role)) {
                 throw err(358, 17, "lending.entries needs an account for " + role);
             }
         }
+        if (events == null) {
+            throw err(232, 13, "lending.apply expects an array of events");
+        }
         List<Accounting.Entry> out = new ArrayList<>();
-        Money principal = (Money) l.get("principal");
         Money z = zero(l);
+        Money principal = (Money) l.get("principal");
 
         List<Map<String, Object>> origLines = new ArrayList<>();
         origLines.add(debitLine(accounts.get("receivable"), principal));
         origLines.add(creditLine(accounts.get("cash"), principal));
+        if (!(l.get("opened") instanceof GbDateTime)) {
+            throw new GbRuntimeException(2000, "accounting.entry expects a date", "stdlib/accounting.bas", 95, 9);
+        }
         out.add(Accounting.entry(chartV, l.get("opened"), "Loan advance", origLines));
 
         Money prevPrincipal = z;

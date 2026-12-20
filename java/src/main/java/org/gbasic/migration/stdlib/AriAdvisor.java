@@ -60,6 +60,9 @@ public final class AriAdvisor {
     }
 
     public static String mask(String text) {
+        if (text == null) {
+            return "";
+        }
         StringBuilder out = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
@@ -162,6 +165,9 @@ public final class AriAdvisor {
     }
 
     public static String nameSystem(Map<String, Object> o) {
+        if (o == null) {
+            throw runtimeErr(205, 16, "field access expects a record");
+        }
         String about = "";
         Object domain = o.get("domain");
         if (domain != null && domain != GbPrint.Missing.NOTHING) {
@@ -193,6 +199,9 @@ public final class AriAdvisor {
         String mode = GbPrint.format(o.get("mode"));
         if ("off".equals(mode)) {
             throw err(233, 9, "ari_advisor.advise_names: mode is off; do not call the advisor");
+        }
+        if (proposal == null) {
+            throw runtimeErr(248, 8, "field access expects a record");
         }
         if (proposal.containsKey("ok") && !Boolean.TRUE.equals(proposal.get("ok"))) {
             throw err(249, 9,
@@ -276,7 +285,7 @@ public final class AriAdvisor {
         boolean found = false;
         for (int i = 0; i < fields.size(); i++) {
             Map<String, Object> f = fields.get(i);
-            if (derivedName.equals(f.get("name"))) {
+            if (java.util.Objects.equals(derivedName, f.get("name"))) {
                 if (!f.containsKey("advice") || !(f.get("advice") instanceof Map<?, ?> rawAdvice)) {
                     throw err(316, 17,
                             "ari_advisor.adopt: '" + derivedName + "' carries no advice to adopt");

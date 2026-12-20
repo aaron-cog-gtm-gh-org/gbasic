@@ -341,5 +341,79 @@ class LendingTest {
                 assertLocatedRuntimeError(1003, 246, 24,
                         () -> Lending.apply(badOpenedLoan, List.of(event(FEB, "payment", usd("100.00"))), false))
                         .getMessage());
+
+        // Empty-event apply keeps opened as last_accrued_to, and payoff checks at lending.bas:294:18
+        Map<String, Object> emptyOpenedBad = new LinkedHashMap<>();
+        emptyOpenedBad.put("principal", usd("100.00"));
+        emptyOpenedBad.put("opened", "bad");
+        emptyOpenedBad.put("rate", GbNumber.parse("0.01"));
+        assertEquals("date/time comparison requires date/time values",
+                assertLocatedRuntimeError(1003, 294, 18,
+                        () -> Lending.payoff(emptyOpenedBad, List.of(), GbDateTime.parseCivil("2026-01-01")))
+                        .getMessage());
+    }
+
+    private static void assertOnlyGbRuntimeOrSuccess(Runnable action) {
+        try {
+            action.run();
+        } catch (GbRuntimeException | org.gbasic.migration.runtime.GbError expected) {
+            assertTrue(expected.getMessage() != null);
+        }
+    }
+
+    @Test
+    void everyPublicEntryPointNeverLeaksRawJavaExceptions() {
+        Object[] badValues = { "bad", GbNumber.integer(42), GbPrint.Missing.UNKNOWN, Map.of(), null };
+        List<String> loanFields = List.of(
+                "principal", "rate", "term", "opened", "basis", "waterfall", "day_count", "periods_per_year");
+        Map<String, Accounting.Account> books = Accounting.chart(List.of(
+                Map.of("code", "1200", "name", "AR", "kind", "asset"),
+                Map.of("code", "1000", "name", "Cash", "kind", "asset"),
+                Map.of("code", "4100", "name", "Int", "kind", "revenue"),
+                Map.of("code", "4200", "name", "Fee", "kind", "revenue")));
+        Map<String, String> acc = Map.of(
+                "receivable", "1200", "cash", "1000",
+                "interest_income", "4100", "fee_income", "4200");
+
+        Map<String, Object> baseLoan = mk("amortized", "fees_interest_principal");
+        for (Object bad : badValues) {
+            assertOnlyGbRuntimeOrSuccess(() -> Lending.loan(bad));
+            assertOnlyGbRuntimeOrSuccess(() -> Lending.apply(baseLoan, bad, false));
+            assertOnlyGbRuntimeOrSuccess(() -> Lending.payoff(baseLoan, bad, FEB));
+            assertOnlyGbRuntimeOrSuccess(() -> Lending.ltv(bad, usd("100.00")));
+            assertOnlyGbRuntimeOrSuccess(() -> Lending.dti(bad, usd("100.00")));
+            assertOnlyGbRuntimeOrSuccess(() -> Lending.paymentToIncome(bad, usd("100.00")));
+            assertOnlyGbRuntimeOrSuccess(() -> Lending.dscr(bad, usd("100.00")));
+        }
+
+        for (String field : loanFields) {
+            for (Object bad : badValues) {
+                Map<String, Object> mutated = new LinkedHashMap<>(baseLoan);
+                if (bad == null) {
+                    mutated.remove(field);
+                } else {
+                    mutated.put(field, bad);
+                }
+                assertOnlyGbRuntimeOrSuccess(() -> Lending.loan(mutated));
+                assertOnlyGbRuntimeOrSuccess(() -> Lending.periodRate(mutated));
+                assertOnlyGbRuntimeOrSuccess(() -> Lending.payment(mutated));
+                assertOnlyGbRuntimeOrSuccess(() -> Lending.schedule(mutated));
+                assertOnlyGbRuntimeOrSuccess(() -> Lending.apply(mutated, List.of(), false));
+                assertOnlyGbRuntimeOrSuccess(() -> Lending.apply(mutated, List.of(event(FEB, "payment", usd("100.00"))), false));
+                assertOnlyGbRuntimeOrSuccess(() -> Lending.payoff(mutated, List.of(), FEB));
+                assertOnlyGbRuntimeOrSuccess(() -> Lending.entries(books, mutated, List.of(), acc));
+            }
+        }
+        assertOnlyGbRuntimeOrSuccess(() -> Lending.periodRate(null));
+        assertOnlyGbRuntimeOrSuccess(() -> Lending.payment(null));
+        assertOnlyGbRuntimeOrSuccess(() -> Lending.schedule(null));
+        assertOnlyGbRuntimeOrSuccess(() -> Lending.apply(null, List.of(), false));
+        assertOnlyGbRuntimeOrSuccess(() -> Lending.apply(Map.of(), List.of(), false));
+        assertOnlyGbRuntimeOrSuccess(() -> Lending.payoff(null, List.of(), FEB));
+        assertOnlyGbRuntimeOrSuccess(() -> Lending.payoff(Map.of(), List.of(), FEB));
+        assertOnlyGbRuntimeOrSuccess(() -> Lending.entries(books, null, List.of(), acc));
+        assertOnlyGbRuntimeOrSuccess(() -> Lending.entries(books, Map.of(), List.of(), acc));
+        assertOnlyGbRuntimeOrSuccess(() -> Lending.entries(books, baseLoan, null, acc));
+        assertOnlyGbRuntimeOrSuccess(() -> Lending.entries(books, baseLoan, List.of(), null));
     }
 }

@@ -122,9 +122,14 @@ public final class Deposits {
         if (runList.isEmpty()) {
             return zero;
         }
-        String method = (String) acct.get("balance_method");
+        Object method = acct.get("balance_method");
         Object rate = acct.get("rate");
         Object dayCount = acct.get("day_count");
+        if (!(dayCount instanceof String)) {
+            throw new GbRuntimeException(2000,
+                    "finance.year_fraction: unknown day-count convention",
+                    "stdlib/finance.bas", 401, 9);
+        }
         if ("daily".equals(method)) {
             Money total = zero;
             for (Run r : runList) {
@@ -244,6 +249,9 @@ public final class Deposits {
         }
         Map<?, ?> first = requireFieldRecord(226, 9, tiers.get(0));
         GbNumber rate = asNumberOrNull(first.get("rate"));
+        if (balance == null) {
+            throw runtimeErr(228, 24, "money comparison requires money values");
+        }
         for (Object item : tiers) {
             Map<?, ?> t = requireFieldRecord(228, 24, item);
             Money from = requireMoneyForCompare(228, 24, t.get("from"));
@@ -258,6 +266,9 @@ public final class Deposits {
             Object tiersObj, Money balance, GbDateTime start, GbDateTime finish, Object convention) {
         if (!(tiersObj instanceof List<?> tiers)) {
             throw indexingError(240, 30, tiersObj);
+        }
+        if (balance == null) {
+            throw runtimeErr(238, 13, "arithmetic operator '*' expected number but got nothing");
         }
         Money total = balance.multiply(GbNumber.integer(0));
         for (int i = 0; i < tiers.size(); i++) {
@@ -331,6 +342,11 @@ public final class Deposits {
         }
         Object rate = cert.get("rate");
         Object dayCount = cert.get("day_count");
+        if (!(dayCount instanceof String)) {
+            throw new GbRuntimeException(2000,
+                    "finance.year_fraction: unknown day-count convention",
+                    "stdlib/finance.bas", 401, 9);
+        }
         Money earned = Finance.accrue(balance, rate, opened, asOf, dayCount);
         GbDateTime due = matures(cert);
         Money penalty = balance.multiply(GbNumber.integer(0));
