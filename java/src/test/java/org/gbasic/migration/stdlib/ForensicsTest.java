@@ -69,7 +69,7 @@ class ForensicsTest {
         assertEquals("stdlib/forensics.bas", error.source());
         assertEquals(line, error.line());
         assertEquals(column, error.column());
-        assertEquals("runtime error at stdlib/forensics.bas:" + line + ":" + column + ": " + message, error.getMessage());
+        assertEquals(message, error.getMessage());
     }
 
     @Test

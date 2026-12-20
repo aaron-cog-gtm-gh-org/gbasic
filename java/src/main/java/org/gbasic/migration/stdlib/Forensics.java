@@ -60,8 +60,7 @@ public final class Forensics {
     }
 
     private static GbError error(int code, int line, int column, String message) {
-        return new GbError("runtime error at " + sourceLocation(line, column) + ": " + message,
-                code, sourcePath(), line, column);
+        return new GbError(message, code, sourcePath(), line, column);
     }
 
     private static void warn(int code, int line, int column, String message) {

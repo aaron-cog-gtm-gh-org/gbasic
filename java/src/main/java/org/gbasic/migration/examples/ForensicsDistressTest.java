@@ -105,8 +105,7 @@ public final class ForensicsDistressTest {
     }
 
     private static GbError locatedError(String source, long line, long column, String message, long code) {
-        return new GbError("runtime error at " + source + ":" + line + ":" + column + ": " + message,
-                code, source, line, column);
+        return new GbError(message, code, source, line, column);
     }
 
     static <T> T model(String source, int line, Supplier<T> call) {
@@ -125,7 +124,12 @@ public final class ForensicsDistressTest {
             Forensics.withSourcePath(FORENSICS_SOURCE,
                     () -> program.accept(Path.of(System.getProperty("gbasic.repo.root", ".")), System.out));
         } catch (GbError failure) {
-            GbPrint.print(System.err, failure.getMessage());
+            String message = failure.getMessage();
+            if (!failure.source().isEmpty()) {
+                message = "runtime error at " + failure.source() + ":" + failure.line() + ":" + failure.column()
+                        + ": " + message;
+            }
+            GbPrint.print(System.err, message);
             System.exit(1);
         }
     }
