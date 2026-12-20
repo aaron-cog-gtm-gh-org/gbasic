@@ -2,6 +2,7 @@ package org.gbasic.migration.runtime;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.OptionalInt;
 import java.util.StringJoiner;
@@ -11,6 +12,46 @@ public final class GbText {
     private static final Pattern WORD = Pattern.compile("\\S+");
 
     private GbText() {}
+
+    public static int len(String text) {
+        return length(text);
+    }
+
+    public static String left(String text, long count) {
+        return left(text, boundedIndex(count));
+    }
+
+    public static String right(String text, long count) {
+        return right(text, boundedIndex(count));
+    }
+
+    public static String mid(String text, long start) {
+        return mid(text, boundedIndex(start));
+    }
+
+    public static String mid(String text, long start, long count) {
+        return mid(text, boundedIndex(start), boundedIndex(count));
+    }
+
+    private static int boundedIndex(long value) {
+        return (int) Math.max(0, Math.min(value, Integer.MAX_VALUE));
+    }
+
+    public static String repeat(String text, long count) {
+        return count <= 0 ? "" : text.repeat(Math.toIntExact(count));
+    }
+
+    public static String lower(String text) {
+        return text.toLowerCase(Locale.ROOT);
+    }
+
+    public static String concat(Object... parts) {
+        StringBuilder out = new StringBuilder();
+        for (Object part : parts) {
+            out.append(GbPrint.format(part));
+        }
+        return out.toString();
+    }
 
     public static String trim(String text) {
         int start = 0;

@@ -1,0 +1,29 @@
+-- an enumeration's values, which zeep does not read
+ok   a named simple type's values
+ok   an anonymous attribute type's values
+ok   a list type
+-- choosing a port
+ok   by version
+ok   by name
+ok   one port taken without asking; the endpoint given instead of its address
+ok   the operations, by name and action
+-- where its imports are
+ok   text with a base reads its relative import
+ok   a URL's relative imports are fetched beside it
+-- refused
+ok   two ports and no choice
+ok   a port that is not there
+ok   text with a relative import and no base
+ok   rpc style
+ok   SOAP encoding
+ok   a type not defined
+ok   a construct not read, with where
+ok   a prefix not declared
+ok   WSDL 2.0
+ok   a file that is not there
+ok   not a URL, a file or WSDL text
+ok   an unknown option
+ok   a URL that answers 404
+
+checks: 22
+mismatches: 0

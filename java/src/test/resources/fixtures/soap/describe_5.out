@@ -1,0 +1,41 @@
+operation submitPayment action=""
+  input
+    element {http://payments.vendor.example/}submitPayment :
+      {}request : [0..1]
+        {}amount : decimal [1..1]
+          @{}currency : string required
+        {}payer : [1..1]
+          {}name : string [1..1]
+          {}street : string [0..2]
+          {}postcode : string [0..1]
+          @{}createdBy : string
+          @{}revision : int required
+        {}payee : [1..1]
+          {}name : string [1..1]
+          {}street : string [0..2]
+          {}postcode : string [0..1]
+          {}account : string [1..1]
+          @{}createdBy : string
+          @{}revision : int required
+          @{}verified : boolean
+        {}card : string [0..1]
+        {}iban : string [0..1]
+        {http://payments.vendor.example/}memo : string [0..1]
+        {urn:vendor:common}note : string [0..1]
+        {}splitTo : string [0..unbounded]
+        {}splitShare : decimal [0..unbounded]
+        {}due : date [0..1]
+        {}codes : list of string [0..1]
+        {}schedule : [0..1]
+          {}every : duration [1..1]
+          {}times : unsignedShort [1..1]
+        any [0..unbounded]
+  output
+    element {http://payments.vendor.example/}submitPaymentResponse :
+      {}return : [0..1]
+        {}id : long [1..1]
+        {}accepted : dateTime [1..1]
+        {}fee : decimal [0..1]
+          @{}currency : string required
+        {}warnings : string [0..unbounded]
+        @{}status : string (ok|held) required

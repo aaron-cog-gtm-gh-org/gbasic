@@ -1,0 +1,11 @@
+A1 a=0 b=0
+A2 a=0 b=0
+B b=0
+mutate a
+A1 a=1 b=0
+A2 a=1 b=10
+B b=10
+after suppression a=2 b=20
+A1 a=3 b=20
+A2 a=3 b=30
+B b=30

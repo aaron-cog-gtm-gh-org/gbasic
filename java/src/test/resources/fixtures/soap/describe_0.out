@@ -1,0 +1,123 @@
+operation order action="order"
+  input
+    element {urn:gbasic.soap.test}order :
+      {urn:gbasic.soap.test}o : [0..1] nillable
+        {urn:gbasic.soap.test}id : long [0..1] nillable
+        {urn:gbasic.soap.test}count : unsignedInt [0..1] nillable
+        {urn:gbasic.soap.test}placed : dateTime [0..1] nillable
+        {urn:gbasic.soap.test}due : date [0..1] nillable
+        {urn:gbasic.soap.test}at : time [0..1] nillable
+        {urn:gbasic.soap.test}wait : duration [0..1] nillable
+        {urn:gbasic.soap.test}rush : boolean [0..1] nillable
+        {urn:gbasic.soap.test}weight : double [0..1] nillable
+        {urn:gbasic.soap.test}ratio : float [0..1] nillable
+        {urn:gbasic.soap.test}color : string (red|green|blue) [0..1] nillable
+        {urn:gbasic.soap.test}blob : base64Binary [0..1] nillable
+        {urn:gbasic.soap.test}note : string [0..1] nillable
+        {urn:gbasic.soap.test}items : [0..1] nillable
+          {urn:gbasic.soap.test}Item : [0..unbounded] nillable
+            {urn:gbasic.soap.test}sku : string [1..1]
+            {urn:gbasic.soap.test}qty : int [0..1] nillable
+            {urn:gbasic.soap.test}price : decimal [0..1] nillable
+  output
+    element {urn:gbasic.soap.test}orderResponse :
+      {urn:gbasic.soap.test}orderResult : [0..1] nillable
+        {urn:gbasic.soap.test}id : long [0..1] nillable
+        {urn:gbasic.soap.test}count : unsignedInt [0..1] nillable
+        {urn:gbasic.soap.test}placed : dateTime [0..1] nillable
+        {urn:gbasic.soap.test}due : date [0..1] nillable
+        {urn:gbasic.soap.test}at : time [0..1] nillable
+        {urn:gbasic.soap.test}wait : duration [0..1] nillable
+        {urn:gbasic.soap.test}rush : boolean [0..1] nillable
+        {urn:gbasic.soap.test}weight : double [0..1] nillable
+        {urn:gbasic.soap.test}ratio : float [0..1] nillable
+        {urn:gbasic.soap.test}color : string (red|green|blue) [0..1] nillable
+        {urn:gbasic.soap.test}blob : base64Binary [0..1] nillable
+        {urn:gbasic.soap.test}note : string [0..1] nillable
+        {urn:gbasic.soap.test}items : [0..1] nillable
+          {urn:gbasic.soap.test}Item : [0..unbounded] nillable
+            {urn:gbasic.soap.test}sku : string [1..1]
+            {urn:gbasic.soap.test}qty : int [0..1] nillable
+            {urn:gbasic.soap.test}price : decimal [0..1] nillable
+operation special action="special"
+  input
+    element {urn:gbasic.soap.test}special :
+      {urn:gbasic.soap.test}o : [0..1] nillable
+        {urn:gbasic.soap.test}id : long [0..1] nillable
+        {urn:gbasic.soap.test}count : unsignedInt [0..1] nillable
+        {urn:gbasic.soap.test}placed : dateTime [0..1] nillable
+        {urn:gbasic.soap.test}due : date [0..1] nillable
+        {urn:gbasic.soap.test}at : time [0..1] nillable
+        {urn:gbasic.soap.test}wait : duration [0..1] nillable
+        {urn:gbasic.soap.test}rush : boolean [0..1] nillable
+        {urn:gbasic.soap.test}weight : double [0..1] nillable
+        {urn:gbasic.soap.test}ratio : float [0..1] nillable
+        {urn:gbasic.soap.test}color : string (red|green|blue) [0..1] nillable
+        {urn:gbasic.soap.test}blob : base64Binary [0..1] nillable
+        {urn:gbasic.soap.test}note : string [0..1] nillable
+        {urn:gbasic.soap.test}items : [0..1] nillable
+          {urn:gbasic.soap.test}Item : [0..unbounded] nillable
+            {urn:gbasic.soap.test}sku : string [1..1]
+            {urn:gbasic.soap.test}qty : int [0..1] nillable
+            {urn:gbasic.soap.test}price : decimal [0..1] nillable
+        {urn:gbasic.soap.test}reason : string [0..1] nillable
+  output
+    element {urn:gbasic.soap.test}specialResponse :
+      {urn:gbasic.soap.test}specialResult : [0..1] nillable
+        {urn:gbasic.soap.test}id : long [0..1] nillable
+        {urn:gbasic.soap.test}count : unsignedInt [0..1] nillable
+        {urn:gbasic.soap.test}placed : dateTime [0..1] nillable
+        {urn:gbasic.soap.test}due : date [0..1] nillable
+        {urn:gbasic.soap.test}at : time [0..1] nillable
+        {urn:gbasic.soap.test}wait : duration [0..1] nillable
+        {urn:gbasic.soap.test}rush : boolean [0..1] nillable
+        {urn:gbasic.soap.test}weight : double [0..1] nillable
+        {urn:gbasic.soap.test}ratio : float [0..1] nillable
+        {urn:gbasic.soap.test}color : string (red|green|blue) [0..1] nillable
+        {urn:gbasic.soap.test}blob : base64Binary [0..1] nillable
+        {urn:gbasic.soap.test}note : string [0..1] nillable
+        {urn:gbasic.soap.test}items : [0..1] nillable
+          {urn:gbasic.soap.test}Item : [0..unbounded] nillable
+            {urn:gbasic.soap.test}sku : string [1..1]
+            {urn:gbasic.soap.test}qty : int [0..1] nillable
+            {urn:gbasic.soap.test}price : decimal [0..1] nillable
+        {urn:gbasic.soap.test}reason : string [0..1] nillable
+operation echo action="echo"
+  input
+    element {urn:gbasic.soap.test}echo :
+      {urn:gbasic.soap.test}s : string [0..1] nillable
+  output
+    element {urn:gbasic.soap.test}echoResponse :
+      {urn:gbasic.soap.test}echoResult : string [0..1] nillable
+operation add action="add"
+  input
+    element {urn:gbasic.soap.test}add :
+      {urn:gbasic.soap.test}a : integer [0..1] nillable
+      {urn:gbasic.soap.test}b : integer [0..1] nillable
+  output
+    element {urn:gbasic.soap.test}addResponse :
+      {urn:gbasic.soap.test}addResult : integer [0..1] nillable
+operation quote action="quote"
+  input
+    element {urn:gbasic.soap.test}quote :
+      {urn:gbasic.soap.test}symbol : string [0..1] nillable
+  output
+    element {urn:gbasic.soap.test}quoteResponse :
+      {urn:gbasic.soap.test}quoteResult : [0..1] nillable
+        {urn:gbasic.soap.test}symbol : string [0..1] nillable
+        {urn:gbasic.soap.test}price : decimal [0..1] nillable
+        {urn:gbasic.soap.test}tags : [0..1] nillable
+          {urn:gbasic.soap.test}string : string [0..unbounded] nillable
+operation fail action="fail"
+  input
+    element {urn:gbasic.soap.test}fail :
+      {urn:gbasic.soap.test}kind : string [0..1] nillable
+  output
+    element {urn:gbasic.soap.test}failResponse :
+      {urn:gbasic.soap.test}failResult : string [0..1] nillable
+operation nothing action="nothing"
+  input
+    element {urn:gbasic.soap.test}nothing :
+  output
+    element {urn:gbasic.soap.test}nothingResponse :
+      {urn:gbasic.soap.test}nothingResult : string [0..1] nillable
