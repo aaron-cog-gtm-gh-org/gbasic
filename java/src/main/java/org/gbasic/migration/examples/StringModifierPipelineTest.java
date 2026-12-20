@@ -8,8 +8,8 @@ public final class StringModifierPipelineTest {
 
     static String pipeline(String raw, String delimiter, String separator) {
         String clean = GbText.trim(raw);
-        var words = GbText.splitLiteral(clean, delimiter);
-        return String.join(separator, words);
+        var words = GbText.split(clean, delimiter);
+        return GbText.join(words, separator);
     }
 
     public static void main(String[] args) {

@@ -85,14 +85,6 @@ public final class GbText {
         return result.toString();
     }
 
-    private static boolean isAsciiSpace(char value) {
-        return value == ' ' || (value >= '\t' && value <= '\r');
-    }
-
-    public static List<String> splitLiteral(String text, String delimiter) {
-        return split(text, delimiter);
-    }
-
     public static int byteCount(String text) {
         return text.getBytes(StandardCharsets.UTF_8).length;
     }
@@ -117,7 +109,7 @@ public final class GbText {
     }
 
     public static String encodeString(String text) {
-        return GbPrint.quote(text);
+        return GbPrint.quoteScalar(text);
     }
 
     public static String decodeString(String encoded) {
@@ -222,8 +214,7 @@ public final class GbText {
         return new StringBuilder(text).reverse().toString();
     }
 
-    public static Object findOrNothing(String text, String needle) {
-        OptionalInt match = find(text, needle);
-        return match.isPresent() ? match.getAsInt() : GbPrint.Missing.NOTHING;
+    private static boolean isAsciiSpace(char value) {
+        return value == ' ' || (value >= '\t' && value <= '\r');
     }
 }
