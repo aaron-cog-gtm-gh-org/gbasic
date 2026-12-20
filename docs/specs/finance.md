@@ -22,7 +22,7 @@ Rates are period ratios unless explicitly annual; amounts are currency-tagged Mo
 | FIN-R11 | 687–735 | Validate life and period (where present), then Money operands; SYD also refuses period>life before checking money. SLN divides cost−salvage by life. SYD multiplies it by (life−period+1)/(life×(life+1)/2). DDB iterates through the requested period, capping book×2/life at book−salvage and flooring at zero. It does not refuse period>life. |
 
 ## Diagnostics
-Validation uses explicit errors; arithmetic can additionally fail on currency mismatch, division by zero or range overflow. Native warning is not a refusal; the caller's warning policy may capture or escalate it. No internal catch.
+Validation uses explicit errors; arithmetic can additionally fail on currency mismatch, division by zero or range overflow. Validate native Money scalars in evaluation order, including nonfinite scalars, out-of-range scalars even on zero Money, and divisors that become zero at native scalar precision. Compute successful Money results with decimal factors and fixed-point rounding. Native warning is not a refusal; the caller's warning policy may capture or escalate it. No internal catch.
 
 ## Intentional divergences: exact Money and binary64 transcendental rounding
 For `fv(rate, 1, 0, USD 0.000001)`, native binary growth rounds all three rates to the same tie. Java keeps growth and Money arithmetic decimal and rounds the actual product at the USD six-decimal guard precision:
@@ -35,7 +35,8 @@ For `fv(rate, 1, 0, USD 0.000001)`, native binary growth rounds all three rates 
 
 `pv(0.00000000000000001, 12, USD -100.00)` prints native `0.00` and
 Java `1200.00`; decimal growth keeps the annuity factor from collapsing
-to zero. On non-Money results, Java and native glibc transcendental
+to zero. This difference also affects successful `fv` and `pmt` calls
+at tiny rates (see W1-F8 / W1-F11 in progress). On non-Money results, Java and native glibc transcendental
 functions can differ in their last binary64 digit (see W1-F7 in progress).
 
 ## Test seeds
@@ -46,7 +47,8 @@ functions can differ in their last binary64 digit (see W1-F7 in progress).
 | FIN-V03 | R08–R09 | USD[-1000,5000,-6000] has two sign changes and returns the first root, 1 to displayed precision. Same-sign series refuses; descending dates refuse; equal dates have offset zero. |
 | FIN-V04 | R10–R11 | At zero rate USD10 over 3 periods yields guard-digit payments 3.333333, 3.333333, 3.333334; final balance zero. USD100 cost / USD20 salvage / 4 life: SLN 20.00, SYD first 32.00, DDB fourth 0.00. |
 | FIN-V05 | R01–R05, R10–R11 | Whole periods do not narrow to int32. At 2147483648 periods, periodic(0.12) returns 5.587935447692871e-11, effective(0.12) returns 0.12749672254382816, and SLN(USD1000, USD200) returns 0.00. PMT(0.005, USD250000) refuses the nonfinite growth at 117:26; schedule propagates that same refusal. |
-| FIN-V06 | R03, R05, R08–R09 | NPER at rate 1e-17 refuses division by zero at 166:35 if the double logarithm of growth is zero. Dated IRR and NPV also refuse a discount factor that underflows to zero at 487:37 and 629:40 respectively. Native numeric overflow without a refused operation, e.g. from_continuous(1000), can return infinity. |
+| FIN-V06 | R02–R03, R05, R08–R09 | At rate 1e-17, PMT over 12 periods refuses the zero annuity divisor at 117:59; NPER refuses division by the zero logarithm of growth at 166:35. Dated IRR and NPV also refuse a discount factor that underflows to zero at 487:37 and 629:40 respectively. Native numeric overflow without a refused operation, e.g. from_continuous(1000), can return infinity. |
+| FIN-V07 | R02, R07, R09, R11 | SLN with life 9223372036854775806 and XNPV at 10% from 2026-01-01 to 2500-01-01 refuse out-of-range Money divisors at 692:33 and 629:40. FV at rate 0.005 over 10000 periods with USD -100 payment refuses the out-of-range growth multiplier at 141:26, even with zero present value. |
 
 ## Risks
 The schedule comment about payable units does not reflect the executable path: it stores Money with guard digits. Actual/Actual code does not normalize reverse cross-year pairs; preserve its literal calculation. IRR's fixed interval grid and continuous rate approximations are not general root guarantees.

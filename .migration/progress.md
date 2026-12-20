@@ -655,11 +655,20 @@ The native final-rollup gate remains open.
   Java intentionally preserves decimal Money arithmetic rather than collapsing
   the below-tie rate into the tie. See [the Finance spec](../docs/specs/finance.md).
 
-- **W1-F8 — Intentional divergence, exact present value:** For
-  `finance.pv(0.00000000000000001, 12, USD -100.00)`, native prints `0.00`
-  because binary64 rounds the growth base to 1 and collapses the annuity
-  factor to zero. Java computes the factor in decimal and prints `1200.00`.
-  Both exit 0 with empty stderr.
+- **W1-F8 / W1-F11 — Intentional divergence, exact annuity Money:** At tiny
+  rates, binary64 rounds `1 + rate` to or near 1, which can collapse or
+  distort the native annuity factor. When native accepts the arithmetic,
+  Java uses decimal factors and fixed-point Money instead. Native refusals,
+  including PMT's zero divisor, are not accepted divergences. Both sides
+  exit 0 with empty stderr for these repros:
+
+  | Repro | Native | Java |
+  |---|---:|---:|
+  | `finance.pv(0.00000000000000001, 12, USD -100.00)` | `0.00` | `1200.00` |
+  | `finance.fv(0.00000000000000001, 12, USD -100.00)` | `0.00` | `1200.00` |
+  | `finance.fv(0.0000000000000001, 12, USD -100.00)` | `0.00` | `1200.00` |
+  | `finance.pv(0.0000000000000002, 12, USD -100.00)` | `1332.27` | `1200.00` |
+  | `finance.pmt(0.0000000000000002, 12, USD 250000.00)` | `-18765.00` | `-20833.33` |
 
 - **W1-F7 — Accepted divergence, last-ulp transcendental rounding:** Standalone
   Java retains `Math.exp` for raw `Fake.lognormal`: on a 3,065-draw comparison
