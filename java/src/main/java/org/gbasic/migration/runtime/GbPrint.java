@@ -68,7 +68,9 @@ public final class GbPrint {
             return result.toString();
         }
         if (value instanceof BigDecimal number) {
-            return number.signum() == 0 ? "0" : number.stripTrailingZeros().toString();
+            long digitsBeforePoint = (long) number.precision() - number.scale();
+            return digitsBeforePoint > 10_000 || digitsBeforePoint < -10_000
+                    ? number.toString() : formatBigDecimal(number);
         }
         if (value instanceof Double number) {
             return formatDouble(number);

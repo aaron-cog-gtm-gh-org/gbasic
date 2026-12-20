@@ -3,7 +3,6 @@ package org.gbasic.migration.runtime;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -55,33 +54,29 @@ final class XlsxFormula {
         Object read(String sheet, Ref ref);
     }
 
-    private interface Expr {
-        Object evaluate(Cells cells);
-    }
-
-    private final List<String> tokens = new ArrayList<>();
-    private final String sheet;
-    private int position;
-
-    private XlsxFormula(String formula, String sheet) {
-        this.sheet = sheet;
-        Matcher matcher = TOKEN.matcher(formula);
-        int previous = 0;
-        while (matcher.find()) {
-            if (!formula.substring(previous, matcher.start()).isBlank() || tokens.size() >= 512) {
-                throw failure("#VALUE!");
+    static XlsxFormulaEngine.Val evaluate(String formula, String sheet, Cells cells) {
+        var outcome = XlsxFormulaEngine.evaluate(formula, sheet, new XlsxFormulaEngine.SheetLookup() {
+            @Override public XlsxFormulaEngine.Val cellValue(String name, int row, int column) {
+                try {
+                    Object value = cells.read(name, new Ref(column + 1, row));
+                    return value instanceof XlsxFormulaEngine.Val val ? val : XlsxFormulaEngine.Val.fromObject(value);
+                } catch (Failure error) {
+                    return XlsxFormulaEngine.Val.ofErr(error.getMessage());
+                }
             }
-            tokens.add(matcher.group());
-            previous = matcher.end();
-        }
-        if (!formula.substring(previous).isBlank()) throw failure("#VALUE!");
-    }
-
-    static Object evaluate(String formula, String sheet, Cells cells) {
-        var parser = new XlsxFormula(formula, sheet);
-        Expr expression = parser.expression(1);
-        if (!parser.peek().isEmpty()) throw failure("#VALUE!");
-        return expression.evaluate(cells);
+            @Override public int lastRow(String name) {
+                return 0;
+            }
+            @Override public boolean hasSheet(String name) {
+                return true;
+            }
+            @Override public String zeroToNegativePowerError() {
+                return "#NUM!";
+            }
+        });
+        if (outcome.unsupported()) throw new Failure("#NAME?", outcome.blockedBy());
+        if (outcome.value().isErr()) throw failure(outcome.value().str());
+        return outcome.value();
     }
 
     static String translate(String formula, Ref source, Ref target) {
@@ -104,163 +99,16 @@ final class XlsxFormula {
         return matcher.appendTail(result).toString();
     }
 
-    private String peek() {
-        return position < tokens.size() ? tokens.get(position) : "";
-    }
+    private XlsxFormula() {}
 
-    private String pop() {
-        String token = peek();
-        if (token.isEmpty()) throw failure("#VALUE!");
-        position++;
-        return token;
-    }
-
-    private boolean consume(String token) {
-        if (!peek().equals(token)) return false;
-        position++;
-        return true;
-    }
-
-    private void expect(String token) {
-        if (!consume(token)) throw failure("#VALUE!");
-    }
-
-    private Expr expression(int minimum) {
-        Expr left = primary();
-        while (consume("%")) {
-            Expr base = left;
-            left = cells -> decimal(number(base.evaluate(cells)).movePointLeft(2));
-        }
-        while (precedence(peek()) >= minimum) {
-            String operator = pop();
-            Expr first = left;
-            Expr right = expression(precedence(operator) + 1);
-            left = cells -> binary(operator, first.evaluate(cells), right.evaluate(cells));
-        }
-        return left;
-    }
-
-    private static int precedence(String token) {
-        return switch (token) {
-            case "=", "<>", "<", "<=", ">", ">=" -> 1;
-            case "&" -> 2;
-            case "+", "-" -> 3;
-            case "*", "/" -> 4;
-            case "^" -> 5;
-            default -> 0;
-        };
-    }
-
-    private Expr primary() {
-        String token = pop();
-        if (token.equals("(")) {
-            Expr inner = expression(1);
-            expect(")");
-            return inner;
-        }
-        if (token.equals("-") || token.equals("+")) {
-            Expr inner = primary();
-            return cells -> token.equals("-") ? number(inner.evaluate(cells)).negate() : number(inner.evaluate(cells));
-        }
-        if (token.startsWith("\"")) {
-            String text = unquote(token, "\"");
-            return cells -> text;
-        }
-        if (Character.isDigit(token.charAt(0)) || token.charAt(0) == '.') {
-            BigDecimal number = parseDecimal(token);
-            return cells -> number;
-        }
-        if (consume("(")) {
-            var args = new ArrayList<Expr>();
-            if (!consume(")")) {
-                do {
-                    args.add(expression(1));
-                } while (consume(","));
-                expect(")");
-            }
-            String name = token.toUpperCase(Locale.ROOT).replaceFirst("^_XLFN\\.", "");
-            return cells -> call(name, args, cells);
-        }
-        if (token.equalsIgnoreCase("TRUE") || token.equalsIgnoreCase("FALSE")) {
-            return cells -> Boolean.valueOf(token);
-        }
-        if (consume("!")) {
-            String explicit = token.startsWith("'") ? unquote(token, "'") : token;
-            return reference(explicit, pop());
-        }
-        return reference(sheet, token);
-    }
-
-    private Expr reference(String owner, String token) {
-        Ref first = Ref.parse(token);
-        if (!consume(":")) return cells -> cells.read(owner, first);
-        Ref last = Ref.parse(pop());
-        return cells -> {
-            int r0 = Math.min(first.row, last.row), r1 = Math.max(first.row, last.row);
-            int c0 = Math.min(first.column, last.column), c1 = Math.max(first.column, last.column);
-            if ((long) (r1 - r0 + 1) * (c1 - c0 + 1) > 1_000_000) throw failure("#VALUE!");
-            List<Object> range = new ArrayList<>();
-            for (int row = r0; row <= r1; row++) {
-                for (int col = c0; col <= c1; col++) range.add(cells.read(owner, new Ref(col, row)));
-            }
-            return range;
-        };
-    }
-
-    private static String unquote(String token, String quote) {
-        return token.substring(1, token.length() - 1).replace(quote + quote, quote);
-    }
-
-    private static Object binary(String op, Object a, Object b) {
-        if (op.equals("&")) return text(a) + text(b);
-        if (precedence(op) == 1) {
-            int comparison = a instanceof String x && b instanceof String y
-                    ? x.compareToIgnoreCase(y) : number(a).compareTo(number(b));
-            return switch (op) {
-                case "=" -> comparison == 0;
-                case "<>" -> comparison != 0;
-                case "<" -> comparison < 0;
-                case "<=" -> comparison <= 0;
-                case ">" -> comparison > 0;
-                default -> comparison >= 0;
-            };
-        }
-        BigDecimal x = number(a), y = number(b);
-        return switch (op) {
-            case "+" -> decimal(x.add(y));
-            case "-" -> decimal(x.subtract(y));
-            case "*" -> decimal(x.multiply(y));
-            case "/" -> divide(x, y);
-            default -> power(x, y);
-        };
-    }
-
-    private static Object call(String name, List<Expr> expr, Cells cells) {
-        if (name.equals("IFERROR")) {
-            if (expr.size() != 2) throw failure("#VALUE!");
-            try {
-                return expr.get(0).evaluate(cells);
-            } catch (Failure error) {
-                if (!error.blockedBy.isEmpty()) throw error;
-                return expr.get(1).evaluate(cells);
-            }
-        }
-        if (name.equals("IF")) {
-            if (expr.size() != 3) throw failure("#VALUE!");
-            return expr.get(number(expr.get(0).evaluate(cells)).signum() == 0 ? 2 : 1).evaluate(cells);
-        }
-        List<Object> a = expr.stream().map(arg -> arg.evaluate(cells)).toList();
+    static Object extraFunction(String name, List<Object> a) {
         try {
             return switch (name) {
-                case "LEN" -> BigDecimal.valueOf(text(a.get(0)).length());
                 case "LEFT", "RIGHT", "MID" -> slice(name, a);
                 case "FIND", "SEARCH" -> find(a, name.equals("SEARCH"));
-                case "TRIM" -> text(a.get(0)).replaceAll(" +", " ").replaceAll("^ | $", "");
                 case "SUBSTITUTE" -> substitute(a);
                 case "REPLACE" -> replace(a);
                 case "REPT" -> repeat(a);
-                case "UPPER" -> text(a.get(0)).toUpperCase(Locale.ROOT);
-                case "LOWER" -> text(a.get(0)).toLowerCase(Locale.ROOT);
                 case "PROPER" -> proper(text(a.get(0)));
                 case "EXACT" -> text(a.get(0)).equals(text(a.get(1)));
                 case "CHAR" -> character(integer(a, 0));
@@ -273,17 +121,13 @@ final class XlsxFormula {
                 case "LOG10" -> finite(Math.log10(number(a.get(0)).doubleValue()));
                 case "LOG" -> finite(Math.log(number(a.get(0)).doubleValue())
                         / Math.log(optionalNumber(a, 1, 10).doubleValue()));
-                case "POWER" -> power(number(a.get(0)), number(a.get(1)));
-                case "INT" -> decimal(number(a.get(0)).setScale(0, RoundingMode.FLOOR));
-                case "TRUNC" -> scale(a, false);
-                case "ROUND" -> scale(a, true);
+                case "TRUNC" -> truncate(a);
                 case "MOD" -> mod(number(a.get(0)), number(a.get(1)));
                 case "SIGN" -> BigDecimal.valueOf(number(a.get(0)).signum());
                 case "PI" -> PI;
                 case "CEILING.MATH", "FLOOR.MATH" -> multiple(a, name.equals("CEILING.MATH"));
-                case "SUM", "PRODUCT", "AVERAGE", "COUNT", "MIN", "MAX" -> aggregate(name, a);
+                case "PRODUCT" -> product(a);
                 case "SUMPRODUCT" -> sumProduct(a);
-                case "ABS" -> number(a.get(0)).abs();
                 case "HOUR" -> BigDecimal.valueOf(seconds(a) / 3600);
                 case "MINUTE" -> BigDecimal.valueOf(seconds(a) / 60 % 60);
                 case "SECOND" -> BigDecimal.valueOf(seconds(a) % 60);
@@ -364,10 +208,10 @@ final class XlsxFormula {
         return String.valueOf((char) number);
     }
 
-    private static BigDecimal scale(List<Object> args, boolean round) {
+    private static BigDecimal truncate(List<Object> args) {
         int places = integer(optionalNumber(args, 1, 0));
         if (Math.abs((long) places) > MAX_ROUND_PLACES) throw failure("#NUM!");
-        return decimal(number(args.get(0)).setScale(places, round ? RoundingMode.HALF_UP : RoundingMode.DOWN));
+        return decimal(number(args.get(0)).setScale(places, RoundingMode.DOWN));
     }
 
     private static BigDecimal multiple(List<Object> a, boolean ceiling) {
@@ -378,29 +222,15 @@ final class XlsxFormula {
                 .multiply(significance));
     }
 
-    private static BigDecimal aggregate(String name, List<Object> args) {
-        BigDecimal result = name.equals("PRODUCT") ? BigDecimal.ONE : BigDecimal.ZERO;
-        int count = 0;
+    private static BigDecimal product(List<Object> args) {
+        BigDecimal result = null;
         for (Object arg : args) {
             for (Object element : vector(arg)) {
-                if (element == null) continue;
-                BigDecimal value = optionalValue(element, null);
-                if (value == null) continue;
-                result = switch (name) {
-                    case "PRODUCT" -> decimal(result.multiply(value));
-                    case "MIN" -> count == 0 ? value : result.min(value);
-                    case "MAX" -> count == 0 ? value : result.max(value);
-                    case "COUNT" -> result;
-                    default -> decimal(result.add(value));
-                };
-                count++;
+                BigDecimal value = element == null ? null : optionalValue(element, null);
+                if (value != null) result = result == null ? value : result.multiply(value);
             }
         }
-        return switch (name) {
-            case "COUNT" -> BigDecimal.valueOf(count);
-            case "AVERAGE" -> divide(result, BigDecimal.valueOf(count));
-            default -> count == 0 ? BigDecimal.ZERO : result;
-        };
+        return result == null ? BigDecimal.ZERO : result;
     }
 
     private static BigDecimal sumProduct(List<Object> args) {
@@ -500,19 +330,6 @@ final class XlsxFormula {
         } catch (ArithmeticException inexact) {
             return decimal(x.sqrt(DIVISION));
         }
-    }
-
-    private static Number power(BigDecimal x, BigDecimal y) {
-        if (y.scale() <= 0) {
-            try {
-                int exponent = y.intValueExact();
-                if (exponent >= 0) return decimal(x.pow(exponent));
-                return decimal(BigDecimal.ONE.divide(x.pow(Math.negateExact(exponent)), DIVISION));
-            } catch (ArithmeticException invalidPower) {
-                throw failure("#NUM!");
-            }
-        }
-        return finite(Math.pow(x.doubleValue(), y.doubleValue()));
     }
 
     static Failure failure(String error) {

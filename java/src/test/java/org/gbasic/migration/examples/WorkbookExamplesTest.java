@@ -103,6 +103,7 @@ class WorkbookExamplesTest {
         wb.set(sheet, "Z4", large.multiply(large));
         wb.set(sheet, "Z5", large);
         wb.set(sheet, "Z6", new BigDecimal("1.000000000000000001"));
+        wb.set(sheet, "Z7", money);
 
         var cases = List.of(
                 formula("+B2", money), formula("-B3", fraction.negate()),
@@ -125,14 +126,18 @@ class WorkbookExamplesTest {
                 formula("PROPER(Z1)", "  Abc   Abc  "), formula("EXACT(B2,\"1.000001\")", true),
                 formula("CHAR(64+B2)", "A"), numeric("CODE(B2)", "49"),
                 formula("VALUE(B3&\"\")", fraction), formula("T(B2)", ""), formula("T(Z1)", "  aBc   ABc  "),
-                formula("SQRT(B2*B2)", money), formula("SQRT(Z4)", large),
-                formula("SQRT(B2)", money.sqrt(MathContext.DECIMAL128)),
-                approximate("EXP(B2)", "2.718284546742232835773"),
-                approximate("LN(B2)", "0.000000999999500000333333083333533333"),
-                approximate("LOG10(B2)", "0.0000004342942647561556"),
-                approximate("LOG(B2,2)", "0.000001442694319541923861067"),
-                approximate("B2^0.5", "1.000000499999875000062499960937527"),
-                approximate("POWER(B2,0.5)", "1.000000499999875000062499960937527"),
+                formula("SQRT(Z7*Z7)", money), formula("SQRT(Z4)", large),
+                formula("SQRT(Z7)", money.sqrt(MathContext.DECIMAL128)),
+                approximate("EXP(Z7)", "2.718284546742232835773"),
+                approximate("LN(Z7)", "0.000000999999500000333333083333533333"),
+                approximate("LOG10(Z7)", "0.0000004342942647561556"),
+                approximate("LOG(Z7,2)", "0.000001442694319541923861067"),
+                approximate("Z7^0.5", "1.000000499999875000062499960937527"),
+                approximate("POWER(Z7,0.5)", "1.000000499999875000062499960937527"),
+                formula("B2^0.5", "#VALUE!"), formula("(B2+0)^0.5", "#VALUE!"),
+                formula("POWER(B2,0.5)", "#VALUE!"), formula("SQRT(B2)", "#VALUE!"),
+                formula("EXP(B2)", "#VALUE!"), formula("LN(SUM(B2:B2))", "#VALUE!"),
+                formula("LOG10(ABS(B2))", "#VALUE!"), formula("LOG(2,B2)", "#VALUE!"),
                 formula("POWER(B2,2001)", money.pow(2001)),
                 numeric("INT(-B2)", "-2"), numeric("TRUNC(B3,18)", "0.200000000000000001"),
                 numeric("ROUND(B3,17)", "0.2"), formula("MOD(B2,B3)", money.remainder(fraction)),

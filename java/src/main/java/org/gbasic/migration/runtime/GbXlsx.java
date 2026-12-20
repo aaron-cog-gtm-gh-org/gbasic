@@ -5,6 +5,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.math.MathContext;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -215,7 +216,7 @@ public final class GbXlsx {
         wb.parts.put("xl/styles.xml", new Part("xl/styles.xml", wb.buildStylesXml()));
         wb.parts.get("xl/styles.xml").modelled = true;
         wb.parts.put("xl/worksheets/sheet1.xml", new Part("xl/worksheets/sheet1.xml",
-                buildWorksheetXml(new SheetModel())));
+                wb.buildWorksheetXml(new SheetModel())));
         return wb;
     }
 
@@ -358,9 +359,23 @@ public final class GbXlsx {
     }
 
     public Object evaluate(String sheetName, String ref) {
+        return evaluateValue(sheetName, ref).toGbasicValue();
+    }
+
+    public String formatEvaluation(String sheetName, String ref) {
+        XlsxFormulaEngine.Val result = evaluateValue(sheetName, ref);
+        if (result.rounded() && !result.money() && result.kind() == XlsxFormulaEngine.ValKind.NUMBER
+                && result.dec().precision() >= MathContext.DECIMAL128.getPrecision()) {
+            double display = result.dec().doubleValue();
+            if (Double.isFinite(display) && display != 0) return GbPrint.formatDouble(display);
+        }
+        return GbPrint.format(result.toGbasicValue());
+    }
+
+    private XlsxFormulaEngine.Val evaluateValue(String sheetName, String ref) {
         SheetEntry sheet = requireSheet(sheetName);
         if (sheet.partPath == null) {
-            return GbPrint.Missing.UNKNOWN;
+            return XlsxFormulaEngine.Val.EMPTY;
         }
         int[] rc = XlsxFormatUtil.parseCellRef(ref);
         if (rc == null) {
@@ -371,14 +386,14 @@ public final class GbXlsx {
         cache.put(sheet.name, model);
         RawCell cell = model.get(rc[1], rc[0]);
         if (cell == null) {
-            return GbPrint.Missing.UNKNOWN;
+            return XlsxFormulaEngine.Val.EMPTY;
         }
         if (cell.formula == null) {
-            return rawToFormulaVal(cell).toGbasicValue();
+            return rawToFormulaVal(cell);
         }
         XlsxFormulaEngine.EvalOutcome outcome = XlsxFormulaEngine.evaluate(
                 cell.formula, sheet.name, makeLookup(cache));
-        return outcome.value().toGbasicValue();
+        return outcome.value();
     }
 
     public CheckResult check(String sheetName) {
@@ -429,7 +444,7 @@ public final class GbXlsx {
             } else {
                 boolean same = false;
                 if (got.kind() == XlsxFormulaEngine.ValKind.NUMBER && cached.kind() == XlsxFormulaEngine.ValKind.NUMBER) {
-                    same = XlsxFormatUtil.checkNumAgrees(got.num(), cached.num());
+                    same = XlsxFormatUtil.checkNumAgrees(got.dec(), cached.dec());
                 } else if (got.kind() == XlsxFormulaEngine.ValKind.BOOLEAN && cached.kind() == XlsxFormulaEngine.ValKind.BOOLEAN) {
                     same = got.bool() == cached.bool();
                 } else if ((got.kind() == XlsxFormulaEngine.ValKind.STRING && cached.kind() == XlsxFormulaEngine.ValKind.STRING)
@@ -506,6 +521,7 @@ public final class GbXlsx {
         long circularCount = 0;
         long unsupportedCount = 0;
 
+        boolean dirty = false;
         for (int idx : order) {
             RawCell c = formulaCells.get(idx);
             if (circ[idx]) {
@@ -528,24 +544,21 @@ public final class GbXlsx {
             if (v.kind() != old.kind()) {
                 differs = true;
             } else if (v.kind() == XlsxFormulaEngine.ValKind.NUMBER) {
-                if (v.dec() != null && old.dec() != null) {
-                    differs = v.dec().compareTo(old.dec()) != 0;
-                } else {
-                    differs = XlsxFormatUtil.numDiffers15(v.num(), old.num());
-                }
+                differs = v.dec().compareTo(old.dec()) != 0;
             } else if (v.kind() == XlsxFormulaEngine.ValKind.BOOLEAN && v.bool() != old.bool()) {
                 differs = true;
             } else if ((v.kind() == XlsxFormulaEngine.ValKind.STRING || v.kind() == XlsxFormulaEngine.ValKind.ERROR)
                     && !Objects.equals(v.str(), old.str())) {
                 differs = true;
             }
-            if (differs) {
-                changed++;
+            if (differs || v.money() != old.money()) {
+                if (differs) changed++;
                 applyValToRawCell(c, v);
+                dirty = true;
             }
         }
 
-        if (changed > 0) {
+        if (dirty) {
             saveSheetModel(sheet, model);
         }
         return new RecalcResult(evaluated, changed, circularCount, unsupportedCount);
@@ -647,8 +660,7 @@ public final class GbXlsx {
             cell.rawValue = XlsxFormatUtil.formatDecimal(bd);
         } else if (value instanceof Number num) {
             cell.type = "";
-            double d = num.doubleValue();
-            cell.rawValue = GbPrint.format(XlsxFormatUtil.normalizeNumeric(d));
+            cell.rawValue = XlsxFormatUtil.formatDecimal(new BigDecimal(num.toString()));
         } else if (value instanceof GbNumber gbn) {
             cell.type = "";
             cell.rawValue = gbn.toString();
@@ -778,16 +790,14 @@ public final class GbXlsx {
             return new CellInfo(c.ref, "number", c.style, fmt, c.formula, GbPrint.Missing.UNKNOWN);
         }
         BigDecimal bd = XlsxFormatUtil.tryParseDecimal(c.rawValue);
-        double d = bd != null ? bd.doubleValue() : Double.parseDouble(c.rawValue.trim());
-        if (cls == XlsxFormatUtil.FormatClass.DATE) {
-            LocalDate date = XlsxFormatUtil.serialToLocalDate(d, date1904);
+        if (bd != null && !c.money && cls == XlsxFormatUtil.FormatClass.DATE) {
+            LocalDate date = XlsxFormatUtil.serialToLocalDate(bd, date1904);
             if (date != null) {
                 return new CellInfo(c.ref, "date", c.style, fmt, c.formula, GbDateTime.date(date, GbDateTime.Precision.DAY));
             }
         }
-        Object numericVal = bd != null
-                ? XlsxFormatUtil.normalizeNumeric(bd)
-                : XlsxFormatUtil.normalizeNumeric(d);
+        Object numericVal = bd == null ? GbPrint.Missing.UNKNOWN
+                : c.money || XlsxFormatUtil.isCurrencyFormat(fmt) ? bd : XlsxFormatUtil.normalizeNumeric(bd);
         if (cls == XlsxFormatUtil.FormatClass.PERCENT) {
             return new CellInfo(c.ref, "percent", c.style, fmt, c.formula, numericVal);
         }
@@ -801,16 +811,16 @@ public final class GbXlsx {
         if ("s".equals(c.type)) {
             int idx = c.rawValue == null ? -1 : Integer.parseInt(c.rawValue.trim());
             String text = (idx >= 0 && idx < sharedStrings.size()) ? sharedStrings.get(idx) : "";
-            return XlsxFormulaEngine.Val.ofStr(text);
+            return XlsxFormulaEngine.Val.ofStr(text).withMoney(c.money);
         }
         if ("inlineStr".equals(c.type)) {
-            return XlsxFormulaEngine.Val.ofStr(c.inlineText == null ? "" : c.inlineText);
+            return XlsxFormulaEngine.Val.ofStr(c.inlineText == null ? "" : c.inlineText).withMoney(c.money);
         }
         if ("str".equals(c.type)) {
-            return XlsxFormulaEngine.Val.ofStr(c.rawValue == null ? "" : c.rawValue);
+            return XlsxFormulaEngine.Val.ofStr(c.rawValue == null ? "" : c.rawValue).withMoney(c.money);
         }
         if ("b".equals(c.type)) {
-            return XlsxFormulaEngine.Val.ofBool("1".equals(c.rawValue) || "true".equalsIgnoreCase(c.rawValue));
+            return XlsxFormulaEngine.Val.ofBool("1".equals(c.rawValue) || "true".equalsIgnoreCase(c.rawValue)).withMoney(c.money);
         }
         if ("e".equals(c.type)) {
             return XlsxFormulaEngine.Val.ofErr(c.rawValue == null ? "#ERROR" : c.rawValue);
@@ -823,21 +833,15 @@ public final class GbXlsx {
             boolean isMoney = c.money || XlsxFormatUtil.isCurrencyFormat(styleFormat(c.style));
             return XlsxFormulaEngine.Val.ofDec(bd, isMoney);
         }
-        try {
-            return XlsxFormulaEngine.Val.ofNum(Double.parseDouble(c.rawValue.trim()));
-        } catch (NumberFormatException e) {
-            return XlsxFormulaEngine.Val.ofStr(c.rawValue);
-        }
+        return XlsxFormulaEngine.Val.ofStr(c.rawValue).withMoney(c.money);
     }
 
     private static void applyValToRawCell(RawCell c, XlsxFormulaEngine.Val v) {
+        c.money = v.money();
         switch (v.kind()) {
             case NUMBER -> {
                 c.type = "";
-                c.money = v.money();
-                c.rawValue = v.dec() != null
-                        ? XlsxFormatUtil.formatDecimal(v.dec())
-                        : GbPrint.format(XlsxFormatUtil.normalizeNumeric(v.num()));
+                c.rawValue = XlsxFormatUtil.formatDecimal(v.dec());
             }
             case BOOLEAN -> {
                 c.type = "b";
@@ -1076,6 +1080,7 @@ public final class GbXlsx {
                 continue;
             }
             RawCell raw = new RawCell(ref, rc[1], rc[0]);
+            raw.money = XlsxMoneyMetadata.hasMoney(cel);
             raw.type = cel.getAttribute("t");
             raw.style = parseIntAttr(cel, "s", 0);
             NodeList kids = cel.getChildNodes();
@@ -1334,7 +1339,7 @@ public final class GbXlsx {
         return sb.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    private static byte[] buildWorksheetXml(SheetModel model) {
+    private byte[] buildWorksheetXml(SheetModel model) {
         StringBuilder sb = new StringBuilder();
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
         sb.append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
@@ -1374,6 +1379,10 @@ public final class GbXlsx {
                 }
                 if (c.type != null && !c.type.isEmpty()) {
                     sb.append(" t=\"").append(escapeXml(c.type)).append("\"");
+                }
+                if (c.money && (!XlsxFormatUtil.isCurrencyFormat(styleFormat(c.style))
+                        || "str".equals(c.type) || "b".equals(c.type))) {
+                    sb.append(XlsxMoneyMetadata.attributes);
                 }
                 sb.append(">");
                 if (c.formula != null) {

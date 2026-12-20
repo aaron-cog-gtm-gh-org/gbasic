@@ -345,18 +345,18 @@ public final class XlsxCookbookWorkbook {
         if (target.formula() == null) {
             return target.value();
         }
-        Map<String, Map<String, XlsxCookbookFormula.Val>> cache = new HashMap<>();
-        XlsxCookbookFormula.EvalOutcome out = XlsxCookbookFormula.evaluate(
+        Map<String, Map<String, XlsxFormulaEngine.Val>> cache = new HashMap<>();
+        XlsxFormulaEngine.EvalOutcome out = XlsxCookbookFormula.evaluate(
                 target.formula(), sheetName, (sh, r) -> lookupVal(cache, sh, r));
         if (out.unsupported()) {
             throw new XlsxException("xlsx.evaluate: unsupported function " + out.blockedBy());
         }
-        return out.value().toJavaValue();
+        return out.value().toExactValue();
     }
 
-    XlsxCookbookFormula.EvalOutcome evaluateFormula(String sheetName, String formula) {
+    XlsxFormulaEngine.EvalOutcome evaluateFormula(String sheetName, String formula) {
         requireSheet(sheetName);
-        Map<String, Map<String, XlsxCookbookFormula.Val>> cache = new HashMap<>();
+        Map<String, Map<String, XlsxFormulaEngine.Val>> cache = new HashMap<>();
         return XlsxCookbookFormula.evaluate(formula, sheetName, (sh, r) -> lookupVal(cache, sh, r));
     }
 
@@ -452,7 +452,7 @@ public final class XlsxCookbookWorkbook {
         } else if (value instanceof Number num) {
             cellEl.removeAttribute("t");
             Element v = doc.createElementNS(MAIN_NS, "v");
-            v.setTextContent(GbPrint.formatBigDecimal(BigDecimal.valueOf(num.doubleValue())));
+            v.setTextContent(GbPrint.formatBigDecimal(new BigDecimal(num.toString())));
             cellEl.appendChild(v);
         } else if (value instanceof Boolean b) {
             cellEl.setAttribute("t", "b");
@@ -469,6 +469,8 @@ public final class XlsxCookbookWorkbook {
         }
 
         String cellKey = cellKey(sheetName, ref);
+        XlsxMoneyMetadata.write(cellEl, value instanceof Money
+                && !isCurrencyFormat(resolveFormatCode(cellEl.getAttribute("s"))));
         if (value instanceof Money) {
             moneyCells.add(cellKey);
             nonMoneyCells.remove(cellKey);
@@ -514,7 +516,7 @@ public final class XlsxCookbookWorkbook {
             return new CheckResult(0, 0, 0, 0, List.of());
         }
         List<Cell> sheetCells = cells(sheetName);
-        Map<String, Map<String, XlsxCookbookFormula.Val>> cache = new HashMap<>();
+        Map<String, Map<String, XlsxFormulaEngine.Val>> cache = new HashMap<>();
 
         long agree = 0, disagree = 0, volatileSkipped = 0, unsupported = 0;
         List<CheckNote> notes = new ArrayList<>();
@@ -523,19 +525,19 @@ public final class XlsxCookbookWorkbook {
             if (c.formula() == null) {
                 continue;
             }
-            XlsxCookbookFormula.Val cachedVal = cellToVal(sheetName, c);
+            XlsxFormulaEngine.Val cachedVal = cellToVal(sheetName, c);
             if (XlsxCookbookFormula.isVolatileFormula(c.formula())) {
                 volatileSkipped++;
                 notes.add(new CheckNote(c.ref(), "volatile", c.formula(),
-                        "(not evaluated: volatile)", cachedVal.toText(), ""));
+                        "(not evaluated: volatile)", cachedVal.toDisplayText(), ""));
                 continue;
             }
-            XlsxCookbookFormula.EvalOutcome out = XlsxCookbookFormula.evaluate(
+            XlsxFormulaEngine.EvalOutcome out = XlsxCookbookFormula.evaluate(
                     c.formula(), sheetName, (sh, r) -> lookupVal(cache, sh, r));
             if (out.unsupported()) {
                 unsupported++;
                 notes.add(new CheckNote(c.ref(), "unsupported", c.formula(),
-                        out.value().toText(), cachedVal.toText(), out.blockedBy()));
+                        out.value().toDisplayText(), cachedVal.toDisplayText(), out.blockedBy()));
                 continue;
             }
             if (valuesAgree(out.value(), cachedVal)) {
@@ -543,7 +545,7 @@ public final class XlsxCookbookWorkbook {
             } else {
                 disagree++;
                 notes.add(new CheckNote(c.ref(), "disagree", c.formula(),
-                        out.value().toText(), cachedVal.toText(), ""));
+                        out.value().toDisplayText(), cachedVal.toDisplayText(), ""));
             }
         }
         return new CheckResult(agree, disagree, volatileSkipped, unsupported, notes);
@@ -572,7 +574,7 @@ public final class XlsxCookbookWorkbook {
         ensureStylesLoaded();
 
         List<Cell> sheetCells = cells(sheetName);
-        Map<String, XlsxCookbookFormula.Val> sheetVals = new LinkedHashMap<>();
+        Map<String, XlsxFormulaEngine.Val> sheetVals = new LinkedHashMap<>();
         List<Cell> formulaCells = new ArrayList<>();
         Map<String, Integer> formulaIndex = new HashMap<>();
 
@@ -596,11 +598,11 @@ public final class XlsxCookbookWorkbook {
             }
         }
 
-        Map<String, Map<String, XlsxCookbookFormula.Val>> cache = new HashMap<>();
+        Map<String, Map<String, XlsxFormulaEngine.Val>> cache = new HashMap<>();
         cache.put(sheetName, sheetVals);
 
         long evaluated = 0, changed = 0, circularCount = 0, unsupportedCount = 0;
-        Map<String, XlsxCookbookFormula.Val> updatedCells = new HashMap<>();
+        Map<String, XlsxFormulaEngine.Val> updatedCells = new HashMap<>();
 
         for (int idx : order) {
             if (circ[idx]) {
@@ -609,15 +611,15 @@ public final class XlsxCookbookWorkbook {
             }
             Cell c = formulaCells.get(idx);
             String key = c.ref().toUpperCase(Locale.ROOT);
-            XlsxCookbookFormula.Val prev = sheetVals.getOrDefault(key, XlsxCookbookFormula.Val.EMPTY);
-            XlsxCookbookFormula.EvalOutcome out = XlsxCookbookFormula.evaluate(
+            XlsxFormulaEngine.Val prev = sheetVals.getOrDefault(key, XlsxFormulaEngine.Val.EMPTY);
+            XlsxFormulaEngine.EvalOutcome out = XlsxCookbookFormula.evaluate(
                     c.formula(), sheetName, (sh, r) -> lookupVal(cache, sh, r));
             if (out.unsupported()) {
                 unsupportedCount++;
                 continue;
             }
             evaluated++;
-            XlsxCookbookFormula.Val nextVal = out.value();
+            XlsxFormulaEngine.Val nextVal = out.value();
             sheetVals.put(key, nextVal);
             String fullKey = cellKey(sheetName, key);
             if (nextVal.money()) {
@@ -630,6 +632,8 @@ public final class XlsxCookbookWorkbook {
             if (!valuesAgree(nextVal, prev)) {
                 changed++;
                 updatedCells.put(key, nextVal);
+            } else if (nextVal.money() != prev.money()) {
+                updatedCells.put(key, nextVal);
             }
         }
 
@@ -641,7 +645,7 @@ public final class XlsxCookbookWorkbook {
                     for (Node c = rowEl.getFirstChild(); c != null; c = c.getNextSibling()) {
                         if (!(c instanceof Element cellEl) || !"c".equals(localName(cellEl))) continue;
                         String ref = cellEl.getAttribute("r").toUpperCase(Locale.ROOT);
-                        XlsxCookbookFormula.Val nv = updatedCells.get(ref);
+                        XlsxFormulaEngine.Val nv = updatedCells.get(ref);
                         if (nv != null) {
                             writeCachedFormulaVal(doc, cellEl, nv);
                         }
@@ -685,7 +689,10 @@ public final class XlsxCookbookWorkbook {
         order.add(i);
     }
 
-    private void writeCachedFormulaVal(Document doc, Element cellEl, XlsxCookbookFormula.Val val) {
+    private void writeCachedFormulaVal(Document doc, Element cellEl, XlsxFormulaEngine.Val val) {
+        XlsxMoneyMetadata.write(cellEl, val.money()
+                && (val.kind() != XlsxFormulaEngine.ValKind.NUMBER
+                || !isCurrencyFormat(resolveFormatCode(cellEl.getAttribute("s")))));
         Element existingV = findChild(cellEl, "v");
         if (existingV != null) {
             cellEl.removeChild(existingV);
@@ -694,7 +701,7 @@ public final class XlsxCookbookWorkbook {
         switch (val.kind()) {
             case NUMBER -> {
                 cellEl.removeAttribute("t");
-                v.setTextContent(GbPrint.formatBigDecimal(val.num()));
+                v.setTextContent(GbPrint.formatBigDecimal(val.decimalValue()));
             }
             case BOOLEAN -> {
                 cellEl.setAttribute("t", "b");
@@ -708,7 +715,7 @@ public final class XlsxCookbookWorkbook {
                 cellEl.setAttribute("t", "e");
                 v.setTextContent(val.str());
             }
-            case EMPTY -> {
+            case EMPTY, RANGE -> {
                 cellEl.removeAttribute("t");
                 v.setTextContent("");
             }
@@ -716,10 +723,10 @@ public final class XlsxCookbookWorkbook {
         cellEl.appendChild(v);
     }
 
-    private XlsxCookbookFormula.Val lookupVal(Map<String, Map<String, XlsxCookbookFormula.Val>> cache,
+    private XlsxFormulaEngine.Val lookupVal(Map<String, Map<String, XlsxFormulaEngine.Val>> cache,
                                             String sheetName, String ref) {
-        Map<String, XlsxCookbookFormula.Val> sheetMap = cache.computeIfAbsent(sheetName, sh -> {
-            Map<String, XlsxCookbookFormula.Val> m = new HashMap<>();
+        Map<String, XlsxFormulaEngine.Val> sheetMap = cache.computeIfAbsent(sheetName, sh -> {
+            Map<String, XlsxFormulaEngine.Val> m = new HashMap<>();
             if (findSheet(sh) != null) {
                 for (Cell c : cells(sh)) {
                     m.put(c.ref().toUpperCase(Locale.ROOT), cellToVal(sh, c));
@@ -727,19 +734,20 @@ public final class XlsxCookbookWorkbook {
             }
             return m;
         });
-        return sheetMap.getOrDefault(ref.toUpperCase(Locale.ROOT), XlsxCookbookFormula.Val.EMPTY);
+        return sheetMap.getOrDefault(ref.toUpperCase(Locale.ROOT), XlsxFormulaEngine.Val.EMPTY);
     }
 
-    private XlsxCookbookFormula.Val cellToVal(String sheetName, Cell c) {
-        return switch (c.kind()) {
-            case "number" -> XlsxCookbookFormula.Val.num((BigDecimal) c.value(), isMoneyCell(sheetName, c));
+    private XlsxFormulaEngine.Val cellToVal(String sheetName, Cell c) {
+        XlsxFormulaEngine.Val value = switch (c.kind()) {
+            case "number" -> XlsxFormulaEngine.Val.ofDec((BigDecimal) c.value(), isMoneyCell(sheetName, c));
             case "date", "datetime", "time", "duration" ->
-                    XlsxCookbookFormula.Val.num(c.serial() != null ? c.serial() : BigDecimal.ZERO);
-            case "boolean" -> XlsxCookbookFormula.Val.bool((Boolean) c.value());
-            case "text" -> XlsxCookbookFormula.Val.str((String) c.value());
-            case "error" -> XlsxCookbookFormula.Val.err((String) c.value());
-            default -> XlsxCookbookFormula.Val.EMPTY;
+                    XlsxFormulaEngine.Val.ofDec(c.serial() != null ? c.serial() : BigDecimal.ZERO);
+            case "boolean" -> XlsxFormulaEngine.Val.ofBool((Boolean) c.value());
+            case "text" -> XlsxFormulaEngine.Val.ofStr((String) c.value());
+            case "error" -> XlsxFormulaEngine.Val.ofErr((String) c.value());
+            default -> XlsxFormulaEngine.Val.EMPTY;
         };
+        return value.withMoney(moneyCells.contains(cellKey(sheetName, c.ref())));
     }
 
     private boolean isMoneyCell(String sheetName, Cell c) {
@@ -768,20 +776,21 @@ public final class XlsxCookbookWorkbook {
                 || formatCode.indexOf('¤') >= 0;
     }
 
-    private static boolean valuesAgree(XlsxCookbookFormula.Val a, XlsxCookbookFormula.Val b) {
+    private static boolean valuesAgree(XlsxFormulaEngine.Val a, XlsxFormulaEngine.Val b) {
         if (a.kind() != b.kind()) {
             return false;
         }
         return switch (a.kind()) {
             case NUMBER -> {
-                BigDecimal diff = a.num().subtract(b.num()).abs();
-                BigDecimal scale = a.num().abs().max(b.num().abs());
+                BigDecimal diff = a.decimalValue().subtract(b.decimalValue()).abs();
+                BigDecimal scale = a.decimalValue().abs().max(b.decimalValue().abs());
                 yield diff.compareTo(scale.multiply(CHECK_TOLERANCE)) <= 0
                         || diff.compareTo(CHECK_TOLERANCE) <= 0;
             }
             case BOOLEAN -> a.bool() == b.bool();
             case STRING, ERROR -> a.str().equals(b.str());
             case EMPTY -> true;
+            case RANGE -> false;
         };
     }
 
@@ -789,6 +798,9 @@ public final class XlsxCookbookWorkbook {
         String ref = cellEl.getAttribute("r");
         if (ref.isEmpty()) {
             return null;
+        }
+        if (XlsxMoneyMetadata.hasMoney(cellEl)) {
+            moneyCells.add(cellKey(sheetName, ref));
         }
         String t = cellEl.getAttribute("t");
         String sAttr = cellEl.getAttribute("s");
@@ -823,7 +835,8 @@ public final class XlsxCookbookWorkbook {
         BigDecimal num = XlsxCookbookFormula.normalize(new BigDecimal(vText.trim()));
         String fmtCode = resolveFormatCode(sAttr);
         int numFmtId = resolveNumFmtId(sAttr);
-        if (!explicitNumericCells.contains(cellKey(sheetName, ref)) && isDateFormat(numFmtId, fmtCode)) {
+        if (!moneyCells.contains(cellKey(sheetName, ref)) && !explicitNumericCells.contains(cellKey(sheetName, ref))
+                && isDateFormat(numFmtId, fmtCode)) {
             LocalDate date = serialToLocalDate(num, date1904);
             return new Cell(ref, "date", GbDateTime.date(date, GbDateTime.Precision.DAY), formula, num, fmtCode);
         }

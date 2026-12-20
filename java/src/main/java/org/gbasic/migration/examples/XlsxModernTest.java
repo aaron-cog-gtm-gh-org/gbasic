@@ -34,7 +34,7 @@ public final class XlsxModernTest {
             String label = (labelCell == null || labelCell.value() == GbPrint.Missing.UNKNOWN)
                     ? ""
                     : GbPrint.format(labelCell.value());
-            GbPrint.print("  " + label + " = " + GbPrint.format(wb.evaluate(sheet, c.ref())));
+            GbPrint.print("  " + label + " = " + wb.formatEvaluation(sheet, c.ref()));
         }
 
         GbPrint.print("");

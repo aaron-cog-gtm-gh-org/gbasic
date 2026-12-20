@@ -1,8 +1,10 @@
 package org.gbasic.migration.runtime;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -18,32 +20,51 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class XlsxWorkbookTest {
 
     @Test
-    void formulaEngineCoversOperatorsAndBuiltins() {
-        XlsxCookbookFormula.EvalOutcome add = XlsxCookbookFormula.evaluate("=1+2*3", "S", (sh, r) -> XlsxCookbookFormula.Val.EMPTY);
-        assertFalse(add.unsupported());
-        assertEquals(new BigDecimal("7"), add.value().num());
+    void generalFormattedMoneyAndDerivedExpressionsStayMarkedAfterReopening(@TempDir Path tmp) {
+        var workbook = XlsxCookbookWorkbook.open("examples/fixtures/xlsx/basic.xlsx");
+        workbook.set("Ledger", "C2", Money.of("USD", "4000000000000.000004"));
+        workbook.set("Ledger", "C3", new BigDecimal("4000000000000.000004"));
+        Path saved = tmp.resolve("general-money.xlsx");
+        workbook.save(saved);
+        for (var book : List.of(workbook, XlsxCookbookWorkbook.open(saved))) {
+            for (String formula : List.of("C2^0.5", "(C2+0)^0.5", "SUM(C2:C2)^0.5",
+                    "EXP(ABS(C2))", "POWER(VALUE(C2&\"\"),0.5)")) {
+                assertEquals("#VALUE!", book.evaluateFormula("Ledger", formula).value().str(), formula);
+            }
+            assertEquals(new BigDecimal("0.000004"),
+                    book.evaluateFormula("Ledger", "C2^1-4000000000000").value().decimalValue());
+            assertEquals(new BigDecimal("2000000"),
+                    book.evaluateFormula("Ledger", "C3^0.5").value().toExactValue());
+        }
+    }
 
-        XlsxCookbookFormula.EvalOutcome cmp = XlsxCookbookFormula.evaluate("10<>5", "S", (sh, r) -> XlsxCookbookFormula.Val.EMPTY);
+    @Test
+    void formulaEngineCoversOperatorsAndBuiltins() {
+        XlsxFormulaEngine.EvalOutcome add = XlsxCookbookFormula.evaluate("=1+2*3", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY);
+        assertFalse(add.unsupported());
+        assertEquals(new BigDecimal("7"), add.value().decimalValue());
+
+        XlsxFormulaEngine.EvalOutcome cmp = XlsxCookbookFormula.evaluate("10<>5", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY);
         assertEquals(true, cmp.value().bool());
 
-        XlsxCookbookFormula.EvalOutcome logic = XlsxCookbookFormula.evaluate(
-                "AND(OR(FALSE, TRUE), NOT(FALSE))", "S", (sh, r) -> XlsxCookbookFormula.Val.EMPTY);
+        XlsxFormulaEngine.EvalOutcome logic = XlsxCookbookFormula.evaluate(
+                "AND(OR(FALSE, TRUE), NOT(FALSE))", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY);
         assertEquals(true, logic.value().bool());
 
-        XlsxCookbookFormula.EvalOutcome math = XlsxCookbookFormula.evaluate(
-                "ABS(-4.2) + INT(3.9) + LEN(\"hello\")", "S", (sh, r) -> XlsxCookbookFormula.Val.EMPTY);
-        assertEquals(new BigDecimal("12.2"), math.value().num());
+        XlsxFormulaEngine.EvalOutcome math = XlsxCookbookFormula.evaluate(
+                "ABS(-4.2) + INT(3.9) + LEN(\"hello\")", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY);
+        assertEquals(new BigDecimal("12.2"), math.value().decimalValue());
 
-        XlsxCookbookFormula.EvalOutcome err = XlsxCookbookFormula.evaluate(
-                "ISERROR(1/0)", "S", (sh, r) -> XlsxCookbookFormula.Val.EMPTY);
+        XlsxFormulaEngine.EvalOutcome err = XlsxCookbookFormula.evaluate(
+                "ISERROR(1/0)", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY);
         assertEquals(true, err.value().bool());
 
-        XlsxCookbookFormula.EvalOutcome blank = XlsxCookbookFormula.evaluate(
-                "ISBLANK(Z99)", "S", (sh, r) -> XlsxCookbookFormula.Val.EMPTY);
+        XlsxFormulaEngine.EvalOutcome blank = XlsxCookbookFormula.evaluate(
+                "ISBLANK(Z99)", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY);
         assertEquals(true, blank.value().bool());
 
-        XlsxCookbookFormula.EvalOutcome unsup = XlsxCookbookFormula.evaluate(
-                "_xll.CUSTOM_FN(1)", "S", (sh, r) -> XlsxCookbookFormula.Val.EMPTY);
+        XlsxFormulaEngine.EvalOutcome unsup = XlsxCookbookFormula.evaluate(
+                "_xll.CUSTOM_FN(1)", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY);
         assertTrue(unsup.unsupported());
         assertEquals("_XLL.CUSTOM_FN", unsup.blockedBy());
 
@@ -52,20 +73,20 @@ class XlsxWorkbookTest {
         assertTrue(XlsxCookbookFormula.isVolatileFormula("RAND()"));
         assertFalse(XlsxCookbookFormula.isVolatileFormula("\"NOW()\""));
 
-        XlsxCookbookFormula.EvalOutcome extra = XlsxCookbookFormula.evaluate(
+        XlsxFormulaEngine.EvalOutcome extra = XlsxCookbookFormula.evaluate(
                 "COUNTA(A1:A2, \"a\"\"b\") + (+1e1) - 1", "S",
-                (sh, r) -> "A1".equals(r) ? XlsxCookbookFormula.Val.num(5) : XlsxCookbookFormula.Val.str("hi"));
-        assertEquals(new BigDecimal("12"), extra.value().num());
+                (sh, r) -> "A1".equals(r) ? XlsxFormulaEngine.Val.ofNum(5) : XlsxFormulaEngine.Val.ofStr("hi"));
+        assertEquals(new BigDecimal("12"), extra.value().decimalValue());
 
-        assertEquals(true, XlsxCookbookFormula.evaluate("1<=1", "S", (sh, r) -> XlsxCookbookFormula.Val.EMPTY).value().bool());
-        assertEquals(true, XlsxCookbookFormula.evaluate("2>=2", "S", (sh, r) -> XlsxCookbookFormula.Val.EMPTY).value().bool());
-        assertEquals(true, XlsxCookbookFormula.evaluate("1<2", "S", (sh, r) -> XlsxCookbookFormula.Val.EMPTY).value().bool());
-        assertEquals(true, XlsxCookbookFormula.evaluate("\"a\"=\"A\"", "S", (sh, r) -> XlsxCookbookFormula.Val.EMPTY).value().bool());
+        assertEquals(true, XlsxCookbookFormula.evaluate("1<=1", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().bool());
+        assertEquals(true, XlsxCookbookFormula.evaluate("2>=2", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().bool());
+        assertEquals(true, XlsxCookbookFormula.evaluate("1<2", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().bool());
+        assertEquals(true, XlsxCookbookFormula.evaluate("\"a\"=\"A\"", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().bool());
         assertEquals(new BigDecimal("10"), XlsxCookbookFormula.evaluate("SUM(Sheet2!A1:A2)", "S",
-                (sh, r) -> "Sheet2".equals(sh) ? XlsxCookbookFormula.Val.num(5) : XlsxCookbookFormula.Val.EMPTY).value().num());
+                (sh, r) -> "Sheet2".equals(sh) ? XlsxFormulaEngine.Val.ofNum(5) : XlsxFormulaEngine.Val.EMPTY).value().decimalValue());
         assertEquals("second", XlsxCookbookFormula.evaluate("'Notes & Refs'!A1", "S",
-                (sh, r) -> "Notes & Refs".equals(sh) ? XlsxCookbookFormula.Val.str("second") : XlsxCookbookFormula.Val.EMPTY).value().str());
-        assertEquals("#DIV/0!", XlsxCookbookFormula.evaluate("#DIV/0! + 1", "S", (sh, r) -> XlsxCookbookFormula.Val.EMPTY).value().str());
+                (sh, r) -> "Notes & Refs".equals(sh) ? XlsxFormulaEngine.Val.ofStr("second") : XlsxFormulaEngine.Val.EMPTY).value().str());
+        assertEquals("#DIV/0!", XlsxCookbookFormula.evaluate("#DIV/0! + 1", "S", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().str());
 
         assertFalse(XlsxCookbookFormula.extractDependencies("'Notes & Refs'!A1:A2 + Sheet2!B1", "S").isEmpty());
     }
@@ -78,40 +99,40 @@ class XlsxWorkbookTest {
         }
         assertNotEquals(1.0d, doubleSum);
 
-        XlsxCookbookFormula.EvalOutcome tenDimes = XlsxCookbookFormula.evaluate(
-                "SUM(A1:A10)", "Ledger", (sh, r) -> XlsxCookbookFormula.Val.num(new BigDecimal("0.10")));
-        assertEquals(BigDecimal.ONE, tenDimes.value().num());
+        XlsxFormulaEngine.EvalOutcome tenDimes = XlsxCookbookFormula.evaluate(
+                "SUM(A1:A10)", "Ledger", (sh, r) -> XlsxFormulaEngine.Val.ofDec(new BigDecimal("0.10")));
+        assertEquals(BigDecimal.ONE, tenDimes.value().decimalValue());
 
-        XlsxCookbookFormula.EvalOutcome hundredCents = XlsxCookbookFormula.evaluate(
-                "SUM(A1:A100)", "Ledger", (sh, r) -> XlsxCookbookFormula.Val.num(new BigDecimal("0.01")));
-        assertEquals(BigDecimal.ONE, hundredCents.value().num());
+        XlsxFormulaEngine.EvalOutcome hundredCents = XlsxCookbookFormula.evaluate(
+                "SUM(A1:A100)", "Ledger", (sh, r) -> XlsxFormulaEngine.Val.ofDec(new BigDecimal("0.01")));
+        assertEquals(BigDecimal.ONE, hundredCents.value().decimalValue());
     }
 
     @Test
     void exponentiationIsExactForIntegerExponentsAndRefusesDoubleFallbackOnMoneyCells() {
         BigDecimal balance = new BigDecimal("4000000000000.000004");
-        XlsxCookbookFormula.Val moneyCell = XlsxCookbookFormula.Val.num(balance, true);
+        XlsxFormulaEngine.Val moneyCell = XlsxFormulaEngine.Val.ofDec(balance, true);
 
-        XlsxCookbookFormula.EvalOutcome reciprocalViaPow = XlsxCookbookFormula.evaluate(
-                "B2^-1", "Ledger", (sh, r) -> "B2".equals(r) ? moneyCell : XlsxCookbookFormula.Val.EMPTY);
-        XlsxCookbookFormula.EvalOutcome reciprocalViaDiv = XlsxCookbookFormula.evaluate(
-                "1/B2", "Ledger", (sh, r) -> "B2".equals(r) ? moneyCell : XlsxCookbookFormula.Val.EMPTY);
+        XlsxFormulaEngine.EvalOutcome reciprocalViaPow = XlsxCookbookFormula.evaluate(
+                "B2^-1", "Ledger", (sh, r) -> "B2".equals(r) ? moneyCell : XlsxFormulaEngine.Val.EMPTY);
+        XlsxFormulaEngine.EvalOutcome reciprocalViaDiv = XlsxCookbookFormula.evaluate(
+                "1/B2", "Ledger", (sh, r) -> "B2".equals(r) ? moneyCell : XlsxFormulaEngine.Val.EMPTY);
 
         BigDecimal expected = new BigDecimal("2.4999999999999999975E-13");
-        assertEquals(expected, reciprocalViaDiv.value().num());
-        assertEquals(expected, reciprocalViaPow.value().num());
+        assertEquals(expected, reciprocalViaDiv.value().decimalValue());
+        assertEquals(expected, reciprocalViaPow.value().decimalValue());
         // Control: double pow collapses the low-order digits to 2.5E-13
         assertNotEquals(expected, BigDecimal.valueOf(Math.pow(balance.doubleValue(), -1.0)));
 
         // Positive and negative integer exponents stay exact in BigDecimal
         assertEquals(new BigDecimal("10010.0025"),
-                XlsxCookbookFormula.evaluate("100.05^2", "Ledger", (sh, r) -> XlsxCookbookFormula.Val.EMPTY).value().num());
+                XlsxCookbookFormula.evaluate("100.05^2", "Ledger", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().decimalValue());
         assertEquals(new BigDecimal("0.25"),
-                XlsxCookbookFormula.evaluate("2^-2", "Ledger", (sh, r) -> XlsxCookbookFormula.Val.EMPTY).value().num());
+                XlsxCookbookFormula.evaluate("2^-2", "Ledger", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().decimalValue());
         assertEquals(BigDecimal.ONE,
-                XlsxCookbookFormula.evaluate("B2^0", "Ledger", (sh, r) -> moneyCell).value().num());
+                XlsxCookbookFormula.evaluate("B2^0", "Ledger", (sh, r) -> moneyCell).value().decimalValue());
         assertEquals("#DIV/0!",
-                XlsxCookbookFormula.evaluate("0^-1", "Ledger", (sh, r) -> XlsxCookbookFormula.Val.EMPTY).value().str());
+                XlsxCookbookFormula.evaluate("0^-1", "Ledger", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().str());
 
         // Non-integer exponents: refused on money-backed cells and derived expressions,
         // double fallback allowed on non-money values
@@ -145,17 +166,17 @@ class XlsxWorkbookTest {
                 XlsxCookbookFormula.evaluate("(B2^1)^0.5", "Ledger", (sh, r) -> moneyCell).value().str());
 
         assertEquals(new BigDecimal("2"),
-                XlsxCookbookFormula.evaluate("4^0.5", "Ledger", (sh, r) -> XlsxCookbookFormula.Val.EMPTY).value().num());
+                XlsxCookbookFormula.evaluate("4^0.5", "Ledger", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().decimalValue());
         assertEquals(new BigDecimal("2"),
-                XlsxCookbookFormula.evaluate("(4+0)^0.5", "Ledger", (sh, r) -> XlsxCookbookFormula.Val.EMPTY).value().num());
+                XlsxCookbookFormula.evaluate("(4+0)^0.5", "Ledger", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().decimalValue());
         assertEquals(new BigDecimal("2"),
-                XlsxCookbookFormula.evaluate("SUM(4)^0.5", "Ledger", (sh, r) -> XlsxCookbookFormula.Val.EMPTY).value().num());
+                XlsxCookbookFormula.evaluate("SUM(4)^0.5", "Ledger", (sh, r) -> XlsxFormulaEngine.Val.EMPTY).value().decimalValue());
 
         // End-to-end through XlsxCookbookWorkbook with currency-formatted Ledger!B2
         XlsxCookbookWorkbook wb = XlsxCookbookWorkbook.open("examples/fixtures/xlsx/basic.xlsx");
         wb.set("Ledger", "B2", Money.of("USD", "4000000000000.000004"));
         assertEquals(balance, wb.cell("Ledger", "B2").value());
-        assertEquals(expected, wb.evaluateFormula("Ledger", "B2^-1").value().num());
+        assertEquals(expected, wb.evaluateFormula("Ledger", "B2^-1").value().decimalValue());
         assertEquals("#VALUE!", wb.evaluateFormula("Ledger", "B2^0.5").value().str());
     }
 
@@ -245,19 +266,19 @@ class XlsxWorkbookTest {
 
             for (Case tc : cases) {
                 String formula = tc.exprTemplate().replace("{R}", target.ref());
-                XlsxCookbookFormula.EvalOutcome moneyOut = wbMoney.evaluateFormula(target.sheet(), formula);
-                XlsxCookbookFormula.EvalOutcome controlOut = wbControl.evaluateFormula(target.sheet(), formula);
+                XlsxFormulaEngine.EvalOutcome moneyOut = wbMoney.evaluateFormula(target.sheet(), formula);
+                XlsxFormulaEngine.EvalOutcome controlOut = wbControl.evaluateFormula(target.sheet(), formula);
                 String desc = target.label() + " (" + target.sheet() + "!" + target.ref() + "): " + formula;
 
                 assertFalse(moneyOut.unsupported(), desc);
                 assertFalse(controlOut.unsupported(), desc);
                 if (tc.expectMoneyRefusal()) {
-                    assertEquals(XlsxCookbookFormula.Kind.ERROR, moneyOut.value().kind(), desc);
+                    assertEquals(XlsxFormulaEngine.ValKind.ERROR, moneyOut.value().kind(), desc);
                     assertEquals("#VALUE!", moneyOut.value().str(), desc);
-                    assertEquals(XlsxCookbookFormula.Kind.NUMBER, controlOut.value().kind(), desc);
+                    assertEquals(XlsxFormulaEngine.ValKind.NUMBER, controlOut.value().kind(), desc);
                 } else {
                     assertEquals(controlOut.value().kind(), moneyOut.value().kind(), desc);
-                    assertEquals(controlOut.value().toJavaValue(), moneyOut.value().toJavaValue(), desc);
+                    assertEquals(controlOut.value().toExactValue(), moneyOut.value().toExactValue(), desc);
                 }
             }
         }

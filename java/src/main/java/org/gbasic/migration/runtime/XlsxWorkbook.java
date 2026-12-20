@@ -70,10 +70,29 @@ public final class XlsxWorkbook {
     private final List<String> strings;
     private final Map<String, Sheet> sheets = new LinkedHashMap<>();
     private final Set<Sheet> dirty = new LinkedHashSet<>();
+    private final Set<String> currencyStyles = new LinkedHashSet<>();
 
     private XlsxWorkbook(Map<String, byte[]> parts) {
         this.parts = parts;
         strings = loadStrings(parts.get("xl/sharedStrings.xml"));
+        Document styles = metadata(parts.get("xl/styles.xml"));
+        if (styles != null) {
+            var formats = new HashMap<String, String>();
+            for (Element format : descendants(styles, "numFmt")) {
+                formats.put(format.getAttribute("numFmtId"), format.getAttribute("formatCode"));
+            }
+            Element cellXfs = child(styles.getDocumentElement(), "cellXfs");
+            if (cellXfs != null) {
+                int index = 0;
+                for (Element xf : descendants(cellXfs, "xf")) {
+                    String id = xf.getAttribute("numFmtId");
+                    if (XlsxFormatUtil.isCurrencyFormat(formats.get(id)) || XlsxFormatUtil.isBuiltinCurrency(id)) {
+                        currencyStyles.add(Integer.toString(index));
+                    }
+                    index++;
+                }
+            }
+        }
         Document workbook = metadata(parts.get("xl/workbook.xml"));
         if (workbook == null) return;
         Document relationships = metadata(parts.get("xl/_rels/workbook.xml.rels"));
@@ -315,6 +334,7 @@ public final class XlsxWorkbook {
         Element node = entry.xml;
         for (Node child; (child = node.getFirstChild()) != null;) node.removeChild(child);
         writeValue(node, value instanceof Money money ? money.amount() : value, false);
+        XlsxMoneyMetadata.write(node, value instanceof Money && !currencyStyles.contains(node.getAttribute("s")));
         dirty.add(tab);
     }
 
@@ -333,6 +353,7 @@ public final class XlsxWorkbook {
         }
         for (Node old; (old = cell.getFirstChild()) != null;) cell.removeChild(old);
         cell.removeAttribute("t");
+        XlsxMoneyMetadata.write(cell, false);
         Element node = element(cell, "f");
         node.setTextContent(formula);
         cell.appendChild(node);
@@ -445,19 +466,29 @@ public final class XlsxWorkbook {
         Sheet tab = findSheet(owner);
         if (tab == null) throw XlsxFormula.failure("#REF!");
         loadSheet(tab);
-        return formulaValue(cached(tab.entries.get(ref.name())));
+        return formulaValue(tab.entries.get(ref.name()));
     }
 
-    private static Object formulaValue(Object cached) {
-        if (cached instanceof CachedError error) throw XlsxFormula.failure(error.message);
-        return cached;
+    private Object formulaValue(Entry entry) {
+        Object cached = cached(entry);
+        if (cached instanceof CachedError error) return XlsxFormulaEngine.Val.ofErr(error.message);
+        boolean money = entry != null && (XlsxMoneyMetadata.hasMoney(entry.xml)
+                || (cached instanceof BigDecimal && currencyStyles.contains(entry.xml.getAttribute("s"))));
+        return XlsxFormulaEngine.Val.fromObject(cached).withMoney(money);
+    }
+
+    private static Object plain(Object result) {
+        if (!(result instanceof XlsxFormulaEngine.Val value)) return result;
+        if (value.kind() == XlsxFormulaEngine.ValKind.NUMBER) return value.dec().stripTrailingZeros();
+        Object exact = value.toExactValue();
+        return exact == GbPrint.Missing.UNKNOWN ? null : exact;
     }
 
     public Object evaluate(String sheet, String ref) {
         Cell cell = cell(sheet, ref);
         if (cell.formula == null) return cell.value;
         try {
-            return XlsxFormula.evaluate(cell.formula, sheet, this::readCached);
+            return plain(XlsxFormula.evaluate(cell.formula, sheet, this::readCached));
         } catch (XlsxFormula.Failure failure) {
             return failure.getMessage();
         }
@@ -473,7 +504,7 @@ public final class XlsxWorkbook {
             Object computed;
             String blocked = "";
             try {
-                computed = XlsxFormula.evaluate(entry.formula, sheet, this::readCached);
+                computed = plain(XlsxFormula.evaluate(entry.formula, sheet, this::readCached));
             } catch (XlsxFormula.Failure error) {
                 computed = new CachedError(error.getMessage());
                 blocked = error.blockedBy;
@@ -544,10 +575,16 @@ public final class XlsxWorkbook {
             for (var item : results.entrySet()) {
                 Key key = item.getKey();
                 Entry entry = key.sheet.entries.get(key.ref);
-                if (recalcDiffers(cached(entry), item.getValue())) {
-                    writeValue(entry.xml, item.getValue(), true);
+                Object stored = plain(item.getValue());
+                boolean money = item.getValue() instanceof XlsxFormulaEngine.Val value && value.money();
+                boolean changedValue = recalcDiffers(cached(entry), stored);
+                boolean marker = money && (!(stored instanceof BigDecimal)
+                        || !currencyStyles.contains(entry.xml.getAttribute("s")));
+                if (changedValue || marker != XlsxMoneyMetadata.hasMoney(entry.xml)) {
+                    writeValue(entry.xml, stored, true);
+                    XlsxMoneyMetadata.write(entry.xml, marker);
                     dirty.add(key.sheet);
-                    changed++;
+                    if (changedValue) changed++;
                 }
             }
             return new Recalc(results.size() + unsupported.size() - refusedArrays, changed, circular.size(),
@@ -557,15 +594,15 @@ public final class XlsxWorkbook {
         private Object calculate(Key key) {
             Entry entry = key.sheet.entries.get(key.ref);
             if (results.containsKey(key)) return results.get(key);
-            if (circular.contains(key) || unsupported.contains(key)) return cached(entry);
+            if (circular.contains(key) || unsupported.contains(key)) return formulaValue(entry);
             if ("array".equals(child(entry.xml, "f").getAttribute("t"))) {
                 unsupported.add(key);
                 refusedArrays++;
-                return cached(entry);
+                return formulaValue(entry);
             }
             if (!active.add(key)) {
                 circular.addAll(active);
-                return cached(entry);
+                return formulaValue(entry);
             }
             Object result;
             try {
@@ -577,7 +614,7 @@ public final class XlsxWorkbook {
             } finally {
                 active.remove(key);
             }
-            if (circular.contains(key) || unsupported.contains(key)) return cached(entry);
+            if (circular.contains(key) || unsupported.contains(key)) return formulaValue(entry);
             results.put(key, result);
             return result;
         }
@@ -592,9 +629,10 @@ public final class XlsxWorkbook {
                 Key key = new Key(tab, name);
                 Object value = calculate(key);
                 if (circular.contains(key)) circular.addAll(active);
-                return formulaValue(value);
+                if (value instanceof CachedError error) throw XlsxFormula.failure(error.message);
+                return value;
             }
-            return formulaValue(cached(entry));
+            return formulaValue(entry);
         }
     }
 

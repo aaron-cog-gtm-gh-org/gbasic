@@ -3,7 +3,6 @@ package org.gbasic.migration.runtime;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.Locale;
 
 final class XlsxFormatUtil {
     enum FormatClass {
@@ -179,6 +178,9 @@ final class XlsxFormatUtil {
                     j++;
                 }
                 String literal = code.substring(i + 1, j).trim();
+                if (literal.length() == 1 && "$€£¥¤".contains(literal)) {
+                    return true;
+                }
                 if (literal.length() >= 2 && literal.length() <= 6) {
                     boolean allUpper = true;
                     for (int k = 0; k < literal.length(); k++) {
@@ -213,8 +215,18 @@ final class XlsxFormatUtil {
         return false;
     }
 
-    static LocalDate serialToLocalDate(double serial, boolean date1904) {
-        long days = (long) Math.floor(serial);
+    static boolean isBuiltinCurrency(String formatId) {
+        return switch (formatId) {
+            case "5", "6", "7", "8", "42", "44" -> true;
+            default -> false;
+        };
+    }
+
+    static LocalDate serialToLocalDate(BigDecimal serial, boolean date1904) {
+        return serialToLocalDate(serial.setScale(0, java.math.RoundingMode.FLOOR).longValueExact(), date1904);
+    }
+
+    private static LocalDate serialToLocalDate(long days, boolean date1904) {
         if (date1904) {
             if (days < 0) {
                 return null;
@@ -287,14 +299,10 @@ final class XlsxFormatUtil {
         return norm;
     }
 
-    static boolean numDiffers15(double a, double b) {
-        return !String.format(Locale.ROOT, "%.15g", a).equals(String.format(Locale.ROOT, "%.15g", b));
-    }
-
-    static boolean checkNumAgrees(double a, double b) {
-        double diff = Math.abs(a - b);
-        double scale = Math.max(Math.abs(a), Math.abs(b));
-        return diff <= (scale > 0.0 ? scale * 1e-9 : 0.0) || diff <= 1e-9;
+    static boolean checkNumAgrees(BigDecimal a, BigDecimal b) {
+        BigDecimal tolerance = new BigDecimal("1e-9");
+        BigDecimal scale = a.abs().max(b.abs()).max(BigDecimal.ONE);
+        return a.subtract(b).abs().compareTo(scale.multiply(tolerance)) <= 0;
     }
 
     static int[] parseCellRef(String ref) {

@@ -258,7 +258,9 @@ class XlsxWorkbooksBatchTest {
         assertEquals(-5L, wb.evaluate("Edge", "B5"));
         assertEquals(11L, wb.evaluate("Edge", "B6"));
         assertEquals("ABcd", wb.evaluate("Edge", "B7"));
-        assertEquals(166.0 / 365.0, (Double) wb.evaluate("Edge", "B8"), 1e-12);
+        assertEquals(166.0 / 365.0, ((Number) wb.evaluate("Edge", "B8")).doubleValue(), 1e-12);
+        assertEquals(BigDecimal.valueOf(166).divide(BigDecimal.valueOf(365), MathContext.DECIMAL128),
+                wb.evaluate("Edge", "B8"));
         assertEquals(3L, wb.evaluate("Edge", "B9"));
         assertEquals(2.75, wb.evaluate("Edge", "B10"));
         assertEquals(10L, wb.evaluate("Edge", "B11"));
@@ -313,9 +315,12 @@ class XlsxWorkbooksBatchTest {
         wb.setFormula("Pow", "C8", "(B2 + 0)^0.5");
         wb.setFormula("Pow", "C9", "SUM(B2:B2)^0.5");
         wb.setFormula("Pow", "C10", "4^0.5");
+        wb.setFormula("Pow", "C11", "SUM(B2:B2)+0");
+        wb.setFormula("Pow", "C12", "EXP(ABS(C11))");
 
         Object expectedDiff = wb.evaluate("Pow", "C1");
         assertEquals(0.000004, ((Number) expectedDiff).doubleValue());
+        assertEquals(new BigDecimal("0.000004"), expectedDiff);
         assertEquals(expectedDiff, wb.evaluate("Pow", "C2"));
         assertEquals(expectedDiff, wb.evaluate("Pow", "C3"));
         assertEquals(expectedDiff, wb.evaluate("Pow", "C4"));
@@ -336,6 +341,7 @@ class XlsxWorkbooksBatchTest {
         assertEquals("#VALUE!", reopened.evaluate("Pow", "C7"));
         assertEquals("#VALUE!", reopened.evaluate("Pow", "C8"));
         assertEquals("#VALUE!", reopened.evaluate("Pow", "C9"));
+        assertEquals("#VALUE!", reopened.evaluate("Pow", "C12"));
     }
 
     @Test
@@ -350,6 +356,7 @@ class XlsxWorkbooksBatchTest {
         wb.set("Audit", "A3", "k2");
         wb.set("Audit", "B2", Money.of("USD", b2.toPlainString()));
         wb.set("Audit", "B3", Money.of("USD", b3.toPlainString()));
+        wb.set("Audit", "B4", Money.of("USD", "3999999999999.999999"));
 
         List<Object[]> cases = List.of(
                 new Object[]{"B2 + 0", b2},
@@ -358,6 +365,8 @@ class XlsxWorkbooksBatchTest {
                 new Object[]{"B2 / 2 - 2000000000000", b2.divide(BigDecimal.valueOf(2)).subtract(base.divide(BigDecimal.valueOf(2)))},
                 new Object[]{"1 / B2", BigDecimal.ONE.divide(b2, mc)},
                 new Object[]{"B2^-1", BigDecimal.ONE.divide(b2, mc)},
+                new Object[]{"DAYS(B4,4000000000000)", BigDecimal.valueOf(-1)},
+                new Object[]{"ROUND(1.234,1+B4/4000000000000)", new BigDecimal("1.2")},
                 new Object[]{"B2^1", b2},
                 new Object[]{"B2^1 - 4000000000000", b2.subtract(base)},
                 new Object[]{"+B2 - 4000000000000", b2.subtract(base)},
