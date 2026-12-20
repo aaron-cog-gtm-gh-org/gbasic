@@ -86,7 +86,8 @@ public final class Lending {
                             + " or \"interest_principal_fees\"");
         }
         Object dayCount = index(specObj, "day_count", 75, 61);
-        Finance.yearFraction(PROBE_A, PROBE_B, dayCount);
+        GbOps.libraryCall("lending", "loan", site(75, 9),
+                () -> Finance.yearFraction(PROBE_A, PROBE_B, dayCount));
         Object periods = GbNumber.integer(12);
         Object suppliedPeriods = index(specObj, "periods_per_year", 76, 35);
         if (suppliedPeriods != UNKNOWN) {
@@ -367,9 +368,11 @@ public final class Lending {
         }
         List<Accounting.Entry> out = new ArrayList<>();
         Object opened = GbOps.field(l, "opened", site(364, 48), site(364, 9));
-        out.add(Accounting.entry(chart, opened, "Loan advance", List.of(
+        var advanceLines = List.of(
                 debitLine(index(accounts, "receivable", 365, 37), dot(l, "principal", 365, 62)),
-                creditLine(index(accounts, "cash", 366, 38), dot(l, "principal", 366, 57)))));
+                creditLine(index(accounts, "cash", 366, 38), dot(l, "principal", 366, 57)));
+        out.add(GbOps.libraryCall("lending", "entries", site(364, 9),
+                () -> Accounting.entry(chart, opened, "Loan advance", advanceLines)));
         Object prevPrincipal = math(MULTIPLY, dot(l, "principal", 377, 39), ZERO, 377, 50);
         Object prevInterest = math(MULTIPLY, dot(l, "principal", 378, 38), ZERO, 378, 49);
         Object prevFees = math(MULTIPLY, dot(l, "principal", 379, 34), ZERO, 379, 45);
@@ -390,7 +393,9 @@ public final class Lending {
                         math(SUBTRACT, dot(now, "paid_interest", 390, 36), prevInterest, 390, 51), 395, 396);
                 addCredit(lines, accounts, "fee_income",
                         math(SUBTRACT, dot(now, "paid_fees", 391, 31), prevFees, 391, 42), 398, 399);
-                out.add(Accounting.entry(chart, index(e, "on", 401, 56), "Payment received", lines));
+                Object on = index(e, "on", 401, 56);
+                out.add(GbOps.libraryCall("lending", "entries", site(401, 17),
+                        () -> Accounting.entry(chart, on, "Payment received", lines)));
             }
             prevPrincipal = dot(now, "paid_principal", 403, 45);
             prevInterest = dot(now, "paid_interest", 404, 44);

@@ -11,6 +11,7 @@ public final class GbRuntimeException extends IllegalArgumentException {
     private final int line;
     private final int column;
     private final List<Frame> frames = new ArrayList<>();
+    private Frame callerFrame;
 
     public GbRuntimeException(int code, String message) {
         super(message);
@@ -43,18 +44,18 @@ public final class GbRuntimeException extends IllegalArgumentException {
     }
 
     public GbRuntimeException addCallerFrame(Frame frame) {
-        if (!frames.isEmpty()) addFrame(frame);
+        callerFrame = frame;
         return this;
     }
 
     public String diagnostic() {
         var diagnostic = new StringBuilder("runtime error at ").append(source).append(':')
                 .append(line).append(':').append(column).append(": ").append(getMessage());
+        int headerLength = diagnostic.length();
         String lastLibrary = null;
         for (var frame : frames) {
             if (frame.library() == null) {
-                diagnostic.append("\n  in ").append(frame.name()).append("  ").append(frame.source())
-                        .append(':').append(frame.line()).append(':').append(frame.column());
+                appendCall(diagnostic, frame);
                 lastLibrary = null;
             } else {
                 if (!frame.source().equals(source) && !frame.library().equals(lastLibrary))
@@ -62,7 +63,13 @@ public final class GbRuntimeException extends IllegalArgumentException {
                 lastLibrary = frame.library();
             }
         }
+        if (callerFrame != null && diagnostic.length() > headerLength) appendCall(diagnostic, callerFrame);
         return diagnostic.toString();
+    }
+
+    private static void appendCall(StringBuilder diagnostic, Frame frame) {
+        diagnostic.append("\n  in ").append(frame.name()).append("  ").append(frame.source())
+                .append(':').append(frame.line()).append(':').append(frame.column());
     }
 
     public static void requireArity(String function, int expected, int supplied) {

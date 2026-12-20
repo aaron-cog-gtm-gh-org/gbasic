@@ -1,6 +1,7 @@
 package org.gbasic.migration.stdlib;
 
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbOps;
 import org.gbasic.migration.runtime.GbRuntimeException;
 
 import java.io.IOException;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
@@ -25,6 +27,12 @@ import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 public final class Finio {
     private static final byte[] EMPTY = new byte[0];
     private Finio() {}
+
+    private static <T> T dispatch(String function, int line, int column, Supplier<T> call) {
+        return GbOps.libraryCall("finio", function, site(line, column), call);
+    }
+
+    private static GbOps.Site site(int line, int column) { return new GbOps.Site("stdlib/finio.bas", line, column); }
 
     public record Raw(byte[] bytes) {
         public Raw { bytes = bytes.clone(); }
@@ -91,10 +99,15 @@ public final class Finio {
     }
 
     public static Raw sourceText(Source source) { return source.text; }
+
+    public static Object sourceText(Object source) {
+        return source instanceof Source typed ? sourceText(typed) : GbOps.field(source, "text", site(168, 15), site(168, 5));
+    }
+
     public record Field(String concept, int offset, int length) {}
 
     public static List<Field> layout(List<Field> fields) {
-        if (fields.isEmpty()) throw new IllegalArgumentException("finio.layout expects at least one field");
+        if (fields.isEmpty()) throw errorAt("finio.layout expects at least one field", 182, 9);
         var seen = new ArrayList<String>();
         for (Field f : fields) {
             if (seen.contains(f.concept)) throw fail("finio.layout", "the concept '" + f.concept + "' appears twice");
@@ -107,6 +120,12 @@ public final class Finio {
 
     public static List<String> concepts(List<Field> layout) { return layout.stream().map(Field::concept).toList(); }
 
+    public static List<?> concepts(Object layout) {
+        return GbOps.iterable(layout, site(262, 5)).stream()
+                .map(field -> field instanceof Field typed ? typed.concept()
+                        : GbOps.field(field, "concept", site(263, 22), site(263, 9))).toList();
+    }
+
     public static Raw render(List<Field> layout, Map<String, ?> values) {
         String label = "finio.render";
         for (String key : values.keySet()) {
@@ -116,7 +135,7 @@ public final class Finio {
         Arrays.fill(out, (byte) ' ');
         for (Field f : layout) {
             var value = values.get(f.concept);
-            if (!values.containsKey(f.concept)) throw fail(label, "no value for '" + f.concept + "' (" + f.length + " bytes at offset " + f.offset + ")");
+            if (!values.containsKey(f.concept)) throw failAt(label, "no value for '" + f.concept + "' (" + f.length + " bytes at offset " + f.offset + ")", 241, 13);
             if (!(value instanceof String || value instanceof Raw)) {
                 throw fail(label, "'" + f.concept + "' must be text of " + f.length + " bytes; format it first");
             }
@@ -138,7 +157,7 @@ public final class Finio {
             case "spreadsheet" -> new String[]{"sheet", "row", "column"};
             case "xml" -> new String[]{"path", "occurrence"};
             case "json" -> new String[]{"json_pointer"};
-            default -> throw fail("finio.location", "'" + kind + "' is not one of " + String.join(", ", locationKinds()));
+            default -> throw failAt("finio.location", "'" + kind + "' is not one of " + String.join(", ", locationKinds()), 311, 5);
         };
         String optional = kind.equals("spreadsheet") ? " cell" : kind.equals("xml") ? " line byte_offset byte_length" : "";
         String label = "finio.location(" + kind + ")";
@@ -161,7 +180,7 @@ public final class Finio {
             case "xml" -> loc.get("path") + "[" + loc.get("occurrence") + "]"
                     + (loc.containsKey("line") ? " (line " + loc.get("line") + ")" : "");
             case "json" -> loc.get("json_pointer").toString();
-            default -> throw fail("finio.describe_location", "unknown location kind '" + k + "'");
+            default -> throw failAt("finio.describe_location", "unknown location kind '" + k + "'", 375, 5);
         };
     }
 
@@ -171,7 +190,7 @@ public final class Finio {
         Field field = layout.stream().filter(f -> f.concept.equals(concept)).findFirst()
                 .orElseThrow(() -> fail("finio", "this layout defines no concept '" + concept + "' -- it has "
                         + String.join(", ", concepts(layout))));
-        if (record < 0 || record >= src.records.size()) throw fail("finio.source_value", "no record " + record + " in this source");
+        if (record < 0 || record >= src.records.size()) throw failAt("finio.source_value", "no record " + record + " in this source", 387, 9);
         byte[] input = src.records.get(record).bytes;
         int start = Math.min(input.length, field.offset);
         int end = start + Math.min(input.length - start, field.length);
@@ -182,7 +201,7 @@ public final class Finio {
     public record SemanticValue(String concept, Object value, List<SourceValue> sources, List<?> transformations) {}
 
     public static SemanticValue semanticValue(String concept, Object value, List<SourceValue> sources, List<?> transformations) {
-        if (sources.isEmpty()) throw fail("finio.semantic_value", "a value with no source has no provenance (Axiom 2)");
+        if (sources.isEmpty()) throw failAt("finio.semantic_value", "a value with no source has no provenance (Axiom 2)", 410, 9);
         return new SemanticValue(concept, value, List.copyOf(sources), List.copyOf(transformations));
     }
 
@@ -197,7 +216,7 @@ public final class Finio {
         if (lo == hi) return new ReadField("unknown", UNKNOWN, sv.raw, null, sv);
         var body = new Raw(Arrays.copyOfRange(bytes, lo, hi));
         if (kind.equals("text")) return new ReadField("ok", body, sv.raw, null, sv);
-        if (!kind.equals("digits")) throw fail("finio.read_field", "unknown field kind '" + kind + "'");
+        if (!kind.equals("digits")) throw failAt("finio.read_field", "unknown field kind '" + kind + "'", 457, 5);
         for (int i = lo; i < hi; i++) if (bytes[i] < '0' || bytes[i] > '9') {
             return new ReadField("invalid", UNKNOWN, sv.raw,
                     "expected digits; byte " + (i - lo) + " of the trimmed field is " + Byte.toUnsignedInt(bytes[i]), sv);
@@ -218,7 +237,7 @@ public final class Finio {
     public static Map<String, Object> checkSpecificationSource(Map<String, Object> src, String label) {
         check(src, label, "source_type source_url_or_reference date_retrieved note");
         Object type = need(src, "source_type", label);
-        if (!sourceTypes().contains(type)) throw fail(label, "source_type '" + type + "' is not one of " + String.join(", ", sourceTypes()));
+        if (!sourceTypes().contains(type)) throw failAt(label, "source_type '" + type + "' is not one of " + String.join(", ", sourceTypes()), 508, 9);
         required(src, label, "source_url_or_reference date_retrieved");
         return src;
     }
@@ -304,7 +323,7 @@ public final class Finio {
     }
 
     public static Adapter adapter(Adapter adapter) {
-        if (adapter.revisions.isEmpty()) throw fail("finio.adapter", "'" + adapter.id + "' must name at least one revision");
+        if (adapter.revisions.isEmpty()) throw failAt("finio.adapter", "'" + adapter.id + "' must name at least one revision", 700, 9);
         checkRegistryEntry(adapter.registryEntry);
         return adapter;
     }
@@ -317,7 +336,7 @@ public final class Finio {
     public static Registry registry(List<Adapter> adapters) {
         var seen = new ArrayList<String>();
         for (Adapter adapter : adapters) {
-            if (seen.contains(adapter.id)) throw fail("finio.registry", "the adapter '" + adapter.id + "' is registered twice");
+            if (seen.contains(adapter.id)) throw failAt("finio.registry", "the adapter '" + adapter.id + "' is registered twice", 725, 13);
             seen.add(adapter.id);
         }
         return new Registry(adapters);
@@ -336,7 +355,7 @@ public final class Finio {
     public static Identification identify(Registry registry, Raw text) {
         var candidates = new ArrayList<Candidate>();
         for (Adapter adapter : registry.adapters) {
-            var r = adapter.recognise.apply(text);
+            var r = dispatch("identify", 757, 9, () -> adapter.recognise.apply(text));
             Object classification = r.getOrDefault("classification", UNKNOWN);
             if (!classifications().contains(classification)) throw fail("finio.identify", "adapter '" + adapter.id
                     + "' answered with classification '" + classification + "', which is not one of " + String.join(", ", classifications()));
@@ -365,7 +384,7 @@ public final class Finio {
             chosen = findAdapter(registry, (String) options.get("adapter"));
             reasons.add("the caller pinned adapter '" + chosen.id + "'");
             if (framing == UNKNOWN) {
-                var r = chosen.recognise.apply(text);
+                var r = dispatch("read_text", 819, 13, () -> chosen.recognise.apply(text));
                 framing = r.getOrDefault("framing", "lines");
                 len = r.getOrDefault("record_length", 0);
                 term = r.getOrDefault("record_terminator", "");
@@ -396,13 +415,8 @@ public final class Finio {
         Source source = openText(text, Map.of("format", chosen.id, "revision", revision, "framing", framing == UNKNOWN ? "lines" : framing,
                 "record_length", len == UNKNOWN ? 0 : len, "record_terminator", term == UNKNOWN ? "" : term,
                 "origin", options.getOrDefault("origin", "")));
-        Map<String, Object> body;
-        try {
-            body = chosen.read.apply(source, revision);
-        } catch (GbRuntimeException e) {
-            if (e.source().isEmpty()) throw e;
-            throw e.addFrame(new GbRuntimeException.Frame("read_text", "finio", "stdlib/finio.bas", 875, 5));
-        }
+        Object resolvedRevision = revision;
+        Map<String, Object> body = dispatch("read_text", 875, 5, () -> chosen.read.apply(source, resolvedRevision));
         return new Document(chosen.id, revision, classification, List.copyOf(reasons), source, body.getOrDefault("records", List.of()),
                 body.getOrDefault("entities", Map.of()), body.getOrDefault("loss", List.of()), chosen.byteFidelity);
     }
@@ -410,7 +424,8 @@ public final class Finio {
     public static Document readFile(Registry registry, Path path, Map<String, Object> options) throws ReadException {
         var merged = new LinkedHashMap<>(options);
         merged.putIfAbsent("origin", path.toString());
-        return readText(registry, new Raw(readBytes(path)), merged);
+        Raw raw = new Raw(readBytes(path));
+        return dispatch("read_file", 897, 5, () -> readText(registry, raw, merged));
     }
 
     public static class FileException extends IOException {
@@ -465,7 +480,7 @@ public final class Finio {
         var adapter = findAdapter(registry, doc.adapter);
         if (adapter.validate == null) throw fail(label, "adapter '" + doc.adapter
                 + "' declares no validator, so it cannot say whether this source conforms -- an empty issue list would claim that it does");
-        var issues = adapter.validate.apply(doc);
+        var issues = dispatch("validate", 926, 5, () -> adapter.validate.apply(doc));
         for (var issue : issues) {
             check(issue, label + " issue", "code severity message record concept expected found");
             required(issue, label + " issue", "code severity message");
@@ -482,7 +497,7 @@ public final class Finio {
         var a = findAdapter(registry, doc.adapter);
         if (a.classifyWrite == null) return Map.of("classification", "representable", "losses", List.of(), "impossible", List.of(),
                 "why", "adapter '" + doc.adapter + "' does not classify writes, so nothing is known to be lost");
-        var c = a.classifyWrite.apply(doc);
+        var c = dispatch("classify_write", 974, 5, () -> a.classifyWrite.apply(doc));
         if (!writeClassifications().contains(c.get("classification"))) throw fail("finio.classify_write", "adapter '" + doc.adapter
                 + "' answered '" + c.get("classification") + "', which is not one of " + String.join(", ", writeClassifications()));
         return c;
@@ -495,20 +510,20 @@ public final class Finio {
         String label = "finio.write_text";
         var a = findAdapter(registry, doc.adapter);
         if (a.write == null) throw fail(label, "adapter '" + doc.adapter + "' declares no writer");
-        var c = classifyWrite(registry, doc);
+        var c = dispatch("write_text", 996, 5, () -> classifyWrite(registry, doc));
         String classification = (String) c.get("classification");
         if (classification.equals("impossible")) throw fail(label, "this document CANNOT be written as " + doc.adapter + " -- "
                 + c.get("why") + ". There is no override: the target format does not carry it.");
         if (classification.equals("lossy") && !allowLossy) throw fail(label, "writing this document as " + doc.adapter
                 + " would LOSE information -- " + c.get("why") + ". Pass allow_lossy to write it anyway; the loss is reported either way.");
-        var out = a.write.apply(doc);
+        var out = dispatch("write_text", 1007, 5, () -> a.write.apply(doc));
         if (!out.containsKey("text")) throw fail(label, "adapter '" + doc.adapter + "' returned no text");
         return new Written(raw(out.get("text")), out.getOrDefault("loss", List.of()), classification, doc.adapter, doc.revision, a.byteFidelity);
     }
 
     public static Written writeFile(Registry registry, Document doc, Path path) throws FileException { return writeFile(registry, doc, path, false); }
     public static Written writeFile(Registry registry, Document doc, Path path, boolean allowLossy) throws FileException {
-        var out = writeText(registry, doc, allowLossy);
+        var out = dispatch("write_file", 1023, 5, () -> writeText(registry, doc, allowLossy));
         try {
             Files.write(path, out.text.bytes);
         } catch (IOException error) {
@@ -520,7 +535,7 @@ public final class Finio {
     public static List<String> lossKinds() { return List.of("uninterpreted", "unrepresentable", "narrowed"); }
     public static Map<String, Object> lossNote(String kind, Map<String, Object> detail) {
         String label = "finio.loss_note", optional = "record concept byte_offset byte_length raw";
-        if (!lossKinds().contains(kind)) throw fail(label, "'" + kind + "' is not one of " + String.join(", ", lossKinds()));
+        if (!lossKinds().contains(kind)) throw failAt(label, "'" + kind + "' is not one of " + String.join(", ", lossKinds()), 1042, 9);
         check(detail, label, optional + " why");
         var out = new LinkedHashMap<String, Object>();
         out.put("kind", kind);
@@ -534,7 +549,12 @@ public final class Finio {
 
     public static Coverage coverage(List<Field> layout, int recordLength) {
         int[] marks = new int[Math.max(0, recordLength)];
-        for (Field field : layout) for (int j = field.offset; j < field.offset + field.length && j < marks.length; j++) marks[j]++;
+        for (Field field : layout) {
+            for (int j = field.offset; j < (long) field.offset + field.length && j < recordLength; j++) {
+                if (j < 0) throw site(1075, 33).error(1003, "array index out of range");
+                marks[j]++;
+            }
+        }
         var gaps = new ArrayList<Span>(); var overlaps = new ArrayList<Span>();
         int start = 0, kind = -1;
         for (int i = 0; i <= marks.length; i++) {
@@ -570,7 +590,7 @@ public final class Finio {
             Raw raw;
             try { raw = new Raw(readBytes(path)); }
             catch (ReadException e) { unreadable.add(new Unreadable(path, e.getMessage())); continue; }
-            var ident = identify(registry, raw);
+            var ident = dispatch("scan", 1141, 9, () -> identify(registry, raw));
             if (ident.classification.equals("unknown")) unknown.add(path);
             else if (ident.classification.equals("ambiguous")) ambiguous.add(new Ambiguous(path, ident.candidates));
             else {
@@ -595,13 +615,17 @@ public final class Finio {
     }
 
     private static Object need(Map<String, ?> record, String field, String label) {
-        if (!record.containsKey(field)) throw new IllegalArgumentException(label + " requires '" + field + "'");
+        if (!record.containsKey(field)) throw errorAt(label + " requires '" + field + "'", 1195, 9);
         return record.get(field);
     }
 
     private static IllegalArgumentException fail(String label, String message) { return new IllegalArgumentException(label + ": " + message); }
 
     private static GbRuntimeException failAt(String label, String message, int line, int column) {
-        return new GbRuntimeException(2000, label + ": " + message, "stdlib/finio.bas", line, column);
+        return errorAt(label + ": " + message, line, column);
+    }
+
+    private static GbRuntimeException errorAt(String message, int line, int column) {
+        return new GbRuntimeException(2000, message, "stdlib/finio.bas", line, column);
     }
 }

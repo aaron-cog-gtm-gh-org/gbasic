@@ -405,16 +405,14 @@ class LendingTest {
         // day_count delegates to Finance.yearFraction (exact finance.bas:389:9 diagnostic)
         Map<String, Object> dayCount5 = new LinkedHashMap<>(loan);
         dayCount5.put("day_count", GbNumber.integer(5));
-        org.gbasic.migration.runtime.GbError dc5 = assertThrows(
-                org.gbasic.migration.runtime.GbError.class, () -> Lending.loan(dayCount5));
+        GbRuntimeException dc5 = assertThrows(GbRuntimeException.class, () -> Lending.loan(dayCount5));
         assertEquals(389, dc5.line());
         assertEquals(9, dc5.column());
         assertEquals("finance.year_fraction: unknown convention \"5\" -- use actual/360, actual/365, actual/actual or 30/360",
                 dc5.getMessage());
         Map<String, Object> dayCountMap = new LinkedHashMap<>(loan);
         dayCountMap.put("day_count", Map.of());
-        org.gbasic.migration.runtime.GbError dcMap = assertThrows(
-                org.gbasic.migration.runtime.GbError.class, () -> Lending.loan(dayCountMap));
+        GbRuntimeException dcMap = assertThrows(GbRuntimeException.class, () -> Lending.loan(dayCountMap));
         assertEquals(389, dcMap.line());
         assertEquals(9, dcMap.column());
         assertEquals("finance.year_fraction: unknown convention \"{}\" -- use actual/360, actual/365, actual/actual or 30/360",
@@ -422,8 +420,7 @@ class LendingTest {
 
         Map<String, Object> dayCountNamedRec = new LinkedHashMap<>(loan);
         dayCountNamedRec.put("day_count", Map.of("name", "actual/365"));
-        org.gbasic.migration.runtime.GbError dcNamed = assertThrows(
-                org.gbasic.migration.runtime.GbError.class, () -> Lending.loan(dayCountNamedRec));
+        GbRuntimeException dcNamed = assertThrows(GbRuntimeException.class, () -> Lending.loan(dayCountNamedRec));
         assertEquals(389, dcNamed.line());
         assertEquals(9, dcNamed.column());
         assertEquals("finance.year_fraction: unknown convention \"{\"name\":\"actual/365\"}\" -- use actual/360, actual/365, actual/actual or 30/360",
@@ -431,8 +428,7 @@ class LendingTest {
 
         Map<String, Object> dayCountArray = new LinkedHashMap<>(loan);
         dayCountArray.put("day_count", List.of(GbNumber.integer(1), "a"));
-        org.gbasic.migration.runtime.GbError dcArr = assertThrows(
-                org.gbasic.migration.runtime.GbError.class, () -> Lending.loan(dayCountArray));
+        GbRuntimeException dcArr = assertThrows(GbRuntimeException.class, () -> Lending.loan(dayCountArray));
         assertEquals(389, dcArr.line());
         assertEquals(9, dcArr.column());
         assertEquals("finance.year_fraction: unknown convention \"[1,\"a\"]\" -- use actual/360, actual/365, actual/actual or 30/360",
@@ -440,8 +436,7 @@ class LendingTest {
 
         Map<String, Object> dayCountBool = new LinkedHashMap<>(loan);
         dayCountBool.put("day_count", Boolean.TRUE);
-        org.gbasic.migration.runtime.GbError dcBool = assertThrows(
-                org.gbasic.migration.runtime.GbError.class, () -> Lending.loan(dayCountBool));
+        GbRuntimeException dcBool = assertThrows(GbRuntimeException.class, () -> Lending.loan(dayCountBool));
         assertEquals(389, dcBool.line());
         assertEquals(9, dcBool.column());
         assertEquals("finance.year_fraction: unknown convention \"true\" -- use actual/360, actual/365, actual/actual or 30/360",
