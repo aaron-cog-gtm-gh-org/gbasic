@@ -1,9 +1,12 @@
 package org.gbasic.migration.runtime;
 
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import static org.gbasic.migration.runtime.GbOps.Arithmetic.ADD;
+import static org.gbasic.migration.runtime.GbOps.Arithmetic.DIVIDE;
+import static org.gbasic.migration.runtime.GbOps.Comparison.EQ;
 import static org.gbasic.migration.runtime.GbOps.Comparison.LT;
 import static org.gbasic.migration.runtime.GbPrint.Missing.NOTHING;
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
@@ -60,11 +63,36 @@ class GbOpsTest {
     }
 
     private static void assertDiagnostic(GbRuntimeException error, int line, int column, String message) {
+        assertDiagnostic(error, new GbOps.Site(SOURCE, line, column), message);
+    }
+
+    private static void assertDiagnostic(GbRuntimeException error, GbOps.Site site, String message) {
         assertEquals(1003, error.code());
-        assertEquals(SOURCE, error.source());
-        assertEquals(line, error.line());
-        assertEquals(column, error.column());
+        assertEquals(site.source(), error.source());
+        assertEquals(site.line(), error.line());
+        assertEquals(site.column(), error.column());
         assertEquals(message, error.getMessage());
+    }
+
+    @Test
+    void siteOperationsMatchNativeDisagreementProbes() {
+        Money eur = Money.of("EUR", "1.00");
+        Money usd = Money.of("USD", "1.00");
+        GbNumber one = GbNumber.integer(1);
+        var textSite = new GbOps.Site("unknown-text.gbas", 2, 17);
+        var indexSite = new GbOps.Site("array-index.gbas", 2, 12);
+        var addSite = new GbOps.Site("eur-plus-number.gbas", 2, 23);
+        var equalitySite = new GbOps.Site("currency-equality.gbas", 2, 23);
+        var divideSite = new GbOps.Site("number-over-eur.gbas", 2, 12);
+        assertEquals("unknown1", GbOps.arithmetic(ADD, UNKNOWN, "1", textSite));
+        assertDiagnostic(assertThrows(GbRuntimeException.class, () -> GbOps.index(List.of(one), "id", indexSite)),
+                indexSite, "indexing an array expected number but got string");
+        assertDiagnostic(assertThrows(GbRuntimeException.class, () -> GbOps.arithmetic(ADD, eur, one, addSite)),
+                addSite, "cannot use '+' between money and a plain number; money needs a currency -- write {EUR}\"0.00\" rather than 0");
+        assertEquals(false, GbOps.compare(EQ, eur, usd, equalitySite));
+        assertDiagnostic(assertThrows(GbRuntimeException.class,
+                        () -> GbOps.arithmetic(DIVIDE, GbNumber.integer(12), eur, divideSite)),
+                divideSite, "cannot use '/' between money and a plain number; money needs a currency -- write {EUR}\"0.00\" rather than 0");
     }
 
     @Test

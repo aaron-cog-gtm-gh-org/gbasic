@@ -19,291 +19,6 @@ import java.util.function.Supplier;
 public final class GbOps {
     private GbOps() {}
 
-    /** True iff {@code value} is gBASIC {@code unknown} (or unmapped Java {@code null}); false for {@code nothing}. */
-    public static boolean isUnknown(Object value) {
-        return value == null || value == UNKNOWN;
-    }
-
-    /** Record bracket indexing {@code rec["key"]}: missing key yields {@code UNKNOWN}. */
-    public static Object indexField(Map<?, ?> record, String key) {
-        if (!record.containsKey(key)) {
-            return UNKNOWN;
-        }
-        Object v = record.get(key);
-        return v == null ? UNKNOWN : v;
-    }
-
-    /** Located bracket indexing {@code expr["key"]}: raises 1003 on non-record/non-array, yields {@code UNKNOWN} on missing key. */
-    public static Object indexField(Object containerObj, String key, String source, int line, int col) {
-        if (containerObj instanceof Map<?, ?> rec) {
-            return indexField(rec, key);
-        }
-        if (containerObj instanceof String) {
-            throw new GbRuntimeException(
-                    1003,
-                    "indexing expected array or record but got string; use mid for part of a string",
-                    source,
-                    line,
-                    col);
-        }
-        throw new GbRuntimeException(
-                1003,
-                "indexing expected array or record but got " + typeName(containerObj),
-                source,
-                line,
-                col);
-    }
-
-    /** Record dot field access {@code rec.field}: raises located 1003 on non-record or missing field. */
-    public static Object dotField(
-            Object recordObj, String field, String source, int line, int accessCol, int fieldCol) {
-        if (!(recordObj instanceof Map<?, ?> rec)) {
-            throw new GbRuntimeException(1003, "field access expects a record", source, line, accessCol);
-        }
-        if (!rec.containsKey(field)) {
-            throw new GbRuntimeException(1003, "unknown record field: " + field, source, line, fieldCol);
-        }
-        Object v = rec.get(field);
-        return v == null ? UNKNOWN : v;
-    }
-
-    /** {@code for each x in expr}: requires a List, else raises located 1003. */
-    public static List<?> requireIterable(Object value, String source, int line, int col) {
-        if (value instanceof List<?> list) {
-            return list;
-        }
-        throw new GbRuntimeException(
-                1003,
-                "for in expects an array, a file, an sql block or a csv source",
-                source,
-                line,
-                col);
-    }
-
-    /**
-     * Evaluates {@code if left = right then} with gBASIC three-valued {@code unknown}
-     * and type-strict Money/DateTime equality semantics.
-     */
-    public static boolean equalsCondition(
-            Object left, Object right, String source, int line, int condCol, int cmpCol) {
-        Object l = left == null ? UNKNOWN : left;
-        Object r = right == null ? UNKNOWN : right;
-        if (l == UNKNOWN || r == UNKNOWN) {
-            throw new GbRuntimeException(1003, "unknown cannot be used as a condition", source, line, condCol);
-        }
-        if ((l instanceof Money) != (r instanceof Money)) {
-            throw new GbRuntimeException(1003, "money comparison requires money values", source, line, cmpCol);
-        }
-        if (l instanceof Money lm && r instanceof Money rm) {
-            if (!lm.currency().equals(rm.currency())) {
-                throw new GbRuntimeException(
-                        1003,
-                        "cannot compare money in different currencies (" + lm.currency().code() + " and " + rm.currency().code() + ")",
-                        source,
-                        line,
-                        cmpCol);
-            }
-            return lm.compareTo(rm) == 0;
-        }
-        if ((l instanceof GbDateTime) != (r instanceof GbDateTime)) {
-            throw new GbRuntimeException(1003, "date/time comparison requires date/time values", source, line, cmpCol);
-        }
-        if (l instanceof GbDateTime ld && r instanceof GbDateTime rd) {
-            return ld.compareTo(rd) == 0;
-        }
-        if (l instanceof GbNumber ln && r instanceof GbNumber rn) {
-            return ln.compare(rn) == GbNumber.Order.EQUAL;
-        }
-        return Objects.equals(l, r);
-    }
-
-    /** Evaluates ordering comparison {@code left <op> right} inside an {@code if} condition for Money. */
-    public static int compareMoneyCondition(
-            Object left, Object right, String source, int line, int condCol, int cmpCol) {
-        Object l = left == null ? UNKNOWN : left;
-        Object r = right == null ? UNKNOWN : right;
-        if (l == UNKNOWN || r == UNKNOWN) {
-            throw new GbRuntimeException(1003, "unknown cannot be used as a condition", source, line, condCol);
-        }
-        if (!(l instanceof Money lm) || !(r instanceof Money rm)) {
-            throw new GbRuntimeException(1003, "money comparison requires money values", source, line, cmpCol);
-        }
-        if (!lm.currency().equals(rm.currency())) {
-            throw new GbRuntimeException(
-                    1003,
-                    "cannot order money in different currencies (" + lm.currency().code() + " and " + rm.currency().code() + ")",
-                    source,
-                    line,
-                    cmpCol);
-        }
-        return lm.compareTo(rm);
-    }
-
-    /** Evaluates ordering comparison {@code left <op> right} inside an {@code if} condition for DateTime. */
-    public static int compareDateTimeCondition(
-            Object left, Object right, String source, int line, int condCol, int cmpCol) {
-        Object l = left == null ? UNKNOWN : left;
-        Object r = right == null ? UNKNOWN : right;
-        if (l == UNKNOWN || r == UNKNOWN) {
-            throw new GbRuntimeException(1003, "unknown cannot be used as a condition", source, line, condCol);
-        }
-        if (!(l instanceof GbDateTime ld) || !(r instanceof GbDateTime rd)) {
-            throw new GbRuntimeException(1003, "date/time comparison requires date/time values", source, line, cmpCol);
-        }
-        return ld.compareTo(rd);
-    }
-
-    /**
-     * Evaluates {@code left + right} where {@code left} is Money (or propagated {@code UNKNOWN}/String).
-     * Preserves gBASIC {@code unknown} propagation, Money+String concatenation, currency mismatch, and located 1003 errors.
-     */
-    public static Object addMoney(Object left, Object right, String source, int line, int col) {
-        Object l = left == null ? UNKNOWN : left;
-        Object r = right == null ? UNKNOWN : right;
-        if (l == UNKNOWN || r == UNKNOWN) {
-            return UNKNOWN;
-        }
-        if (l instanceof Money lm && r instanceof Money rm) {
-            if (!lm.currency().equals(rm.currency())) {
-                throw new GbRuntimeException(
-                        1003,
-                        "cannot add money in different currencies (" + lm.currency().code() + " and " + rm.currency().code() + ")",
-                        source,
-                        line,
-                        col);
-            }
-            return lm.add(rm);
-        }
-        if (l instanceof String || r instanceof String) {
-            return GbPrint.format(l) + GbPrint.format(r);
-        }
-        if (l instanceof Money && (r instanceof GbNumber || r instanceof Number)) {
-            throw new GbRuntimeException(
-                    1003,
-                    "cannot use '+' between money and a plain number; money needs a currency -- write {USD}\"0.00\" rather than 0",
-                    source,
-                    line,
-                    col);
-        }
-        if (l instanceof Money) {
-            throw new GbRuntimeException(
-                    1003,
-                    "cannot use '+' between money and " + typeName(r),
-                    source,
-                    line,
-                    col);
-        }
-        throw new GbRuntimeException(
-                1003,
-                "cannot use '+' between " + typeName(l) + " and " + typeName(r),
-                source,
-                line,
-                col);
-    }
-
-    /** Evaluates {@code left - right} where {@code left} is Money. */
-    public static Object subtractMoney(Object left, Object right, String source, int line, int col) {
-        Object l = left == null ? UNKNOWN : left;
-        Object r = right == null ? UNKNOWN : right;
-        if (l == UNKNOWN || r == UNKNOWN) {
-            return UNKNOWN;
-        }
-        if (l instanceof Money lm && r instanceof Money rm) {
-            if (!lm.currency().equals(rm.currency())) {
-                throw new GbRuntimeException(
-                        1003,
-                        "cannot subtract money in different currencies (" + lm.currency().code() + " and " + rm.currency().code() + ")",
-                        source,
-                        line,
-                        col);
-            }
-            return lm.subtract(rm);
-        }
-        throw new GbRuntimeException(
-                1003,
-                "cannot use '-' between " + typeName(l) + " and " + typeName(r),
-                source,
-                line,
-                col);
-    }
-
-    /** Evaluates {@code left / right} where {@code left} is a GbNumber, preserving {@code UNKNOWN} and 1002/1003 diagnostics. */
-    public static Object divideNumber(GbNumber left, Object right, String source, int line, int col) {
-        Object r = right == null ? UNKNOWN : right;
-        if (r == UNKNOWN) {
-            return UNKNOWN;
-        }
-        if (!(r instanceof GbNumber rn)) {
-            throw new GbRuntimeException(
-                    1003,
-                    "arithmetic operator '/' expected number but got " + typeName(r),
-                    source,
-                    line,
-                    col);
-        }
-        if (rn.compare(GbNumber.integer(0)) == GbNumber.Order.EQUAL) {
-            throw new GbRuntimeException(1002, "division by zero", source, line, col);
-        }
-        return left.divide(rn);
-    }
-
-    /** Evaluates {@code floor(value)}: requires a GbNumber, else raises located 1003. */
-    public static GbNumber floorNumber(Object value, String source, int line, int col) {
-        if (!(value instanceof GbNumber n)) {
-            throw new GbRuntimeException(1003, "floor expects a number", source, line, col);
-        }
-        if (n.kind() == GbNumber.Kind.INTEGER) {
-            return n;
-        }
-        if (n.kind() == GbNumber.Kind.DECIMAL) {
-            BigInteger floored = n.exactValue().setScale(0, RoundingMode.FLOOR).toBigIntegerExact();
-            if (floored.bitLength() <= 63) {
-                return GbNumber.integer(floored.longValueExact());
-            }
-            return GbNumber.inexact(floored.doubleValue());
-        }
-        double d = Math.floor(n.doubleValue());
-        if (Double.isFinite(d) && d >= Long.MIN_VALUE && d <= Long.MAX_VALUE) {
-            return GbNumber.integer((long) d);
-        }
-        return GbNumber.inexact(d);
-    }
-
-    /** Returns the gBASIC runtime type name for diagnostic messages. */
-    public static String typeName(Object value) {
-        if (value == null || value == UNKNOWN) {
-            return "unknown";
-        }
-        if (value == NOTHING) {
-            return "nothing";
-        }
-        if (value instanceof GbNumber || value instanceof Number) {
-            return "number";
-        }
-        if (value instanceof Boolean) {
-            return "boolean";
-        }
-        if (value instanceof Money) {
-            return "money";
-        }
-        if (value instanceof GbDateTime) {
-            return "date";
-        }
-        if (value instanceof GbDuration) {
-            return "duration";
-        }
-        if (value instanceof String) {
-            return "string";
-        }
-        if (value instanceof List<?>) {
-            return "array";
-        }
-        if (value instanceof Map<?, ?>) {
-            return "record";
-        }
-        return value.getClass().getSimpleName();
-    }
-
     public record Site(String source, int line, int column) {
         public GbRuntimeException error(int code, String message) {
             return new GbRuntimeException(code, message, source, line, column);
@@ -323,12 +38,18 @@ public final class GbOps {
     }
 
     public static String type(Object value) {
-        if (value == null) return "nothing";
+        if (value == null || value == NOTHING) return "nothing";
+        if (value == UNKNOWN) return "unknown";
+        if (value instanceof GbNumber || value instanceof Number || value instanceof GbPrint.ExactDecimal) return "number";
+        if (value instanceof Boolean) return "boolean";
+        if (value instanceof Money) return "money";
         if (value instanceof GbDateTime) return "datetime";
-        if (value instanceof GbPrint.ExactDecimal) return "number";
-        if (value instanceof GbRecord) return "record";
+        if (value instanceof GbDuration) return "duration";
+        if (value instanceof String) return "string";
+        if (value instanceof List<?>) return "array";
+        if (value instanceof Map<?, ?> || value instanceof GbRecord) return "record";
         if (value instanceof GbFunction) return "function";
-        return typeName(value);
+        return value.getClass().getSimpleName();
     }
 
     public static Object field(Object record, String key, Site site) {
@@ -336,8 +57,8 @@ public final class GbOps {
     }
 
     public static Object field(Object record, String key, Site site, Site statement) {
-        if (record instanceof Map<?, ?>) {
-            return dotField(record, key, site.source(), site.line(), statement.column(), site.column());
+        if (record instanceof Map<?, ?> map) {
+            if (map.containsKey(key)) return index(map, key, site);
         } else if (record instanceof GbRecord value) {
             if (value.has(key)) return value.get(key);
         } else if (record instanceof List<?> rows) {
@@ -374,7 +95,8 @@ public final class GbOps {
             if (!(key instanceof String)) {
                 throw site.error(1003, "indexing a record expected string but got " + type(key));
             }
-            return indexField(map, (String) key);
+            Object value = map.get(key);
+            return value == null ? UNKNOWN : value;
         }
         if (container instanceof GbRecord record) {
             if (!(key instanceof String field)) {
@@ -395,7 +117,7 @@ public final class GbOps {
             return nothingIfNull(list.get(position));
         }
         if (container instanceof String) {
-            return indexField(container, "", site.source(), site.line(), site.column());
+            throw site.error(1003, "indexing expected array or record but got string; use mid for part of a string");
         }
         throw site.error(1003, "indexing expected array or record but got " + type(container));
     }
@@ -450,7 +172,8 @@ public final class GbOps {
                 throw site.error(1003, "money comparison requires money values");
             }
             if (op == Comparison.EQ || op == Comparison.NE) return (op == Comparison.EQ) == a.equals(b);
-            return ordered(op, compareMoneyCondition(a, b, site.source(), site.line(), site.column(), site.column()));
+            if (!a.currency().equals(b.currency())) throw currencyMismatch(site, "order", a, b);
+            return ordered(op, a.compareTo(b));
         }
         if (left instanceof String a && right instanceof String b) return ordered(op, a.compareTo(b));
         String unorderedKind = unorderedKind(left, right);
@@ -540,11 +263,11 @@ public final class GbOps {
 
     private static Object moneyArithmetic(Arithmetic op, Object left, Object right, GbNumber a, GbNumber b, Site site) {
         if (left instanceof Money x && right instanceof Money y) {
-            if (op == Arithmetic.ADD) {
-                return moneyOperation(site, () -> addMoney(x, y, site.source(), site.line(), site.column()));
-            }
-            if (op == Arithmetic.SUBTRACT) {
-                return moneyOperation(site, () -> subtractMoney(x, y, site.source(), site.line(), site.column()));
+            if (op == Arithmetic.ADD || op == Arithmetic.SUBTRACT) {
+                if (!x.currency().equals(y.currency())) {
+                    throw currencyMismatch(site, op == Arithmetic.ADD ? "add" : "subtract", x, y);
+                }
+                return moneyOperation(site, () -> op == Arithmetic.ADD ? x.add(y) : x.subtract(y));
             }
             throw site.error(1003, "cannot use '" + op.symbol + "' between two money values");
         }
@@ -586,11 +309,14 @@ public final class GbOps {
                 + 60L * duration.minutes() + duration.seconds();
     }
 
+    private static GbRuntimeException currencyMismatch(Site site, String operation, Money left, Money right) {
+        return site.error(1003, "cannot " + operation + " money in different currencies ("
+                + left.currency().code() + " and " + right.currency().code() + ")");
+    }
+
     private static <T> T moneyOperation(Site site, Supplier<T> operation) {
         try {
             return operation.get();
-        } catch (GbRuntimeException error) {
-            throw error;
         } catch (ArithmeticException | IllegalArgumentException error) {
             throw site.error(1003, error.getMessage());
         }
@@ -606,8 +332,12 @@ public final class GbOps {
 
     public static GbNumber floor(Object value, Site site) {
         GbNumber n = number(value);
-        if (n == null || n.kind() != GbNumber.Kind.INEXACT) {
-            return floorNumber(n, site.source(), site.line(), site.column());
+        if (n == null) throw site.error(1003, "floor expects a number");
+        if (n.kind() == GbNumber.Kind.INTEGER) return n;
+        if (n.kind() == GbNumber.Kind.DECIMAL) {
+            BigInteger floored = n.exactValue().setScale(0, RoundingMode.FLOOR).toBigIntegerExact();
+            return floored.bitLength() <= 63 ? GbNumber.integer(floored.longValueExact())
+                    : GbNumber.inexact(floored.doubleValue());
         }
         double floored = Math.floor(n.doubleValue());
         return Math.abs(floored) <= 0x1p53 ? GbNumber.integer((long) floored) : GbNumber.inexact(floored);

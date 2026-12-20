@@ -19,6 +19,7 @@ import org.gbasic.migration.runtime.Money;
 
 import static org.gbasic.migration.runtime.GbOps.Arithmetic.*;
 import static org.gbasic.migration.runtime.GbOps.Comparison.*;
+import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 
 /**
  * Port of {@code stdlib/lending.bas} — loans, servicing, payoff, underwriting ratios, and accounting entries.
@@ -51,7 +52,7 @@ public final class Lending {
             throw err(42, 13, "lending.loan expects a record");
         }
         for (String field : REQUIRED_LOAN_FIELDS) {
-            if (GbOps.isUnknown(index(specObj, field, 46, 31))) {
+            if (index(specObj, field, 46, 31) == UNKNOWN) {
                 throw err(47, 17, "lending.loan needs a " + field);
             }
         }
@@ -89,7 +90,7 @@ public final class Lending {
         Finance.yearFraction(PROBE_A, PROBE_B, dayCount);
         Object periods = GbNumber.integer(12);
         Object suppliedPeriods = index(specObj, "periods_per_year", 76, 35);
-        if (!GbOps.isUnknown(suppliedPeriods)) {
+        if (suppliedPeriods != UNKNOWN) {
             periods = asNumberOrRaw(suppliedPeriods);
         }
         Map<String, Object> out = new LinkedHashMap<>();
@@ -371,7 +372,7 @@ public final class Lending {
 
     public static List<Accounting.Entry> entries(Object chart, Object l, Object events, Object accounts) {
         for (String role : REQUIRED_ACCOUNT_ROLES) {
-            if (GbOps.isUnknown(index(accounts, role, 357, 35))) {
+            if (index(accounts, role, 357, 35) == UNKNOWN) {
                 throw err(358, 17, "lending.entries needs an account for " + role);
             }
         }

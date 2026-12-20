@@ -14,7 +14,7 @@
 | Native build | `make -j4` built `gbasic`; `make -j4 dev` also completed, including the docs gate. Required Ubuntu development packages were present. |
 | `./tests/run_lending_cookbook.sh` | `run_lending_cookbook: PASS=21 SKIP=0` |
 | `./tests/run_lending.sh` | `run_lending: 14 checks, 0 failed`; Valgrind tier skipped (not installed). |
-| `cd java && mvn -B verify` | `Tests run: 4102, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`. Includes all 2,481 generated Lending cases. |
+| `cd java && mvn -B verify` | `Tests run: 4103, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`. Includes all 2,481 generated Lending cases. |
 | JaCoCo (initial batch and first follow-up) | Seven cookbook classes: 211/222 lines (95.0%), 26/40 branch outcomes (65.0%). First Lending follow-up: 38/39 changed executable lines (97.4%). The coverage tool reported no `.aidlc/config.yml`; measured line coverage exceeds the plan's default 80% threshold. |
 | Data handling | `data-handling scan: clean (base origin/devin/1797735878-java-migration)`. Fixtures are synthetic amounts/dates and sample account codes only. |
 | Security | Manual review: no dependency, network, persistence, process-launch, credential, or external input handling change in production code. No configured Snyk MCP or installed Snyk, Semgrep, or Gitleaks CLI; no automated security scan result. |
@@ -202,9 +202,17 @@ compare_matrix matrix_after_unknown_fee fee nothing
 
 ### Generated public-API field matrix (PR #58 follow-up)
 
-Lending uses PR #61's shared runtime `GbOps`. Commit `89c0e7f6` imports only that file verbatim from `fd265e2e` (present in PR #61 at `4299f554`), without bringing in Credit or Deposits changes. The extensions are additive; the earlier methods remain intact and there is no parallel helper.
+Commit `89c0e7f6` originally imported `GbOps` from PR #61's `fd265e2e`, without bringing in Credit or Deposits changes. The PR #58 review follow-up removes the imported entry points, leaving one shared implementation for PR #61 to adopt.
 
-The additive API consists of `Site`, `Comparison`, `Arithmetic`, `type`, `field`, `index`, `condition`, `count`, `compare`, `arithmetic`, `floor`, and `number`. Lending uses these entry points rather than the older paths with known defects: string concatenation runs before unknown propagation, an array indexed by a string names both the array and expected numeric index, and a Money/number refusal names the actual currency. The legacy entry points are unchanged for reconciliation with PR #61.
+The remaining API consists of `Site`, `Comparison`, `Arithmetic`, `type`, `field`, `index`, `condition`, `count`, `compare`, `arithmetic`, `floor`, and `number`. The five disagreement probes were run with `./gbasic --json-diagnostics` on a three-line `program main()` with `  print <expression>` at line 2 and `end program` at line 3. `GbOpsTest.siteOperationsMatchNativeDisagreementProbes` pins the successful values and the three located diagnostic messages.
+
+| Expression | Native result |
+|---|---|
+| `unknown + "1"` | Exit 0, prints `unknown1` |
+| `[1]["id"]` | Exit 1, 1003 at 2:12, `indexing an array expected number but got string` |
+| `({EUR}"1.00") + 1` | Exit 1, 1003 at 2:23, Money/number refusal with the `{EUR}"0.00"` hint |
+| `({EUR}"1.00") = ({USD}"1.00")` | Exit 0, prints `false` |
+| `12 / ({EUR}"1.00")` | Exit 1, 1003 at 2:12, Money/number refusal for `/` with the `{EUR}"0.00"` hint |
 
 From the checkout root with the native interpreter built:
 
