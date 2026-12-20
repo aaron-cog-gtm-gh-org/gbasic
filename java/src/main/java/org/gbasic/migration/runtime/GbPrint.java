@@ -67,6 +67,9 @@ public final class GbPrint {
             record.forEach((key, item) -> result.add(quote((String) key) + ":" + render(item, true)));
             return result.toString();
         }
+        if (value instanceof BigDecimal number) {
+            return number.signum() == 0 ? "0" : number.stripTrailingZeros().toString();
+        }
         if (value instanceof Double number) {
             return formatDouble(number);
         }
