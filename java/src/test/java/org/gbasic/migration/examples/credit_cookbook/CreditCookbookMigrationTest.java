@@ -33,6 +33,9 @@ import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbWarnings;
 import org.gbasic.migration.runtime.GoldenTestSupport;
 import org.gbasic.migration.runtime.Money;
+import org.gbasic.migration.stdlib.Credit;
+import org.gbasic.migration.stdlib.Dates;
+import org.gbasic.migration.stdlib.Lending;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
@@ -40,6 +43,12 @@ import org.junit.jupiter.api.io.TempDir;
 
 class CreditCookbookMigrationTest {
     private static final String SOURCE = "examples/credit_cookbook/";
+    private static final Example01TheStatusTable.Recipe UPSTREAM =
+            new Example01TheStatusTable.Recipe("upstream_matrix");
+    private static final int PROBE_RETURN_LINE = 20;
+
+    @TempDir
+    Path matrixWork;
 
     @Test
     void statusTable() throws IOException {
@@ -108,7 +117,69 @@ class CreditCookbookMigrationTest {
         assertNotNull(source);
         try (var in = new BufferedReader(new InputStreamReader(source, StandardCharsets.UTF_8))) {
             return in.lines().map(row -> row.split("\t", -1)).map(c -> DynamicTest.dynamicTest(
-                    c[0] + " " + c[1] + " " + c[2], () -> compare(c))).toList().stream();
+                    c[0] + " " + c[1] + " " + c[2], () -> {
+                        if ("-1".equals(c[0])) compareUncaught(c);
+                        else compare(c);
+                    })).toList().stream();
+        }
+    }
+
+    private void compareUncaught(String[] c) throws Exception {
+        Path work = Files.createTempDirectory(matrixWork, "uncaught-");
+        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        var child = new ProcessBuilder(java, "-cp", System.getProperty("surefire.test.class.path"),
+                UncaughtProgram.class.getName(), c[1], c[3]);
+        child.directory(work.toFile());
+        child.environment().remove("JDK_JAVA_OPTIONS");
+        child.environment().put("TZ", "UTC");
+        child.redirectError(work.resolve("stderr").toFile());
+        child.redirectOutput(work.resolve("stdout").toFile());
+        Process process = child.start();
+        try {
+            assertTrue(process.waitFor(15, TimeUnit.SECONDS), "Java subprocess timed out");
+            assertEquals(Integer.parseInt(c[4]), process.exitValue(), "exit status");
+            assertArrayEquals(capturedBytes(c[5]), Files.readAllBytes(work.resolve("stdout")), "stdout");
+            byte[] stderr = Files.readAllBytes(work.resolve("stderr"));
+            assertArrayEquals(capturedBytes(c[6]), stderr,
+                    () -> "stderr and trace (actual:\n" + new String(stderr, StandardCharsets.UTF_8) + ")");
+            String[] expected = new String(capturedBytes(c[7]), StandardCharsets.UTF_8).split("\n", 5);
+            String[] actual = Files.readString(work.resolve("diagnostic")).split("\n", 5);
+            assertEquals(expected[0], actual[0], "error code");
+            assertEquals(expected[1], actual[1], "source");
+            assertEquals(expected[2], actual[2], "line");
+            assertEquals(expected[3], actual[3], "column");
+            assertEquals(expected[4], actual[4], "message");
+        } finally {
+            process.destroyForcibly();
+        }
+    }
+
+    public static final class UncaughtProgram {
+        public static void main(String[] args) {
+            UPSTREAM.run(() -> {
+                GbPrint.print("before");
+                try {
+                    GbPrint.print(probe(args[0], (List<?>) read(List.of(args[1].split(" ")).iterator())));
+                } catch (GbRuntimeException error) {
+                    try {
+                        Files.writeString(Path.of("diagnostic"), error.code() + "\n" + error.source() + "\n"
+                                + error.line() + "\n" + error.column() + "\n" + error.getMessage());
+                    } catch (IOException ioError) {
+                        throw new java.io.UncheckedIOException(ioError);
+                    }
+                    throw error.addCallerFrame(new GbRuntimeException.Frame("main", null,
+                            UPSTREAM.site(3, 3).source(), 3, 3));
+                }
+            });
+        }
+
+        private static Object probe(String operation, List<?> arguments) {
+            try {
+                return execute(0, operation, arguments);
+            } catch (GbRuntimeException error) {
+                throw error.addFrame(new GbRuntimeException.Frame("probe", null,
+                        UPSTREAM.site(PROBE_RETURN_LINE, 3).source(), PROBE_RETURN_LINE, 3));
+            }
         }
     }
 
@@ -174,6 +245,23 @@ class CreditCookbookMigrationTest {
         Object y = a.size() > 1 ? a.get(1) : NOTHING;
         Object z = a.size() > 2 ? a.get(2) : NOTHING;
         Object w = a.size() > 3 ? a.get(3) : NOTHING;
+        if (recipe == 0) {
+            return switch (op) {
+                case "credit.bucket" -> Credit.bucket(x, y, z);
+                case "credit.check" -> Credit.check(x);
+                case "credit.migration" -> Credit.migration(x, y, z);
+                case "credit.roll_rates" -> Credit.rollRates(x, y, z);
+                case "credit.vintage" -> Credit.vintage(x, y);
+                case "credit.losses" -> Credit.losses(x, y);
+                case "credit.observe" -> Credit.observe(x, y, z);
+                case "lending.loan" -> Lending.loan(x);
+                case "lending.payment" -> Lending.payment(x);
+                case "lending.payoff" -> Lending.payoff(x, y, z);
+                case "dates.between" -> Dates.between(x, y, z);
+                case "dates.days_between" -> Dates.daysBetween(x, y);
+                default -> throw new AssertionError(op);
+            };
+        }
         return switch (op) {
             case "terms" -> switch (recipe) {
                 case 1 -> Example01TheStatusTable.terms(x, y);
@@ -240,6 +328,20 @@ class CreditCookbookMigrationTest {
             case "rate" -> GbNumber.parse("0.09");
             case "periods" -> n(12);
             case "term" -> n(24);
+            case "low31" -> n(2147483647L);
+            case "high31" -> n(2147483649L);
+            case "billion" -> n(2500000000L);
+            case "low53" -> n(9007199254740991L);
+            case "at53" -> n(9007199254740992L);
+            case "high53" -> n(9007199254740993L);
+            case "low63" -> n(9223372036854775806L);
+            case "high63" -> GbNumber.parse("9223372036854775809");
+            case "big_usd" -> Money.of("USD", "2500000000.12");
+            case "small_usd" -> Money.of("USD", "25.00");
+            case "waterfall" -> "fees_interest_principal";
+            case "day_count" -> "30/360";
+            case "mba", "ots", "original", "outstanding", "quarter", "daily_simple",
+                    "amortized", "payment", "fee", "rate_change", "days", "months", "month", "year" -> tag;
             case "wide" -> n(2147483648L);
             case "wideNeg" -> n(-2147483648L);
             case "max" -> n(Long.MAX_VALUE);

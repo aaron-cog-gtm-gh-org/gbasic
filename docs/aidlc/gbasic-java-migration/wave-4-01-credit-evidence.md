@@ -49,9 +49,9 @@ python3 docs/aidlc/gbasic-java-migration/wave-4-01-credit-matrix.py --check "$HO
 | Native credit analytics | `run_credit: 28 checks, 0 failed`; optional Valgrind tier skipped, not installed |
 | Native date fixtures | UTC/New York/Kolkata credit recipe matched; all 3,006 pairs passed the Python date oracle; 2,000-call performance tier passed |
 | Byte and exit-status parity | All six native and Java commands agreed on stdout, stderr and exit status; tracked stdout goldens matched, stderr was empty and status was 0. Delinquency also matched in America/New_York and Asia/Kolkata. |
-| Native matrix | 2,100 cases, 1,532 with caught structured errors, four with nonempty warning stderr; 0 mismatches and 0 raw Java exceptions observed. |
-| Cookbook JUnit | `Tests run: 2107, Failures: 0, Errors: 0, Skipped: 0` |
-| Maven verify | `Tests run: 10887, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS` |
+| Native matrix | 6,143 cases: 2,100 recipe-helper probes, 4,029 upstream field probes, 14 uncaught subprocess probes. All matched with zero raw Java exceptions. |
+| Cookbook JUnit | `Tests run: 6150, Failures: 0, Errors: 0, Skipped: 0` |
+| Maven verify | `Tests run: 14930, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS` |
 | JaCoCo line coverage | 398/407 (97.8%) across the six new source files |
 
 The parity script uses `GBASIC_PATH=stdlib ./gbasic examples/credit_cookbook/<recipe>.bas`
@@ -63,6 +63,44 @@ outside the checkout; omit `--check` to regenerate the tracked TSV. Errors
 caught by the probes compare native code, path, line, column and message with
 the Java structured fields. Warning stderr is compared byte for byte.
 
+### Upstream call and input-field inventory
+
+The original programs call seven `credit` verbs and three `lending` verbs.
+They do not directly call `dates`; the matrix also probes `dates.between`
+and `dates.days_between`, reached through the OTS bucket, vintage age, and
+lending accrual. The original calls are listed under each source-cited
+spec above. Input paths in the direct probes are:
+
+| Call | Inputs and nested paths swept |
+|---|---|
+| `credit.bucket` | `unpaid`, both due date elements, `as_of`, `method` (OTS control; MBA standalone) |
+| `credit.check` | `table`, both row elements and each row's `id`, `opened`, `as_of`, `status` |
+| `credit.migration`, `credit.roll_rates` | Same table paths as `check`; `from_date`, `to_date` |
+| `credit.vintage` | Same table paths as `check`; `spec`, `spec.bad`, bad-bucket element, `spec.basis`, `spec.cohort_by` |
+| `credit.losses` | Same table paths as `check`, plus `balance` and `recovery` on both rows; nested `opened.year` and `opened.month` for record-based cohort labels; `spec`, `spec.cohort_by` |
+| `credit.observe` | `book`, book row and `id`, `loan` with all loan fields below, `events` with both rows and event fields below; `dates_list` and both date elements; `method` |
+| `lending.loan`, `lending.payment` | Spec/loan and its `principal`, `rate`, `term`, `opened`, `basis`, `waterfall`, `day_count`, `periods_per_year`. Payment reads only a subset; the rest are swept to check that unused fields do not affect it. |
+| `lending.payoff` | Same loan fields, plus `events`, both event rows, each with `on`, `kind`, `amount`; `as_of`. Fee and rate-change amounts are also swept separately. |
+| `dates.between`, `dates.days_between` | `a`, `b`; `unit` for `between` |
+
+The generator recursively enumerates container and leaf paths, replaces
+each one with the typed probes (including missing record keys, values on
+both sides of the three wide-number boundaries, and USD 2,500,000,000.12),
+and adds multi-field failure-order controls. Four isolated outputs are
+used for uncaught cases: stdout, full default stderr including the frames,
+exit status, and structured diagnostics from a separate native
+`--json-diagnostics` invocation and the Java exception fields. The Java
+child runs the same `Recipe.run` error renderer as the standalone examples.
+Two subprocess cases also assert an intermediate library trace line:
+`lending` on a finance error and `credit` on a lending error.
+
+The large-Money fixtures include real observation rows, loan records,
+payoff quotes and loss amounts, not just rejection tests. The wide
+`credit.observe` term probe retains all other loan fields: the positive
+rate makes the native payment overflow before schedule row allocation,
+so the matrix checks the resulting finance error without creating a
+billions-length array.
+
 The org coverage gate reported that the repository has no
 `.aidlc/config.yml`, so the gate did not apply. The coverage above is from
 `java/target/site/jacoco/jacoco.xml`.
@@ -73,22 +111,23 @@ Snyk MCP and the Snyk, Semgrep and Gitleaks CLIs were unavailable. In manual
 review, the ports added no network calls, credentials, dependencies, or
 persistent writes; Money stays in the shared fixed-point runtime. Probes run
 by argument array on local synthetic fixtures only. The org data-handling
-diff scan reported
-`data-handling scan: clean (base origin/devin/1797735878-java-migration)`.
-No real account, card, borrower or transaction data was used. Design-system
+diff scan against `origin/devin/1797735878-java-migration` reported two
+false positives: the same synthetic `2^63 + 1` numeric boundary literal in
+the Python fixture generator and the Java probe decoder matches the
+scanner's card-number heuristic. No real account, card, borrower or
+transaction data was used. Design-system
 and service-stack validation do not apply to these CLI examples.
 
 ## Remaining gaps and rollback
 
-The matrix checks single-position substitutions and selected precedence
-combinations for the listed probes; it does not exhaustively sweep every
-field consumed inside the upstream `Credit` and `Lending` calls, or every
-expression over their return values in the recipe reports. Positive billions-scale
-lengths and event counts are intentionally omitted to avoid materializing
-billions of entries. Structured diagnostic probes catch errors on both
-sides, so their status is 0; nonzero exit and full uncaught stack rendering
-are not covered by the matrix. Native out-of-range binary64 percentage
-rounding was measured on x86-64 Ubuntu. No adapter branch was deferred.
+The field sweeps use one substitution at a time plus selected multi-field
+precedence cases, not the full Cartesian product. Recipe helpers that
+physically produce one element per requested count are not run for billions
+of iterations; billion-scale monetary values are exercised separately as
+successful results. The uncaught cases compare the complete stderr of the
+default CLI, not the optional `--full-trace` mode. Native out-of-range
+binary64 percentage rounding was measured on x86-64 Ubuntu. No adapter
+branch was deferred.
 Rollback: revert this batch; the original BASIC programs and existing
 Java library implementations are unchanged.
 

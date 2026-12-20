@@ -4,6 +4,7 @@ import argparse
 import base64
 import concurrent.futures
 import copy
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -35,12 +36,107 @@ ATOMS = {
     "true": "true", "x1": '"X1"', "x2": '"X2"', "other": '"Y"', "q": '"Q"',
     "current": '"current"', "charged": '"charged_off"',
     "rate": "0.09", "periods": "12", "term": "24",
+    "big_usd": "big_usd", "billion": "2500000000", "low31": "2147483647",
+    "high31": "2147483649", "low53": "9007199254740991", "at53": "9007199254740992",
+    "high53": "9007199254740993", "low63": "9223372036854775806",
+    "high63": "9223372036854775809", "mba": '"mba"', "ots": '"ots"',
+    "original": '"original"', "outstanding": '"outstanding"', "quarter": '"quarter"',
+    "daily_simple": '"daily_simple"', "amortized": '"amortized"',
+    "waterfall": '"fees_interest_principal"', "day_count": '"30/360"',
+    "payment": '"payment"', "fee": '"fee"', "rate_change": '"rate_change"',
+    "days": '"days"', "months": '"months"', "month": '"month"', "year": '"year"',
+    "small_usd": '{USD}"25.00"',
     "loan": 'lending.loan({ principal: usd, rate: 0.09, term: 24, opened: jan, basis: "amortized", waterfall: "fees_interest_principal", day_count: "30/360" })',
 }
 KINDS = ("unknown", "nothing", "array", "record", "string", "usd", "eur", "int",
          "decnum", "binary64", "wide", "wideNeg", "max", "beyond", "jan", "true")
 BIG = {"wide", "max", "beyond"}
 ABSENT = object()
+
+UPSTREAM_KINDS = (*KINDS, "zero", "low31", "high31", "billion", "low53", "at53",
+                  "high53", "low63", "high63", "big_usd")
+
+
+def positions(value, path):
+    yield path
+    if isinstance(value, (dict, list)):
+        items = value.items() if isinstance(value, dict) else enumerate(value)
+        for key, member in items:
+            yield from positions(member, (*path, key))
+
+
+def upstream_cases():
+    loan = dict(principal="usd", rate="rate", term="term", opened="jan", basis="amortized",
+                waterfall="waterfall", day_count="day_count", periods_per_year="periods")
+    event = dict(on="feb", kind="payment", amount="small_usd")
+    second = dict(on="mar", kind="payment", amount="small_usd")
+    rows = [dict(id="x1", opened="jan", as_of="feb", status="current"),
+            dict(id="x1", opened="jan", as_of="mar", status="charged")]
+    losses = [dict(rows[1], balance="usd", recovery="unknown"),
+              dict(rows[0], as_of="oct", balance="usd", recovery="small_usd")]
+    scopes = (
+        ("credit.bucket", [["feb", "mar"], "mar", "ots"]),
+        ("credit.check", [rows]),
+        ("credit.migration", [rows, "feb", "mar"]),
+        ("credit.roll_rates", [rows, "feb", "mar"]),
+        ("credit.vintage", [rows, dict(bad=["charged"], basis="original", cohort_by="quarter")]),
+        ("credit.losses", [losses, dict(cohort_by="quarter")]),
+        ("credit.observe", [[dict(id="x1", loan=loan, events=[event, second])], ["feb", "mar"], "mba"]),
+        ("lending.loan", [loan]),
+        ("lending.payment", [loan]),
+        ("lending.payoff", [loan, [event, second], "oct"]),
+        ("dates.between", ["jan", "feb", "months"]),
+        ("dates.days_between", ["jan", "feb"]),
+    )
+    for operation, args in scopes:
+        yield (0, operation, "control", args)
+        for i, value in enumerate(args):
+            for path in positions(value, (i,)):
+                for kind in UPSTREAM_KINDS:
+                    yield (0, operation, f"{'.'.join(map(str, path))}={kind}", replace(args, path, kind))
+                if isinstance(path[-1], str):
+                    yield (0, operation, f"{'.'.join(map(str, path))}=missing", replace(args, path, ABSENT))
+        if len(args) > 1:
+            yield (0, operation, "two-invalid-arguments", replace(replace(args, (0,), "nothing"), (1,), "record"))
+    yield (0, "credit.observe", "date-before-event-fields", [[dict(id="x1", loan=loan, events=[{}])], ["jan"], "mba"])
+    yield (0, "credit.vintage", "check-before-bad-and-basis", [[{}], dict(bad="nothing", basis="nothing")])
+    yield (0, "lending.loan", "missing-field-before-principal-type",
+           [replace([dict(loan, principal="record")], (0, "rate"), ABSENT)[0]])
+    yield (0, "lending.payoff", "daily-simple-fee-and-rate-change",
+           [dict(loan, basis="daily_simple"), [dict(event, kind="fee"), dict(second, kind="rate_change", amount="rate")], "oct"])
+    for kind in ("fee", "rate_change"):
+        for amount in (*UPSTREAM_KINDS, ABSENT):
+            variant = replace([dict(event, kind=kind)], (0, "amount"), amount)[0]
+            label = "missing" if amount is ABSENT else amount
+            yield (0, "lending.payoff", f"1.0.amount={label}/{kind}", [loan, [variant, second], "oct"])
+    yield (0, "credit.losses", "billions-and-recovery", [[dict(losses[0], balance="big_usd"), losses[1]], {}])
+    for grain in ("quarter", "month", "year"):
+        opened = dict(year="wide", month="int")
+        for field in ("year", "month"):
+            for kind in (*UPSTREAM_KINDS, ABSENT):
+                record = replace([opened], (0, field), kind)[0]
+                label = "missing" if kind is ABSENT else kind
+                yield (0, "credit.losses", f"0.0.opened.{field}={label}/{grain}",
+                       [[dict(losses[0], opened=record)], dict(cohort_by=grain)])
+
+    for operation, args in (
+        ("credit.bucket", ["record", "nothing", "record"]),
+        ("credit.check", [[{}]]),
+        ("credit.migration", [[{}], "nothing", "nothing"]),
+        ("credit.roll_rates", [[{}], "nothing", "nothing"]),
+        ("credit.vintage", [rows, {}]),
+        ("credit.losses", [[dict(rows[1])], {}]),
+        ("credit.observe", [["record"], ["feb"], "mba"]),
+        ("lending.loan", ["record"]),
+        ("lending.payment", ["record"]),
+        ("lending.payoff", [loan, [{}], "nothing"]),
+        ("dates.between", ["jan", "feb", "record"]),
+        ("dates.days_between", ["nothing", "feb"]),
+    ):
+        yield (-1, operation, "uncaught", args)
+    yield (-1, "lending.loan", "uncaught-through-finance", [dict(loan, day_count="string")])
+    yield (-1, "credit.observe", "uncaught-through-lending",
+           [[dict(id="x1", loan=replace([loan], (0, "term"), ABSENT)[0])], ["feb"], "mba"])
 
 
 def gbasic(value):
@@ -140,6 +236,7 @@ def cases():
     yield (6, "loss_rows", "id-precedes-date-and-balance", [[{"opened": "nothing"}], "oct", "nov", "dec", "usd"])
     yield (6, "loss_rows", "both-conjuncts-unknown", [[dict(row, id="unknown", as_of="unknown")],
            "oct", "nov", "dec", "usd"])
+    yield from upstream_cases()
 
 
 def caller(recipe, operation, arguments):
@@ -157,6 +254,26 @@ def caller(recipe, operation, arguments):
 
 
 def render_case(original, recipe, operation, arguments):
+    if recipe <= 0:
+        preamble = LIBRARIES + '  load dates\n  big_usd {USD}= "2500000000.12"\n'
+        call = caller(recipe, operation, arguments)
+        if recipe == -1:
+            return ('program main()\n  print "before"\n  print probe()\nend program\n\nfunction probe()\n'
+                    + preamble + '  return ' + call + '\nend function\n')
+        return ("program main()\n" + preamble + "  on error goto next\n  r = " + call + """
+  if error then
+    print "ERROR"
+    print error.code
+    print error.path
+    print error.line
+    print error.column
+    print error.message
+    error.clear()
+  else
+    print r
+  end if
+end program
+""")
     lines = original.splitlines()
     start = lines.index("program main()")
     end = lines.index("end program")
@@ -216,7 +333,8 @@ def main():
 
     def capture(case):
         recipe, op, label, values = case
-        source = FOLDER / (STEMS[recipe - 1] + ".bas")
+        source = FOLDER / ((STEMS[recipe - 1] if recipe > 0 else "upstream_matrix") + ".bas")
+        diagnostic = None
         with TemporaryDirectory(dir=scratch) as name:
             work = Path(name)
             (work / FOLDER).mkdir(parents=True)
@@ -225,11 +343,23 @@ def main():
             run = subprocess.run([ROOT / "gbasic", source], cwd=work, stdin=subprocess.DEVNULL,
                                  capture_output=True, env=dict(os.environ, GBASIC_PATH="stdlib", TZ="UTC"),
                                  timeout=15)
-        if run.returncode != 0:
-            raise RuntimeError((recipe, op, label, run.returncode, run.stdout, run.stderr))
+            if recipe == -1:
+                machine = subprocess.run([ROOT / "gbasic", "--json-diagnostics", source], cwd=work,
+                                         stdin=subprocess.DEVNULL, capture_output=True,
+                                         env=dict(os.environ, GBASIC_PATH="stdlib", TZ="UTC"), timeout=15)
+                assert run.returncode == machine.returncode == 1 and run.stdout == machine.stdout
+                error = json.loads(machine.stderr)
+                assert error["code"] == "GB_DIAG_RUNTIME_ERROR"
+                diagnostic = (error["subcode"], error["path"], error["start"]["line"],
+                              error["start"]["column"], error["message"])
+            elif run.returncode != 0:
+                raise RuntimeError((recipe, op, label, run.returncode, run.stdout, run.stderr))
         b64 = lambda payload: base64.b64encode(payload).decode("ascii") if payload else "-"
-        return "\t".join((str(recipe), op, label, " ".join(wire(values)), str(run.returncode),
-                          b64(run.stdout), b64(run.stderr)))
+        cells = (str(recipe), op, label, " ".join(wire(values)), str(run.returncode),
+                 b64(run.stdout), b64(run.stderr))
+        if diagnostic:
+            cells += (b64("\n".join(map(str, diagnostic)).encode("utf-8")),)
+        return "\t".join(cells)
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
         rows = list(pool.map(capture, cases()))
