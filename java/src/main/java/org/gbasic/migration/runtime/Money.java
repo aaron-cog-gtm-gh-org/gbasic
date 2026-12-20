@@ -164,7 +164,9 @@ public record Money(Unit currency, long units) implements Comparable<Money> {
     }
 
     private static BigDecimal scaleFactor(GbNumber scalar) {
-        BigDecimal factor = finiteDecimal(scalar);
+        BigDecimal factor = scalar.kind() == GbNumber.Kind.INEXACT
+                ? finiteDecimal(scalar)
+                : scalar.exactValue();
         while (factor.scale() > 18 && factor.signum() != 0) {
             factor = factor.setScale(factor.scale() - 1, RoundingMode.HALF_UP);
         }
