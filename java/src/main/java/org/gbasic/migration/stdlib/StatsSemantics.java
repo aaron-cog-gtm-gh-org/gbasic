@@ -534,16 +534,20 @@ final class StatsSemantics {
         return result;
     }
 
-    static synchronized Object random(int at) {
+    static synchronized GbNumber random(int at) {
         return inexact((randomBits() >>> 11) * 0x1.0p-53);
     }
 
-    static synchronized Object randomInt(int at, Object lower, Object upper) {
+    static synchronized GbNumber randomInt(int at, Object lower, Object upper) {
+        return randomInt(SOURCE, at, lower, upper);
+    }
+
+    static synchronized GbNumber randomInt(String source, int at, Object lower, Object upper) {
         double lo = math(at, lower, "random_int"), hi = math(at, upper, "random_int");
         if (lo != Math.floor(lo) || hi != Math.floor(hi)) {
-            throw error(at, 1003, "random_int bounds must be whole numbers");
+            throw error(source, at, 1003, "random_int bounds must be whole numbers");
         }
-        if (hi < lo) throw error(at, 1003, "random_int upper bound is below the lower bound");
+        if (hi < lo) throw error(source, at, 1003, "random_int upper bound is below the lower bound");
         long span = (long) (hi - lo) + 1;
         if (span == 0) return inexact(lo);
         long threshold = Long.remainderUnsigned(-span, span);
