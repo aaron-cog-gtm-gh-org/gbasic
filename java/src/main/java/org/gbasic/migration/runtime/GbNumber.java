@@ -197,6 +197,22 @@ public final class GbNumber {
         return inexact(doubleValue() / divisor);
     }
 
+    public GbNumber roundExact(int places) {
+        if (kind == Kind.INEXACT) throw new ArithmeticException("Expected an exact number");
+        int digits = Math.max(0, places);
+        if (kind == Kind.INTEGER || digits >= scale) return this;
+        long rounded = exactValue().setScale(digits, RoundingMode.HALF_UP).unscaledValue().longValueExact();
+        return digits == 0 ? integer(rounded) : decimal(rounded, digits);
+    }
+
+    public GbNumber negate() {
+        return switch (kind) {
+            case INEXACT -> inexact(-inexact);
+            case INTEGER -> mantissa == Long.MIN_VALUE ? inexact(-doubleValue()) : integer(-mantissa);
+            case DECIMAL -> decimal(-mantissa, scale);
+        };
+    }
+
     public Order compare(GbNumber right) {
         if (kind != Kind.INEXACT && right.kind != Kind.INEXACT) {
             return order(exactValue().compareTo(right.exactValue()));
