@@ -1,0 +1,75 @@
+package org.gbasic.migration.examples;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import org.gbasic.migration.examples.automation_lab.Example01SalesDecline;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
+class AutomationLabMigrationTest {
+    private static final Path ROOT = Path.of(System.getProperty("gbasic.repo.root")).normalize();
+
+    @TempDir Path scratch;
+
+    @Test void salesDecline() throws Exception {
+        golden("examples/automation_lab/01_sales_decline.out", () -> Example01SalesDecline.main(new String[]{"ignored"}));
+    }
+
+    @Test void mdnaPanel() throws Exception {
+        golden("examples/mdna_panel_test.out", () -> MdnaPanelTest.main(new String[]{"ignored"}));
+    }
+
+    @Test void mdnaPrepass() throws Exception {
+        golden("examples/mdna_prepass_test.out", () -> MdnaPrepassTest.run(ROOT));
+    }
+
+    @Test void missingFirstMdnaFixtureRefusesBeforePrinting() throws Exception {
+        assertEquals(1, run(MdnaPrepassTest.class, scratch));
+        assertEquals(0, Files.size(scratch.resolve("stdout")));
+        assertEquals("runtime error at examples/mdna_prepass_test.bas:10:5: could not read file: "
+                + "examples/fixtures/edgar/tenk_crox_2024_sample.htm (No such file or directory)\n",
+                Files.readString(scratch.resolve("stderr")));
+        PrintStream prior = System.err;
+        try (var capture = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8)) {
+            System.setErr(capture);
+            assertFalse(MdnaPrepassTest.run(scratch));
+        } finally {
+            System.setErr(prior);
+        }
+    }
+
+    private void golden(String golden, Runnable run) throws Exception {
+        var out = new ByteArrayOutputStream();
+        var err = new ByteArrayOutputStream();
+        PrintStream stdout = System.out, stderr = System.err;
+        try (var output = new PrintStream(out, true, StandardCharsets.UTF_8);
+             var errors = new PrintStream(err, true, StandardCharsets.UTF_8)) {
+            System.setOut(output);
+            System.setErr(errors);
+            run.run();
+        } finally {
+            System.setOut(stdout);
+            System.setErr(stderr);
+        }
+        assertEquals(0, err.size());
+        assertArrayEquals(Files.readAllBytes(ROOT.resolve(golden)), out.toByteArray());
+    }
+
+    private int run(Class<?> entry, Path dir) throws IOException, InterruptedException {
+        var builder = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", ROOT.resolve("java/target/classes").toString(), entry.getName(), "ignored")
+                .directory(dir.toFile())
+                .redirectOutput(scratch.resolve("stdout").toFile())
+                .redirectError(scratch.resolve("stderr").toFile());
+        builder.environment().remove("JDK_JAVA_OPTIONS");
+        return builder.start().waitFor();
+    }
+}
