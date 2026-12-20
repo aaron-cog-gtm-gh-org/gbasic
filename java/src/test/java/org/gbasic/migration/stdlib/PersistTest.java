@@ -8,6 +8,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -84,6 +85,36 @@ class PersistTest {
         var write = assertThrows(IOException.class, () -> Persist.writeTextAtomic(root + "/missing/file", "x"));
         assertEquals("could not write file: " + root + "/missing/file.tmp (No such file or directory)", write.getMessage());
         assertFalse(Files.exists(root.resolve("missing")));
+    }
+
+    @Test
+    void unsupportedBigDecimalsDoNotReplaceReadableState() throws IOException {
+        String file = root.resolve("decimal.json").toString();
+        Persist.writeAtomic(file, GbNumber.integer(123));
+        for (String literal : List.of("1000000000000.00499949", "1E+309")) {
+            BigDecimal value = new BigDecimal(literal);
+            var refusal = assertThrows(IllegalArgumentException.class, () -> Persist.writeAtomic(file, value));
+            assertEquals("persist: value is not JSON-encodable for " + file, refusal.getMessage());
+            assertFalse(Files.exists(Path.of(file + ".tmp")));
+            assertEquals("123", Files.readString(Path.of(file)));
+            var status = Persist.readStatus(file);
+            assertEquals("loaded", status.status());
+            assertEquals(123L, ((GbNumber) status.value()).exactValue().longValueExact());
+            assertEquals("", status.message());
+        }
+    }
+
+    @Test
+    void nativeDecimalLiteralRoundsBeforePersisting() throws IOException {
+        String file = root.resolve("native-decimal.json").toString();
+        var number = GbNumber.parse("1000000000000.00499949");
+        assertEquals(GbNumber.Kind.INEXACT, number.kind());
+        Persist.writeAtomic(file, number);
+        assertEquals("1000000000000.005", Files.readString(Path.of(file)));
+        var status = Persist.readStatus(file);
+        assertEquals("loaded", status.status());
+        assertEquals("1000000000000.005", status.value().toString());
+        assertEquals("", status.message());
     }
 
     @Test

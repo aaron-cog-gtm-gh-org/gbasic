@@ -1,0 +1,4 @@
+1
+{"relative":"nested/one.csv","type":"file","size":7,"identity":"sha256:59772b9c70d6cc244274937445f7c5b56ec6fe0a11292c4ed68848655515a1e6"}
+[0,1,true]
+[true,1,1,0,7]

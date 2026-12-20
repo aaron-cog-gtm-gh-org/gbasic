@@ -1,0 +1,16 @@
+["version_catalogue","document","changelog","registry_page"]
+["first_sight","unchanged","changed","unreachable"]
+["unknown_code","unknown_field","unexpected_length","unparsed_region","contradictory_context"]
+64
+{"kind":"document","reference":"catalogue","watching":"new edition"}
+{"finding":"first_sight","reference":"catalogue","watching":"new edition","checked":"today","fingerprint":"0:811c9dc5","means":"nothing was known about this source before; this is the baseline"}
+{"finding":"first_sight","reference":"catalogue","watching":"new edition","checked":"today","fingerprint":"6:039d63cc","means":"nothing was known about this source before; this is the baseline"}
+{"kind":"document","reference":"catalogue","watching":"new edition","last_seen":"6:039d63cc","last_checked":"yesterday"}
+{"finding":"unchanged","reference":"catalogue","watching":"new edition","checked":"today","fingerprint":"6:039d63cc","means":""}
+{"finding":"changed","reference":"catalogue","watching":"new edition","checked":"today","fingerprint":"6:049d655f","was":"6:039d63cc","means":"new edition"}
+{"finding":"unreachable","reference":"catalogue","watching":"new edition","checked":"today","why":"the caller did not say why","means":"this watch is not working; it says nothing about whether catalogue has moved"}
+{"finding":"unreachable","reference":"catalogue","watching":"new edition","checked":"today","why":"HTTP 403","means":"this watch is not working; it says nothing about whether catalogue has moved"}
+{"due/r/unknown_code/é":{"adapter":"due","revision":"r","kind":"unknown_code","detail":"é","first_seen":"2026-08-09","last_seen":"2026-08-11","occurrences":4,"where":["first","second"]},"later/r/unexpected_length/7":{"adapter":"later","revision":"r","kind":"unexpected_length","detail":7,"first_seen":"2026-08-10","last_seen":"2026-08-10","occurrences":1,"where":[]},"later/r/unknown_field/skipped":{"adapter":"later","revision":"r","kind":"unknown_field","detail":"skipped","first_seen":"2026-08-10","last_seen":"2026-08-10","occurrences":1,"where":[]}}
+[{"adapter":"due","revision":"r","kind":"unknown_code","detail":"é","first_seen":"2026-08-09","last_seen":"2026-08-11","occurrences":4,"where":["first","second"]}]
+[{"id":"due","due":"2026-09-15","priority":"periodic"},{"id":"missing","due":unknown,"priority":"active","why":"no next_review_due has ever been set"}]
+[{"id":"due","due":"2026-09-15","priority":"periodic","observation_kinds":1,"occurrences":4,"rank":3,"why":"review is due, and 1 kind(s) of thing this adapter could not explain have been seen 4 time(s)"},{"id":"later","due":unknown,"priority":"unscheduled","observation_kinds":1,"occurrences":1,"rank":3,"why":"not due, but production has produced 1 thing(s) this adapter could not explain -- which is the case §13 calls interesting"},{"id":"missing","due":unknown,"priority":"active","observation_kinds":0,"occurrences":0,"rank":1,"why":"review is due"}]
