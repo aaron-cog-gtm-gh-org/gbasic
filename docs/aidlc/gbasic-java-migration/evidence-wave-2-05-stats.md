@@ -11,10 +11,10 @@
   native code, Maven settings in the repo, or other batch entries changed.
 - Runtime: Java 17 and the integrated `org.gbasic.migration.stdlib.Stats`;
   no interpreter, original source files, JNI, or added dependencies. The
-  only upstream change exposes the two raw RNG operations already used by
-  `StatsSemantics`, so explicit raw draws and resampling advance the same
-  seeded stream. It adds caller coordinates for raw integer-bound refusals;
-  internal library calls retain their existing coordinates and behavior.
+  shared runtime changes expose two raw RNG operations and preserve native
+  unsigned integer spans in `StatsSemantics`, so raw draws and resampling
+  advance the same seeded stream. Raw integer-bound refusals carry caller
+  coordinates; internal library calls retain their original coordinates.
 
 ## Native-to-Java parity
 
@@ -120,20 +120,94 @@ refusals matched empty stdout, exact stderr (respectively
 `random_int bounds must be whole numbers` and
 `random_int upper bound is below the lower bound`), and status 1.
 
+### Wide RNG bounds (PR #55 review)
+
+Native `src/eval.c:45577–45601` validates the binary64 views of the
+bounds, casts their difference to `uint64_t` before adding one, samples
+with unsigned rejection and remainder, converts the offset back to
+binary64, and adds it to the lower bound. Java keeps the span and offset
+as unsigned bit patterns in a `long` and rounds the offset once when
+converting it to binary64. An exact upper bound of 2^63−1 has the same
+binary64 view as 2^63; 9223372036854774784 is the nearest representable
+binary64 integer below 2^63. The two widths at and above 2^64 reproduce
+the observed zero cast on this Linux native build; C does not define
+that conversion portably.
+
+Generate and run each native probe from the repository root:
+
+```bash
+d="$HOME/wave2-stats-parity"
+mkdir -p "$d"
+probe_wide() {
+    local name=$1 lo=$2 hi=$3 f rc=0
+    f="$d/wide-$name.gbas"
+    {
+        printf 'seed(42)\nprint(random_int(%s, %s))\n' "$lo" "$hi"
+        if [ "$name" = rejection ]; then
+            printf 'print(random_int(%s, %s))\n' "$lo" "$hi"
+        fi
+        printf 'print(random())\n'
+    } >"$f"
+    GBASIC_PATH=stdlib ./gbasic "$f" >"$d/wide-$name.native.stdout" \
+        2>"$d/wide-$name.native.stderr" || rc=$?
+    printf '%s\n' "$rc" >"$d/wide-$name.native.status"
+}
+probe_wide review 0 13835058055282163712
+probe_wide wide-offset 0 17293822569102704640
+probe_wide cross -6917529027641081856 6917529027641081856
+probe_wide negative -13835058055282163712 -2305843009213693952
+probe_wide below 0 9223372036854774784
+probe_wide exact-below 0 9223372036854775807
+probe_wide threshold 0 9223372036854775808
+probe_wide above-positive 9223372036854775808 10376293541461622784
+probe_wide int32 0 2147483648
+probe_wide uint64 0 18446744073709551616
+probe_wide above-uint64 0 36893488147419103232
+probe_wide rejection 0 11529215046068469760
+probe_wide fractional -1.5 9223372036854775808
+probe_wide reversed 9223372036854775808 0
+```
+
+| Probe | Java before | Native and Java after (first draw) |
+| --- | --- | --- |
+| review | `6.618657487262384e+18` | `2.0069714688349962e+18` |
+| wide-offset | `6.618657487262384e+18` | `1.584202952411716e+19` |
+| cross | `-2.988715403786977e+17` | `-4.910557558806086e+18` |
+| negative | `-7.21640056801978e+18` | `-9.522243577233474e+18` |
+| below | `6.618657487262385e+18` | `6.618657487262385e+18` |
+| exact-below, threshold | `6.618657487262384e+18` | `6.618657487262384e+18` |
+| above-positive | `1.0077422001082925e+19` | `1.0077422001082925e+19` |
+| int32 | `713858202` | `713858202` |
+| uint64, above-uint64 | `6.618657487262384e+18` | `0` |
+| rejection | `6.618657487262384e+18` | `4.31281447804869e+18` |
+
+Each single-draw success then printed `0.2524601084204602`. In the
+rejection probe, the second bounded draw and following raw draw changed
+from `4.657067008853196e+18` and `0.9993385149297447` to the native
+`6.905326781841503e+18` and `0.3400066410786572`. Both refusals still exit 1
+with empty stdout and the native message at line 2, column 1. The JUnit
+suite pins the native strings, successful result kind, stream position,
+and diagnostic fields.
+
+The implementation in `StatsSemantics.java` is hand-written, as are the
+raw RNG accessors before the generated marker in `Stats.java`.
+`python3 tools/migrate_stats.py` left the staged source and generated
+outputs unchanged (`git diff --exit-code`).
+
 ## Rule-to-test mapping
 
 Each dynamic golden below executes the actual Java main with unchanged
 `.out` bytes, asserts no stderr, and fails if a refusal becomes an exception.
 The in-process tests are complemented by the CLI status captures above.
 
-| Spec | Rules | `Wave2StatsBatch05ParityTest` |
+| Spec | Rules | `StatsExamplesParityTest` |
 | --- | --- | --- |
 | OLS | R01–R03; V01/V02 | `v01AndV02GoldensAndRefusals` / `stats_ols_test.bas`; `olsR01CrossProductOverflowWarnsAndKeepsExactCount` |
 | Optimize | R01–R04; V01/V02 | `v01AndV02GoldensAndRefusals` / `stats_optimize_test.bas` |
 | Power | R01–R06; V01/V02 | `v01AndV02GoldensAndRefusals` / `stats_power_test.bas`; `timeseriesR03AndPowerR03RespectExactDecimalBoundaries` |
 | Proportions | R01–R07; V01/V02 | `v01AndV02GoldensAndRefusals` / `stats_proportions_test.bas` |
 | Reliability | R01–R05; V01/V02 | `v01AndV02GoldensAndRefusals` / `stats_reliability_test.bas` |
-| Resample | R01–R06; V01–V03 | `v01AndV02GoldensAndRefusals` / `stats_resample_test.bas`; `resampleV03KeepsTheNativeStreamPositionAfterBootstrap`; `resampleR01BoundsRefusalsCarryTheNativeCallSite` |
+| Resample | R01–R06; V01–V03; wide bounds | `v01AndV02GoldensAndRefusals` / `stats_resample_test.bas`; `resampleV03KeepsTheNativeStreamPositionAfterBootstrap`; `resampleR01BoundsRefusalsCarryTheNativeCallSite`; `randomIntUsesTheNativeUnsignedSpan`; `randomIntRejectsDrawsBelowTheUnsignedThreshold`; `randomIntPreservesLocatedWideBoundRefusals` |
 | Robust SE | R01–R05; V01/V02 | `v01AndV02GoldensAndRefusals` / `stats_robust_se_test.bas` |
 | Time series | R01–R08; V01/V02 | `v01AndV02GoldensAndRefusals` / `stats_timeseries_test.bas`; `timeseriesR03AndPowerR03RespectExactDecimalBoundaries` |
 
@@ -142,7 +216,7 @@ The in-process tests are complemented by the CLI status captures above.
 | Check | Observed result |
 | --- | --- |
 | `make dev` | Exit 0; no compiler warnings. |
-| `cd java && mvn -B verify` | After merging base `e38b813c38d8c86c30debfb309c2f53a87023b2a`: `Tests run: 1217, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`. All 12 batch-05 `Wave2StatsBatch05ParityTest` cases, all 14 upstream `StatsExamplesParityTest` cases, and all 29 `StatsNativeParityTest` cases passed. |
+| `cd java && mvn -B verify` | After merging base `22751068b046e78464b55d3ad62000927409b84c` and fixing unsigned spans: `Tests run: 1251, Failures: 0, Errors: 0, Skipped: 0`; `BUILD SUCCESS`. All 40 combined `StatsExamplesParityTest` cases and all 29 `StatsNativeParityTest` cases passed. |
 | Coverage | Original batch measurement before the base merge, from the diff against the branch point intersected with executable lines in `java/target/site/jacoco/jacoco.xml`: 280 of 290 added/changed executable production lines covered (96.6%, above the 80% plan target). The plugin's `coverage_gate.py check` reports it does not apply because the repo has no `.aidlc/config.yml`. |
 | Secure coding | Semgrep 1.190.0, `p/owasp-top-ten`, `p/secrets`, `p/java`, metrics off: 99 rules, 11 changed Java files, 0 findings. The existing deterministic RNG is for statistical sampling, not credentials or identifiers. |
 | Data handling | `scan_diff.py "$PWD" --base origin/devin/1797735878-java-migration`: clean. Only fixed source/demo data; no personal data, secrets, live clients, or persistent writes. |

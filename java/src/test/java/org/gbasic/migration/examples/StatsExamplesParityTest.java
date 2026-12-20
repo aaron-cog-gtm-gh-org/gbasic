@@ -16,6 +16,8 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.gbasic.migration.runtime.GbNumber.Kind.DECIMAL;
 import static org.gbasic.migration.runtime.GbNumber.Kind.INEXACT;
@@ -172,6 +174,52 @@ class StatsExamplesParityTest {
         assertEquals(1003, error.code());
         assertEquals(file, error.source());
         assertEquals(1, error.line());
+        assertEquals(1, error.column());
+        assertEquals(message, error.getMessage());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "0, 13835058055282163712, 2.0069714688349962e+18",
+            "0, 17293822569102704640, 1.584202952411716e+19",
+            "-6917529027641081856, 6917529027641081856, -4.910557558806086e+18",
+            "-13835058055282163712, -2305843009213693952, -9.522243577233474e+18",
+            "0, 9223372036854774784, 6.618657487262385e+18",
+            "0, 9223372036854775807, 6.618657487262384e+18",
+            "0, 9223372036854775808, 6.618657487262384e+18",
+            "9223372036854775808, 10376293541461622784, 1.0077422001082925e+19",
+            "0, 2147483648, 713858202",
+            "0, 18446744073709551616, 0",
+            "0, 36893488147419103232, 0"
+    })
+    void randomIntUsesTheNativeUnsignedSpan(String lower, String upper, String expected) {
+        Stats.seedRandom(num(42));
+        GbNumber draw = Stats.randomInt(parse(lower), parse(upper), "wide.gbas", 2, 1);
+        assertEquals(INEXACT, draw.kind());
+        assertEquals(expected, format(draw));
+        assertEquals("0.2524601084204602", format(Stats.random()));
+    }
+
+    @Test
+    void randomIntRejectsDrawsBelowTheUnsignedThreshold() {
+        Stats.seedRandom(num(42));
+        GbNumber upper = parse("11529215046068469760");
+        assertEquals("4.31281447804869e+18", format(Stats.randomInt(num(0), upper, "wide.gbas", 2, 1)));
+        assertEquals("6.905326781841503e+18", format(Stats.randomInt(num(0), upper, "wide.gbas", 3, 1)));
+        assertEquals("0.3400066410786572", format(Stats.random()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "-1.5, 9223372036854775808, random_int bounds must be whole numbers",
+            "9223372036854775808, 0, random_int upper bound is below the lower bound"
+    })
+    void randomIntPreservesLocatedWideBoundRefusals(String lower, String upper, String message) {
+        var error = assertThrows(GbError.class,
+                () -> Stats.randomInt(parse(lower), parse(upper), "wide.gbas", 2, 1));
+        assertEquals(1003, error.code());
+        assertEquals("wide.gbas", error.source());
+        assertEquals(2, error.line());
         assertEquals(1, error.column());
         assertEquals(message, error.getMessage());
     }
