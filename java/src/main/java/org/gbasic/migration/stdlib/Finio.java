@@ -1,6 +1,7 @@
 package org.gbasic.migration.stdlib;
 
 import org.gbasic.migration.runtime.GbNumber;
+import org.gbasic.migration.runtime.GbRuntimeException;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -288,7 +289,14 @@ public final class Finio {
     public record Adapter(String id, List<?> revisions, Function<Raw, Map<String, Object>> recognise,
                           BiFunction<Source, Object, Map<String, Object>> read, Function<Document, List<Map<String, Object>>> validate,
                           Function<Document, Map<String, Object>> write, Function<Document, Map<String, Object>> classifyWrite,
-                          Map<String, Object> registryEntry, boolean byteFidelity) {}
+                          Map<String, Object> registryEntry, boolean byteFidelity, boolean semanticFidelity) {
+        public Adapter(String id, List<?> revisions, Function<Raw, Map<String, Object>> recognise,
+                       BiFunction<Source, Object, Map<String, Object>> read, Function<Document, List<Map<String, Object>>> validate,
+                       Function<Document, Map<String, Object>> write, Function<Document, Map<String, Object>> classifyWrite,
+                       Map<String, Object> registryEntry, boolean byteFidelity) {
+            this(id, revisions, recognise, read, validate, write, classifyWrite, registryEntry, byteFidelity, false);
+        }
+    }
 
     public static Adapter adapter(Adapter adapter) {
         if (adapter.revisions.isEmpty()) throw fail("finio.adapter", "'" + adapter.id + "' must name at least one revision");
@@ -374,8 +382,10 @@ public final class Finio {
             revision = chosen.revisions.get(0);
             reasons.add("the source carries no revision evidence; read under '" + revision + "', the adapter's default");
         }
-        if (!chosen.revisions.contains(revision)) throw fail(label, "adapter '" + chosen.id + "' does not implement revision '" + revision
-                + "' -- it has " + String.join(", ", chosen.revisions.stream().map(Object::toString).toList()));
+        if (!chosen.revisions.contains(revision)) throw new GbRuntimeException(2000,
+                label + ": adapter '" + chosen.id + "' does not implement revision '" + revision + "' -- it has "
+                        + String.join(", ", chosen.revisions.stream().map(Object::toString).toList()),
+                "stdlib/finio.bas", 859, 9);
         Source source = openText(text, Map.of("format", chosen.id, "revision", revision, "framing", framing == UNKNOWN ? "lines" : framing,
                 "record_length", len == UNKNOWN ? 0 : len, "record_terminator", term == UNKNOWN ? "" : term,
                 "origin", options.getOrDefault("origin", "")));

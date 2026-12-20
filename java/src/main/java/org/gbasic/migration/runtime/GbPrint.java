@@ -20,6 +20,14 @@ public final class GbPrint {
         }
     }
 
+    public record ExactDecimal(BigDecimal value, String display) {
+        public ExactDecimal {
+            if (value.compareTo(new BigDecimal(display)) != 0) {
+                throw new IllegalArgumentException("Decimal display must represent the exact value");
+            }
+        }
+    }
+
     private GbPrint() {}
 
     public static void print(Object value) {
@@ -36,7 +44,7 @@ public final class GbPrint {
     }
 
     public static String quoteScalar(Object value) {
-        if (value instanceof String || value instanceof GbNumber || value instanceof Double || value instanceof BigDecimal
+        if (value instanceof String || value instanceof GbNumber || value instanceof Double || value instanceof BigDecimal || value instanceof ExactDecimal
                 || value instanceof Integer || value instanceof Long || value instanceof Boolean
                 || value instanceof Missing) {
             return quote(format(value));
@@ -67,6 +75,7 @@ public final class GbPrint {
             record.forEach((key, item) -> result.add(quote((String) key) + ":" + render(item, true)));
             return result.toString();
         }
+        if (value instanceof ExactDecimal number) return number.display();
         if (value instanceof BigDecimal number) {
             long digitsBeforePoint = (long) number.precision() - number.scale();
             return digitsBeforePoint > 10_000 || digitsBeforePoint < -10_000

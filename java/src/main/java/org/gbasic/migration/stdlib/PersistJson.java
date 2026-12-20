@@ -3,6 +3,7 @@ package org.gbasic.migration.stdlib;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -11,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 import static org.gbasic.migration.runtime.GbPrint.Missing.NOTHING;
@@ -46,7 +48,9 @@ final class PersistJson {
             out.append(value);
         } else if (value instanceof String text) {
             quote(text, out);
-        } else if (value instanceof GbNumber n && Double.isFinite(n.doubleValue())) {
+        } else if (value instanceof BigDecimal n) {
+            out.append(n.toPlainString());
+        } else if (value instanceof GbNumber n && (n.kind() != GbNumber.Kind.INEXACT || Double.isFinite(n.doubleValue()))) {
             out.append(n);
         } else if (value instanceof Double n && Double.isFinite(n)) {
             out.append(GbPrint.formatDouble(n));
@@ -99,6 +103,10 @@ final class PersistJson {
         return new Decoder(bytes).decode();
     }
 
+    static Object decode(byte[] bytes, Function<String, Object> numberParser) {
+        return new Decoder(bytes, numberParser).decode();
+    }
+
     private static final class Frame {
         final Map<String, Object> fields;
         final List<Object> items;
@@ -123,9 +131,15 @@ final class PersistJson {
 
     private static final class Decoder {
         private final String text;
+        private final Function<String, Object> numberParser;
         private int pos;
 
         Decoder(byte[] bytes) {
+            this(bytes, null);
+        }
+
+        Decoder(byte[] bytes, Function<String, Object> numberParser) {
+            this.numberParser = numberParser;
             int length = 0;
             while (length < bytes.length && bytes[length] != 0) length++;
             text = new String(bytes, 0, length, StandardCharsets.UTF_8);
@@ -207,6 +221,15 @@ final class PersistJson {
             var matcher = NUMBER.matcher(text).region(pos, text.length());
             if (!matcher.lookingAt()) throw error("invalid number");
             String token = matcher.group();
+            if (numberParser != null) {
+                try {
+                    Object value = numberParser.apply(token);
+                    pos = matcher.end();
+                    return value;
+                } catch (NumberFormatException invalid) {
+                    throw error("invalid number");
+                }
+            }
             String body = token.toLowerCase(Locale.ROOT).replaceFirst("^[+-]", "");
             double sign = token.charAt(0) == '-' ? -1 : 1;
             GbNumber number;
