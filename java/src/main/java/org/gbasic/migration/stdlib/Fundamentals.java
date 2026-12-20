@@ -1,5 +1,7 @@
 package org.gbasic.migration.stdlib;
 
+import org.gbasic.migration.runtime.GbError;
+import org.gbasic.migration.runtime.GbKinds;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbPrint;
 
@@ -67,37 +69,48 @@ public final class Fundamentals {
         return record.containsKey(key) ? record.get(key) : UNKNOWN;
     }
 
-    private static Map<?, ?> record(Object value) {
-        return value == UNKNOWN ? Map.of() : (Map<?, ?>) value;
+    private static GbError factError(int line, int column, String message) {
+        return new GbError(message, 1003, "stdlib/fundamentals.bas", line, column);
     }
 
     private static Object findTag(Map<String, ?> facts, List<String> chain) {
-        Map<?, ?> taxonomies = record(field(facts, "facts"));
-        Map<?, ?> gaap = record(field(taxonomies, "us-gaap"));
-        Map<?, ?> dei = record(field(taxonomies, "dei"));
+        if (facts == null) throw factError(63, 9, "field access expects a record");
+        Object all = field(facts, "facts");
+        if (all == UNKNOWN) return UNKNOWN;
+        if (!(all instanceof Map<?, ?> taxonomies)) {
+            if (all instanceof List<?>) throw factError(64, 20, "indexing an array expected number but got string");
+            String hint = all instanceof String ? "; use mid for part of a string" : "";
+            String kind = all == null ? "nothing" : all instanceof Number ? "number" : GbKinds.type(all);
+            throw factError(64, 20, "indexing expected array or record but got " + kind + hint);
+        }
+        Object gaapValue = field(taxonomies, "us-gaap"), deiValue = field(taxonomies, "dei");
+        if (gaapValue == UNKNOWN) gaapValue = Map.of();
+        if (!(gaapValue instanceof Map<?, ?> gaap)) throw factError(67, 13, "has: first argument must be a record");
         for (String tag : chain) {
             if (gaap.containsKey(tag)) {
                 return gaap.get(tag);
             }
-            if (dei.containsKey(tag)) {
-                return dei.get(tag);
+            if (taxonomies.containsKey("dei")) {
+                if (!(deiValue instanceof Map<?, ?> dei)) throw factError(71, 17, "has: first argument must be a record");
+                if (dei.containsKey(tag)) return dei.get(tag);
             }
         }
         return UNKNOWN;
     }
 
-    private static List<?> selectUnit(Map<?, ?> node) {
-        Map<?, ?> units = record(field(node, "units"));
-        if (units.containsKey("USD")) {
-            return (List<?>) units.get("USD");
-        }
-        if (units.containsKey("shares")) {
-            return (List<?>) units.get("shares");
-        }
+    private static List<?> selectUnit(Object value) {
+        if (!(value instanceof Map<?, ?> node)) throw factError(81, 9, "field access expects a record");
+        if (!node.containsKey("units")) throw factError(81, 17, "unknown record field: units");
+        if (!(node.get("units") instanceof Map<?, ?> units)) throw factError(82, 9, "has: first argument must be a record");
         if (units.isEmpty()) {
-            throw new IllegalArgumentException("companyfacts tag has no units");
+            throw factError(89, 20, "array index out of range");
         }
-        return (List<?>) units.values().iterator().next();
+        Object selected = units.containsKey("USD") ? units.get("USD") : units.containsKey("shares") ? units.get("shares")
+                : units.values().iterator().next();
+        if (!(selected instanceof List<?> list)) {
+            throw factError(106, 9, "for in expects an array, a file, an sql block or a csv source");
+        }
+        return list;
     }
 
     private record Row(Object end, Object start, Object value, Object fy, Object fp, Object form,
@@ -127,11 +140,11 @@ public final class Fundamentals {
             return UNKNOWN;
         }
         List<Row> rows = new ArrayList<>();
-        for (Object item : selectUnit(record(tag))) {
-            Map<?, ?> fact = record(item);
-            rows.add(new Row(field(fact, "end"), fact.containsKey("start") ? fact.get("start") : "",
-                    field(fact, "val"), field(fact, "fy"), fact.containsKey("fp") ? fact.get("fp") : "",
-                    field(fact, "form"), field(fact, "accn"), field(fact, "filed")));
+        for (Object item : selectUnit(tag)) {
+            if (!(item instanceof Map<?, ?> fact)) throw factError(108, 13, "has: first argument must be a record");
+            rows.add(new Row(cell(fact, "end", UNKNOWN), cell(fact, "start", ""),
+                    cell(fact, "val", UNKNOWN), cell(fact, "fy", UNKNOWN), cell(fact, "fp", ""),
+                    cell(fact, "form", UNKNOWN), cell(fact, "accn", UNKNOWN), cell(fact, "filed", UNKNOWN)));
         }
         if (dedup) {
             Map<FilingKey, Row> best = new LinkedHashMap<>();
@@ -150,6 +163,12 @@ public final class Fundamentals {
             append(frame, row.values());
         }
         return freeze(frame);
+    }
+
+    private static Object cell(Map<?, ?> fact, String key, Object fallback) {
+        if (!fact.containsKey(key)) return fallback;
+        Object value = fact.get(key);
+        return value == null ? GbPrint.Missing.NOTHING : value;
     }
 
     private static boolean later(Row a, Row b) {

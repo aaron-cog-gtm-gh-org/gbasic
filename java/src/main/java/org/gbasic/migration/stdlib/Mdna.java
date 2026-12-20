@@ -34,15 +34,23 @@ public final class Mdna {
     private Mdna() {}
 
     public static String text(String htmlText) {
-        return GbXml.text(GbXml.parseHtml(htmlText)).replace('\u00a0', ' ');
+        return plainText(GbXml.parseHtml(htmlText));
     }
 
     public static Map<String, Object> sections(String htmlText) {
         return sectionsFromText(text(htmlText));
     }
 
+    public static Map<String, Object> sectionsFromHtmlBytes(byte[] html) {
+        return sectionsFromText(plainText(GbXml.parseHtmlBytes(html)));
+    }
+
     public static Map<String, Object> sections(String htmlText, GbXml.HtmlSession parser) {
-        return sectionsFromText(GbXml.text(parser.parse(htmlText)).replace('\u00a0', ' '));
+        return sectionsFromText(plainText(parser.parse(htmlText)));
+    }
+
+    private static String plainText(Map<String, Object> html) {
+        return GbXml.text(html).replace('\u00a0', ' ');
     }
 
     private static Map<String, Object> sectionsFromText(String full) {
