@@ -566,9 +566,23 @@ XLSX support (zlib and libxml2 development files) and WebClient support
 `FAIL every exemption is earned (2 stale)`. Lane 2 was not run, and neither
 lane has a passing stamp.
 
+The Wave 3 audit-fix lane 1 run also reported the following failures. All seven
+suites exited 1 when rerun separately in clean native worktrees at the Wave 2
+close (`7e47ca60`) and the integrated Wave 3 tip (`5d92c03e`), before the audit fixes.
+
+| Suite | Baseline failure signature |
+| --- | --- |
+| `run_csv` | `FAIL roundtrip`: `csv.records` truncates a record with embedded CR/LF; 770 records were written and 800 were read. |
+| `run_doc_examples` | `FAIL every exemption is earned (2 stale)`; the `docs/reference.md:8447` subprocess also reports `process.start: could not execute 'gbasic': No such file or directory`. |
+| `run_limitations` | `FAIL COVER: live bullet with no probe` for “Rules' node and call counters stay zero”. |
+| `run_net` | `FAIL the kernel's keepalive timers were 0.006952 and 10, wanting at most 7 and 11`. |
+| `run_stdlib_docs` | `finance.gl_entry` and `tools.double` are written as calls in specs but no library defines them. |
+| `run_time_given` | `FAIL answers.out`: the SMTP diagnostics end with `Connection refused` instead of `Could not connect to server`. |
+| `run_ui_vocabulary` | Headless TUI probes report ``no display is available, so window `w` cannot be opened: the tui backend needs a terminal`` instead of exercising the expected capability behavior. |
+
 Before the final PR to `master`, provision the native dependencies, investigate
-the stale exemptions, and pass both full native lanes on the final rollup
-commit (`./tests/run_all.sh`, then `GBASIC_COMPILE=all ./tests/run_all.sh`).
+the native failures, and pass both full native lanes on the final rollup commit
+(`./tests/run_all.sh`, then `GBASIC_COMPILE=all ./tests/run_all.sh`).
 
 ## Wave 0 independent audit follow-up (PR #33)
 
