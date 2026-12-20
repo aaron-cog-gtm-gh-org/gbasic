@@ -136,6 +136,11 @@ public final class GbOps {
         return number == null || number.doubleValue() != 0;
     }
 
+    public static List<?> iterable(Object value, Site site) {
+        if (value instanceof List<?> list) return list;
+        throw site.error(1003, "for in expects an array, a file, an sql block or a csv source");
+    }
+
     public static int count(Object value, Site site) {
         if (value instanceof List<?> list) return list.size();
         if (value instanceof Map<?, ?> map) return map.size();

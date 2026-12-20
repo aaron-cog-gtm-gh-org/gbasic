@@ -1,5 +1,15 @@
 package org.gbasic.migration.stdlib;
 
+import static org.gbasic.migration.runtime.GbOps.Arithmetic.ADD;
+import static org.gbasic.migration.runtime.GbOps.Arithmetic.DIVIDE;
+import static org.gbasic.migration.runtime.GbOps.Arithmetic.MULTIPLY;
+import static org.gbasic.migration.runtime.GbOps.Arithmetic.SUBTRACT;
+import static org.gbasic.migration.runtime.GbOps.Comparison.EQ;
+import static org.gbasic.migration.runtime.GbOps.Comparison.GE;
+import static org.gbasic.migration.runtime.GbOps.Comparison.LE;
+import static org.gbasic.migration.runtime.GbOps.Comparison.LT;
+import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -10,11 +20,11 @@ import org.gbasic.migration.runtime.GbDuration;
 import org.gbasic.migration.runtime.GbKinds;
 import org.gbasic.migration.runtime.GbNumber;
 import org.gbasic.migration.runtime.GbOps;
+import org.gbasic.migration.runtime.GbOps.Comparison;
+import org.gbasic.migration.runtime.GbOps.Site;
 import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.Money;
-
-import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
 
 /**
  * Port of {@code stdlib/credit.bas} — portfolio credit analytics: delinquency bucketing,
@@ -31,6 +41,31 @@ public final class Credit {
     private static final List<String> DEFAULT_BAD = List.of("dpd_90", "dpd_120_plus", "charged_off");
 
     private Credit() {}
+
+    private static Site site(int line, int col) {
+        return new Site(SOURCE, line, col);
+    }
+
+    private static boolean isUnknown(Object v) {
+        return v == null || v == UNKNOWN;
+    }
+
+    private static boolean condCmp(Comparison op, Object l, Object r, int line, int condCol, int cmpCol) {
+        return GbOps.condition(GbOps.compare(op, l, r, site(line, cmpCol)), site(line, condCol));
+    }
+
+    private static Object dot(Object obj, String key, int line, int accessCol, int fieldCol) {
+        return GbOps.field(obj, key, site(line, fieldCol), site(line, accessCol));
+    }
+
+    private static Object idx(Object container, Object key, int line, int col) {
+        return GbOps.index(container, key, site(line, col));
+    }
+
+    private static Object recGet(Map<?, ?> map, String key) {
+        Object v = map.get(key);
+        return v == null ? UNKNOWN : v;
+    }
 
     public static List<String> methods() {
         return new ArrayList<>(METHODS);
@@ -58,13 +93,12 @@ public final class Credit {
             throw err(83, 13, "credit.bucket expects an array of unpaid due dates");
         }
         long due = 0;
-        GbDateTime oldest = null;
+        Object oldest = null;
         for (Object item : unpaid) {
-            if (GbOps.compareDateTimeCondition(item, asOfObj, SOURCE, 88, 13, 18) <= 0) {
-                GbDateTime d = (GbDateTime) item;
+            if (condCmp(LE, item, asOfObj, 88, 13, 18)) {
                 due++;
-                if (oldest == null || d.compareTo(oldest) < 0) {
-                    oldest = d;
+                if (oldest == null || condCmp(LT, item, oldest, 91, 21, 26)) {
+                    oldest = item;
                 }
             }
         }
@@ -104,11 +138,11 @@ public final class Credit {
                 throw err(129, 17, "credit: row " + (i + 1) + " is not a record");
             }
             for (String field : REQUIRED_ROW_FIELDS) {
-                if (GbOps.isUnknown(GbOps.indexField(row, field))) {
+                if (isUnknown(recGet(row, field))) {
                     throw err(133, 21, "credit: row " + (i + 1) + " has no " + field);
                 }
             }
-            Object status = GbOps.indexField(row, "status");
+            Object status = recGet(row, "status");
             if (!(status instanceof String s) || !BUCKETS.contains(s)) {
                 throw err(137, 17,
                         "credit: row " + (i + 1) + " has status " + GbPrint.format(status)
@@ -128,22 +162,20 @@ public final class Credit {
 
     public static Map<String, Object> migration(Object tableObj, Object fromDateObj, Object toDateObj) {
         check(tableObj);
-        if (GbOps.compareDateTimeCondition(fromDateObj, toDateObj, SOURCE, 159, 9, 22) >= 0) {
+        if (condCmp(GE, fromDateObj, toDateObj, 159, 9, 22)) {
             throw err(160, 13, "credit.migration: the second date must be after the first");
         }
-        GbDateTime fromDate = (GbDateTime) fromDateObj;
-        GbDateTime toDate = (GbDateTime) toDateObj;
         List<?> table = (List<?>) tableObj;
-        Map<String, String> atFrom = snapshot(table, fromDate);
-        Map<String, String> atTo = snapshot(table, toDate);
+        Map<String, String> atFrom = snapshot(table, fromDateObj);
+        Map<String, String> atTo = snapshot(table, toDateObj);
         if (atFrom.isEmpty()) {
             throw err(165, 13,
-                    "credit.migration: no rows dated " + GbPrint.format(fromDate)
+                    "credit.migration: no rows dated " + GbPrint.format(fromDateObj)
                             + " -- comparing against an empty date reports 100% attrition");
         }
         if (atTo.isEmpty()) {
             throw err(169, 13,
-                    "credit.migration: no rows dated " + GbPrint.format(toDate)
+                    "credit.migration: no rows dated " + GbPrint.format(toDateObj)
                             + " -- comparing against an empty date reports 100% attrition");
         }
 
@@ -188,8 +220,8 @@ public final class Credit {
         }
 
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("from", fromDate);
-        out.put("to", toDate);
+        out.put("from", fromDateObj);
+        out.put("to", toDateObj);
         out.put("buckets", buckets());
         out.put("counts", counts);
         out.put("starting", starting);
@@ -238,12 +270,12 @@ public final class Credit {
         return out;
     }
 
-    private static Map<String, String> snapshot(List<?> table, GbDateTime onDate) {
+    private static Map<String, String> snapshot(List<?> table, Object onDateObj) {
         Map<String, String> out = new LinkedHashMap<>();
         for (Object item : table) {
             Map<?, ?> row = (Map<?, ?>) item;
-            Object asOf = row.get("as_of");
-            if (asOf instanceof GbDateTime dt && dt.compareTo(onDate) == 0) {
+            Object asOf = recGet(row, "as_of");
+            if (condCmp(EQ, asOf, onDateObj, 241, 13, 25)) {
                 out.put(GbPrint.format(row.get("id")), (String) row.get("status"));
             }
         }
@@ -256,31 +288,31 @@ public final class Credit {
             throw err(280, 13, "credit.vintage expects a spec record");
         }
         List<Object> bad;
-        Object badObj = GbOps.indexField(spec, "bad");
-        if (GbOps.isUnknown(badObj)) {
+        Object badObj = recGet(spec, "bad");
+        if (isUnknown(badObj)) {
             bad = new ArrayList<>(DEFAULT_BAD);
         } else {
-            bad = new ArrayList<>(GbOps.requireIterable(badObj, SOURCE, 286, 9));
+            bad = new ArrayList<>(GbOps.iterable(badObj, site(286, 9)));
         }
         for (Object b : bad) {
             if (!(b instanceof String s) || !BUCKETS.contains(s)) {
                 throw err(288, 17, "credit.vintage: " + GbPrint.format(b) + " is not a bucket");
             }
         }
-        Object basisObj = GbOps.indexField(spec, "basis");
-        if (GbOps.isUnknown(basisObj)) {
+        Object basisObj = recGet(spec, "basis");
+        if (isUnknown(basisObj)) {
             throw err(293, 13,
                     "credit.vintage needs a basis: \"original\" divides by the"
                             + " cohort as it was written, \"outstanding\" by what is still"
                             + " on the book, and they are different curves");
         }
-        if (!GbOps.equalsCondition(basisObj, "original", SOURCE, 297, 9, 18)
-                && !GbOps.equalsCondition(basisObj, "outstanding", SOURCE, 297, 9, 43)) {
+        if (!condCmp(EQ, basisObj, "original", 297, 9, 18)
+                && !condCmp(EQ, basisObj, "outstanding", 297, 9, 43)) {
             throw err(298, 13, "credit.vintage: basis must be \"original\" or \"outstanding\"");
         }
         String basis = (String) basisObj;
-        Object grainRaw = GbOps.indexField(spec, "cohort_by");
-        Object grainObj = GbOps.isUnknown(grainRaw) ? "month" : grainRaw;
+        Object grainRaw = recGet(spec, "cohort_by");
+        Object grainObj = isUnknown(grainRaw) ? "month" : grainRaw;
 
         List<?> table = (List<?>) tableObj;
         Map<String, Long> firstBad = new LinkedHashMap<>();
@@ -375,16 +407,16 @@ public final class Credit {
     }
 
     private static String cohortLabel(Object dateObj, Object grainObj) {
-        if (GbOps.equalsCondition(grainObj, "year", SOURCE, 399, 9, 18)) {
+        if (condCmp(EQ, grainObj, "year", 399, 9, 18)) {
             GbDateTime d = requireDate(400, 27, dateObj);
             return Integer.toString(d.value().getYear());
         }
-        if (GbOps.equalsCondition(grainObj, "quarter", SOURCE, 402, 9, 18)) {
+        if (condCmp(EQ, grainObj, "quarter", 402, 9, 18)) {
             GbDateTime d = requireDate(403, 27, dateObj);
             int q = ((d.value().getMonthValue() - 1) / 3) + 1;
             return d.value().getYear() + "-Q" + q;
         }
-        if (GbOps.equalsCondition(grainObj, "month", SOURCE, 405, 9, 18)) {
+        if (condCmp(EQ, grainObj, "month", 405, 9, 18)) {
             GbDateTime d = requireDate(406, 27, dateObj);
             return d.value().getYear() + "-" + pad2(d.value().getMonthValue());
         }
@@ -400,8 +432,8 @@ public final class Credit {
         check(tableObj);
         Object grainObj = "month";
         if (specObj instanceof Map<?, ?> spec) {
-            Object rawGrain = GbOps.indexField(spec, "cohort_by");
-            if (!GbOps.isUnknown(rawGrain)) {
+            Object rawGrain = recGet(spec, "cohort_by");
+            if (!isUnknown(rawGrain)) {
                 grainObj = rawGrain;
             }
         }
@@ -413,41 +445,41 @@ public final class Credit {
 
         for (Object item : table) {
             Map<?, ?> row = (Map<?, ?>) item;
-            String id = GbPrint.format(GbOps.indexField(row, "id"));
-            cohortOf.put(id, cohortLabel(GbOps.indexField(row, "opened"), grainObj));
-            if ("charged_off".equals(GbOps.indexField(row, "status")) && !wroteOff.containsKey(id)) {
-                Object bObj = GbOps.indexField(row, "balance");
+            String id = GbPrint.format(recGet(row, "id"));
+            cohortOf.put(id, cohortLabel(recGet(row, "opened"), grainObj));
+            if ("charged_off".equals(recGet(row, "status")) && !wroteOff.containsKey(id)) {
+                Object bObj = recGet(row, "balance");
                 if (!(bObj instanceof Money b)) {
                     throw err(444, 21,
                             "credit.losses: loan " + id + " is charged off with no"
                                     + " balance -- the amount written off is the number");
                 }
-                wroteOff.put(id, requireDate(447, 33, GbOps.indexField(row, "as_of")));
+                wroteOff.put(id, requireDate(447, 33, recGet(row, "as_of")));
                 gross.put(id, b);
             }
         }
 
         for (Object item : table) {
             Map<?, ?> row = (Map<?, ?>) item;
-            String id = GbPrint.format(GbOps.indexField(row, "id"));
-            Object rObj = GbOps.indexField(row, "recovery");
-            if (!GbOps.isUnknown(rObj)) {
+            String id = GbPrint.format(recGet(row, "id"));
+            Object rObj = recGet(row, "recovery");
+            if (!isUnknown(rObj)) {
                 if (!(rObj instanceof Money r)) {
                     throw err(456, 21, "credit.losses: loan " + id + " has a recovery that is not money");
                 }
                 GbDateTime off = wroteOff.get(id);
-                GbDateTime asOf = requireDate(459, 40, GbOps.indexField(row, "as_of"));
+                GbDateTime asOf = requireDate(459, 40, recGet(row, "as_of"));
                 if (off == null || asOf.compareTo(off) <= 0) {
                     throw err(460, 21,
                             "credit.losses: loan " + id + " reports a recovery on "
                                     + GbPrint.format(asOf) + " that is not after a charge-off"
                                     + " -- money before the write-off is a payment");
                 }
-                Money prior = recovered.get(id);
+                Object prior = recovered.get(id);
                 if (prior == null) {
                     prior = r.multiply(GbNumber.integer(0));
                 }
-                recovered.put(id, prior.add(r));
+                recovered.put(id, (Money) GbOps.arithmetic(ADD, prior, r, site(467, 45)));
             }
         }
 
@@ -468,16 +500,16 @@ public final class Credit {
                 byCohort.put(c, slot);
             }
             GbNumber prevCount = (GbNumber) slot.get("count");
-            Money newGross = ((Money) slot.get("gross")).add(g);
-            Money newRec = (Money) slot.get("recoveries");
+            Object newGross = GbOps.arithmetic(ADD, slot.get("gross"), g, site(481, 40));
+            Object newRec = slot.get("recoveries");
             Money rec = recovered.get(id);
             if (rec != null) {
-                newRec = newRec.add(rec);
+                newRec = GbOps.arithmetic(ADD, newRec, rec, site(484, 51));
             }
             slot.put("count", GbNumber.integer(prevCount.exactValue().longValue() + 1L));
             slot.put("gross", newGross);
             slot.put("recoveries", newRec);
-            slot.put("net", newGross.subtract(newRec));
+            slot.put("net", GbOps.arithmetic(SUBTRACT, newGross, newRec, site(489, 32)));
             totalN++;
         }
 
@@ -502,17 +534,17 @@ public final class Credit {
 
         List<Map<String, Object>> table = new ArrayList<>();
         for (Object itemObj : book) {
-            Object id = GbOps.indexField(itemObj, "id", SOURCE, 515, 22);
-            Object loanObj = GbOps.indexField(itemObj, "loan", SOURCE, 516, 22);
-            if (GbOps.isUnknown(id) || GbOps.isUnknown(loanObj)) {
+            Object id = idx(itemObj, "id", 515, 22);
+            Object loanObj = idx(itemObj, "loan", 516, 22);
+            if (isUnknown(id) || isUnknown(loanObj)) {
                 throw err(518, 17, "credit.observe: each entry needs an id and a loan");
             }
-            Object eventsRaw = GbOps.indexField(itemObj, "events", SOURCE, 520, 26);
-            Object eventsObj = GbOps.isUnknown(eventsRaw) ? List.of() : eventsRaw;
+            Object eventsRaw = idx(itemObj, "events", 520, 26);
+            Object eventsObj = isUnknown(eventsRaw) ? List.of() : eventsRaw;
 
-            Object ppyObj = GbOps.dotField(loanObj, "periods_per_year", SOURCE, 524, 29, 32);
-            Object monthsPerObj = GbOps.divideNumber(GbNumber.integer(12), ppyObj, SOURCE, 524, 29);
-            GbNumber floored = GbOps.floorNumber(monthsPerObj, SOURCE, 525, 27);
+            Object ppyObj = dot(loanObj, "periods_per_year", 524, 29, 32);
+            Object monthsPerObj = GbOps.arithmetic(DIVIDE, GbNumber.integer(12), ppyObj, site(524, 29));
+            GbNumber floored = GbOps.floor(monthsPerObj, site(525, 27));
             GbNumber monthsPerNum = (GbNumber) monthsPerObj;
             if (monthsPerNum.compare(floored) != GbNumber.Order.EQUAL) {
                 throw err(526, 17,
@@ -523,47 +555,58 @@ public final class Credit {
             long monthsPer = floored.exactValue().longValue();
 
             Map<String, Object> l = (Map<String, Object>) loanObj;
-            List<Finance.Installment> sched = Lending.schedule(l);
-            Money principal = (Money) GbOps.dotField(l, "principal", SOURCE, 530, 25, 27);
-            Money zero = principal.multiply(GbNumber.integer(0));
-            GbDateTime opened = (GbDateTime) GbOps.dotField(l, "opened", SOURCE, 538, 28, 30);
+            List<Finance.Installment> sched;
+            try {
+                sched = Lending.schedule(l);
+            } catch (org.gbasic.migration.runtime.GbError ge) {
+                throw translateFinanceError(ge);
+            }
+            Object principalObj = dot(l, "principal", 530, 25, 27);
+            Object zeroObj = GbOps.arithmetic(MULTIPLY, principalObj, GbNumber.integer(0), site(530, 39));
+            Object openedObj = dot(l, "opened", 538, 28, 31);
 
-            List<?> datesList = GbOps.requireIterable(datesListObj, SOURCE, 532, 13);
+            List<?> datesList = GbOps.iterable(datesListObj, site(532, 13));
             for (Object onDateObj : datesList) {
-                if (GbOps.compareDateTimeCondition(onDateObj, opened, SOURCE, 538, 17, 28) < 0) {
+                if (condCmp(LT, onDateObj, openedObj, 538, 17, 28)) {
                     continue;
                 }
-                GbDateTime onDate = (GbDateTime) onDateObj;
-                List<?> events = GbOps.requireIterable(eventsObj, SOURCE, 542, 17);
+                List<?> events = GbOps.iterable(eventsObj, site(542, 17));
                 List<Object> soFar = new ArrayList<>();
                 for (Object eObj : events) {
-                    Object eOnObj = GbOps.indexField(eObj, "on", SOURCE, 543, 25);
-                    if (GbOps.compareDateTimeCondition(eOnObj, onDate, SOURCE, 543, 21, 32) <= 0) {
+                    Object eOnObj = idx(eObj, "on", 543, 25);
+                    if (condCmp(LE, eOnObj, onDateObj, 543, 21, 32)) {
                         soFar.add(eObj);
                     }
                 }
                 Map<String, Object> st = Lending.apply(l, soFar, false);
-                Money paid = ((Money) st.get("paid_principal"))
-                        .add((Money) st.get("paid_interest"))
-                        .add((Money) st.get("paid_fees"));
-                List<GbDateTime> unpaid = new ArrayList<>();
-                Money cumulative = zero;
+                Object paid = GbOps.arithmetic(
+                        ADD,
+                        GbOps.arithmetic(ADD, st.get("paid_principal"), st.get("paid_interest"), site(549, 44)),
+                        st.get("paid_fees"),
+                        site(549, 68));
+                List<Object> unpaid = new ArrayList<>();
+                Object cumulative = zeroObj;
                 for (int k = 0; k < sched.size(); k++) {
-                    cumulative = cumulative.add(sched.get(k).payment());
-                    GbDateTime dueOn = opened.plus(GbDuration.fromTotals((long) (k + 1) * monthsPer, 0));
-                    if (dueOn.compareTo(onDate) <= 0 && cumulative.compareTo(paid) > 0) {
+                    cumulative = GbOps.arithmetic(ADD, cumulative, sched.get(k).payment(), site(553, 39));
+                    Object dueOn = GbOps.arithmetic(
+                            ADD,
+                            openedObj,
+                            GbDuration.fromTotals((long) (k + 1) * monthsPer, 0),
+                            site(554, 35));
+                    if (condCmp(LE, dueOn, onDateObj, 555, 21, 30)
+                            && condCmp(GbOps.Comparison.GT, cumulative, paid, 555, 21, 56)) {
                         unpaid.add(dueOn);
                     }
                 }
-                String status = bucket(unpaid, onDate, method);
-                Money bal = (Money) st.get("balance");
-                if (bal.compareTo(zero) <= 0) {
+                String status = bucket(unpaid, onDateObj, method);
+                Object bal = st.get("balance");
+                if (condCmp(LE, bal, zeroObj, 560, 17, 24)) {
                     status = "paid_off";
                 }
                 Map<String, Object> row = new LinkedHashMap<>();
                 row.put("id", id);
-                row.put("opened", opened);
-                row.put("as_of", onDate);
+                row.put("opened", openedObj);
+                row.put("as_of", onDateObj);
                 row.put("status", status);
                 row.put("balance", bal);
                 table.add(row);
@@ -618,6 +661,20 @@ public final class Credit {
             return "number";
         }
         return GbKinds.type(v);
+    }
+
+    private static GbRuntimeException translateFinanceError(org.gbasic.migration.runtime.GbError ge) {
+        String msg = ge.getMessage() == null ? "" : ge.getMessage();
+        if (msg.contains("expects a whole number of periods, 1 or more")) {
+            return new GbRuntimeException(2000, msg, "stdlib/finance.bas", 45, 13);
+        }
+        if (msg.equals("money scale factor is not a number")) {
+            return new GbRuntimeException(1003, msg, "stdlib/finance.bas", 117, 26);
+        }
+        if (msg.equals("finance.schedule expects the present value as money")) {
+            return new GbRuntimeException(2000, msg, "stdlib/finance.bas", 656, 13);
+        }
+        return new GbRuntimeException(2000, msg, "stdlib/finance.bas", 45, 13);
     }
 
     private static GbRuntimeException err(int line, int col, String message) {
