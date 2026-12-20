@@ -135,23 +135,16 @@ public final class Decision {
                     || M.lt(rng.get(1), integer(1), 264, 56)) throw M.error(265, 17, "decision.evaluate: sensitivity_range must be [lo, hi]"
                     + " with lo <= 1 <= hi -- it scales the assumed recoveries, so a range excluding 1 never visits the"
                     + " assumption the recommendation was made under");
-            Object previous = "";
-            int held = 0;
-            for (int k = 0; k <= 20; k++) {
-                GbNumber r = point(rng.get(0), rng.get(1), k, 20, 534);
-                Object w = winner(options, loss, r, 543);
-                if (eq(w, recommendation)) held++;
-                if (!eq(previous, "") && !eq(w, previous)) sensitivities.add(record("at", r.round(4), "from", previous, "to", w));
-                previous = w;
-            }
-            assurance = binary(held / 21.0);
+            Sweep swept = sweepRecovery(options, loss, rng, recommendation);
+            assurance = swept.held();
+            sensitivities = swept.sensitivities();
             assuranceIs = record("definition", "the share of the swept range of the recovery assumption over which the recommendation does not change",
                     "swept", "the recovery assumption, as a multiplier on the assumed recovery of every alternative",
                     "over", rng, "from", from, "steps", integer(21),
                     "held_fixed", List.of("the sized-off quantity (" + quantity + " = " + text(loss) + ")",
                             "the cost of every alternative", "the set of alternatives considered"),
                     "is_not", "not a probability that the recommendation is right, and not a statement about anything held fixed above");
-            Object nominal = winner(options, loss, integer(1), 574);
+            Object nominal = swept.atNominal();
             if (!eq(nominal, recommendation)) throw M.error(305, 17, "decision.evaluate: the sensitivity sweep disagrees with"
                     + " the point estimate at the nominal assumption (" + text(nominal) + " against " + text(recommendation)
                     + ") -- one of them is wrong and the recommendation cannot be trusted either way");
@@ -211,6 +204,22 @@ public final class Decision {
         GbNumber product = M.mul(loss, recovers, line, 40 + offset);
         if (scale != null) product = M.mul(product, scale, line, 56 + offset);
         return M.sub(integer(0), product, line, 33 + offset);
+    }
+
+    public record Sweep(GbNumber held, List<Map<String, Object>> sensitivities, Object atNominal) {}
+
+    public static Sweep sweepRecovery(List<?> options, Object loss, List<?> range, Object chosen) {
+        Object low = range.get(0), high = range.get(1), previous = "";
+        int held = 0;
+        List<Map<String, Object>> sensitivities = new ArrayList<>();
+        for (int k = 0; k <= 20; k++) {
+            GbNumber r = point(low, high, k, 20, 534);
+            Object w = winner(options, loss, r, 543);
+            if (eq(w, chosen)) held++;
+            if (!eq(previous, "") && !eq(w, previous)) sensitivities.add(record("at", r.round(4), "from", previous, "to", w));
+            previous = w;
+        }
+        return new Sweep(binary(held / 21.0), sensitivities, winner(options, loss, integer(1), 574));
     }
 
     private static Object winner(List<?> options, Object loss, GbNumber scale, int line) {

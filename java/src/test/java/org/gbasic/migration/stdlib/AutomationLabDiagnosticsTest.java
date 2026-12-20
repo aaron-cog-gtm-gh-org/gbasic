@@ -17,6 +17,7 @@ import org.gbasic.migration.runtime.GbPrint;
 import org.gbasic.migration.runtime.GbRuntimeException;
 import org.gbasic.migration.runtime.GbWarnings;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
 import static org.gbasic.migration.runtime.GbPrint.Missing.UNKNOWN;
@@ -37,6 +38,13 @@ class AutomationLabDiagnosticsTest {
         var path = ROOT.resolve("java/src/test/resources/wave-2-08-diagnostics.tsv");
         return Files.readAllLines(path).stream().map(line -> line.split("\t", -1)).map(expected ->
                 DynamicTest.dynamicTest(expected[0], () -> GbWarnings.inNewRun(() -> compare(expected))));
+    }
+
+    @Test void painMalformedMarkupReportsAcceptedStaxDiagnostic() {
+        compare(new String[]{"finio_pain001.bad-markup", "1", "",
+                "runtime error at stdlib/finio_pain001.bas:82:5: xml: ParseError at [row,col]:[1,4]\n"
+                        + "Message: Element type \"a\" must be followed by either attribute specifications, \">\" or \"/>\"."
+                        + " (line 1, column 4)\n"});
     }
 
     private static void compare(String[] expected) {
@@ -255,12 +263,14 @@ class AutomationLabDiagnosticsTest {
             case "scoring.bad-odds" -> GbPrint.print(Scoring.scaling(record("base_score",1,"base_odds","bad","pdo",1)));
             case "decision.bad-limit" -> GbPrint.print(Decision.evaluate(f,record("authority",record("spend_limit","bad")),List.of(record("name","action","cost",0,"benefit",1)),record()));
             case "finio_pain001.empty-source", "finio_pain001.bad-source",
-                    "finio_pain001.blank-source", "finio_pain001.bad-closing-tag", "finio_pain001.extra-root" -> {
+                    "finio_pain001.blank-source", "finio_pain001.bad-closing-tag", "finio_pain001.extra-root",
+                    "finio_pain001.bad-markup" -> {
                 var raw = new Finio.Raw(switch (scenario) {
                     case "finio_pain001.empty-source" -> "";
                     case "finio_pain001.blank-source" -> " ";
                     case "finio_pain001.bad-closing-tag" -> "<Open></Wrong>";
                     case "finio_pain001.extra-root" -> "<A/><B/>";
+                    case "finio_pain001.bad-markup" -> "<a &>";
                     default -> "<Open>";
                 });
                 var source = Finio.openText(raw, Map.of("format", "iso20022.pain001", "revision", "pain.001.001.03"));
@@ -269,6 +279,8 @@ class AutomationLabDiagnosticsTest {
             case "decision.bad-effect" -> GbPrint.print(Decision.calibrate(List.of(combine(ev,record("effect","bad")),ev)));
             case "insight.bad-draws" -> GbPrint.print(Insight.explainChange(df,combine(s,record("null","siblings_permuted","draws","bad"))));
             case "insight.bad-seed" -> GbPrint.print(Insight.explainChange(df,combine(s,record("null","siblings_permuted","permute_seed",record("bad",1)))));
+            case "insight.private-bit" -> GbPrint.print(Insight.permutationBit(record("bad", 1), 2, 3));
+            case "decision.private-sweep" -> GbPrint.print(Decision.sweepRecovery(opts, 0, List.of("bad", 1), "action"));
             case "scoring.woe-log-zero" -> GbPrint.print(Scoring.woeTable(List.of(record("label","x","goods",GbNumber.parse("1e-300"),"bads",1,"n",2),record("label","y","goods",GbNumber.parse("1e300"),"bads",1,"n",2)),record("orientation","good_bad")));
             case "scoring.odds-not-number" -> GbPrint.print(Scoring.scaling(record("base_score",1,"base_odds",true,"pdo",1)));
             case "scoring.psi-log-zero" -> GbPrint.print(Scoring.psi(List.of(GbNumber.parse("1e300"),GbNumber.parse("1e300")),List.of(GbNumber.parse("1e-100"),GbNumber.parse("1e223"))));

@@ -309,22 +309,26 @@ public final class Insight {
         for (int i = 0; i < n; i++) a[i] = i;
         for (int i = n - 1; i > 0; i--) {
             GbNumber cellSeed = M.add(seed, integer(cell), 1027);
-            GbNumber seedPart = M.mul(cellSeed, integer(2654435), 1039, 22);
-            GbNumber drawPart = M.mul(integer(b), integer(40503), 1039, 36);
-            GbNumber stepPart = M.mul(integer(i), integer(12289), 1039, 48);
-            GbNumber x = M.add(M.add(seedPart, drawPart, 1039, 32), stepPart, 1039, 44);
-            double h = x.kind() == GbNumber.Kind.INTEGER ? Math.floorMod(x.exactValue().longValue(), 1000003)
-                    : x.doubleValue() - Math.floor(x.doubleValue() / 1000003) * 1000003;
-            if (h != Math.floor(h) || !(h >= 0 && h < 0x1.0p32)) throw M.error(1040, 9, "shl: value must be an integer in [0, 2^32)");
-            long bits = (long) h;
-            bits ^= (bits << 7) & 0xffffffffL;
-            bits ^= bits >>> 11;
-            int j = (int) (((bits * 2654435 + 12345) % 1000003) % (i + 1));
+            int j = (int) (permutationBit(cellSeed, integer(b), integer(i)) % (i + 1));
             int tmp = a[i];
             a[i] = a[j];
             a[j] = tmp;
         }
         return a;
+    }
+
+    public static long permutationBit(Object seed, Object draw, Object step) {
+        GbNumber seedPart = M.mul(seed, integer(2654435), 1039, 22);
+        GbNumber drawPart = M.mul(draw, integer(40503), 1039, 36);
+        GbNumber stepPart = M.mul(step, integer(12289), 1039, 48);
+        GbNumber x = M.add(M.add(seedPart, drawPart, 1039, 32), stepPart, 1039, 44);
+        double h = x.kind() == GbNumber.Kind.INTEGER ? Math.floorMod(x.exactValue().longValue(), 1000003)
+                : x.doubleValue() - Math.floor(x.doubleValue() / 1000003) * 1000003;
+        if (h != Math.floor(h) || !(h >= 0 && h < 0x1.0p32)) throw M.error(1040, 9, "shl: value must be an integer in [0, 2^32)");
+        long bits = (long) h;
+        bits ^= (bits << 7) & 0xffffffffL;
+        bits ^= bits >>> 11;
+        return (bits * 2654435 + 12345) % 1000003;
     }
 
     private static Object correlation(List<GbNumber> a, List<GbNumber> b) {

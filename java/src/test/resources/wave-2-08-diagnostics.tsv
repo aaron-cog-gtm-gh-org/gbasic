@@ -1,3 +1,5 @@
+insight.private-bit	1		runtime error at stdlib/insight.bas:1039:22: arithmetic operator '*' expected number but got record\n
+decision.private-sweep	1		runtime error at stdlib/decision.bas:534:30: arithmetic operator '-' expected number but got string\n
 finio.fixed	1		runtime error at stdlib/finio.bas:64:13: finio.open_text: framing 'fixed' requires a record_length greater than zero\n
 finio.terminated	1		runtime error at stdlib/finio.bas:88:13: finio.open_text: framing 'terminated' requires a one-byte record_terminator\n
 finio.framing	1		runtime error at stdlib/finio.bas:122:13: finio.open_text: framing 'bad' is not one of lines, fixed, terminated\n

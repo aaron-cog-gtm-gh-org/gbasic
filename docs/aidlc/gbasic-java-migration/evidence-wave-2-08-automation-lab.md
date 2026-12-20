@@ -91,12 +91,12 @@ two-lane native push gate was not run.
 After installing `bison libpcre2-dev pkg-config libxml2-dev
 libcurl4-openssl-dev libssl-dev`, `make clean && make` exited 0 and
 `./gbasic --modules` reported `crypto built OpenSSL's libcrypto`.
-`cd java && mvn -B verify`: **1341 tests, 0 failures, 0 errors, 3 skipped;
+`cd java && mvn -B verify`: **1344 tests, 0 failures, 0 errors, 3 skipped;
 BUILD SUCCESS**. The three skipped tests are the PR #56 encoding cases below.
 
 The [native caller](../../../java/src/test/resources/wave-2-08-diagnostics.bas)
 and [probe table](../../../java/src/test/resources/wave-2-08-diagnostics.tsv)
-cover 178 scenarios. The four TSV fields are scenario, exit status, stdout,
+cover 180 scenarios. The four TSV fields are scenario, exit status, stdout,
 and stderr; literal `\n` encodes a newline and `-` marks empty stderr.
 JUnit compares the full strings
 and status, including warning order. To reproduce one row, from the repo root:
@@ -198,14 +198,14 @@ empty XML and premature EOF in an open element at 82:5.
 ### Diagnostic site inventory
 
 A matched location is counted once per source, line and column, even if
-multiple tests exercise it. The following 172 locations are matched by
-named tests in `AutomationLabDiagnosticsTest.nativeDiagnostics` (178 TSV
+multiple tests exercise it. The following 173 locations are matched by
+named tests in `AutomationLabDiagnosticsTest.nativeDiagnostics` (180 TSV
 scenarios). The repro command above accepts any of these test names.
 
 **`java/src/test/resources/wave-2-08-diagnostics.bas` (1 matched):**
 13:10 → `decision.bad-estimate`.
 
-**`stdlib/decision.bas` (50 matched):**
+**`stdlib/decision.bas` (51 matched):**
 50:13 → `decision.50`, 54:13 → `decision.54`, 62:13 → `decision.62`, 63:17 → `decision.63`;
 66:13 → `decision.66`, 67:17 → `decision.67`, 72:17 → `decision.72`, 88:17 → `decision.88`;
 96:17 → `decision.96`, 103:17 → `decision.103`, 110:9 → `decision.bad-effect`, 129:13 → `decision.129`;
@@ -217,7 +217,7 @@ scenarios). The repro command above accepts any of these test names.
 376:17 → `decision.376`, 385:17 → `decision.385`, 391:23 → `decision.bad-interval`, 392:13 → `decision.392`;
 404:43 → `decision.quantity-span`, 404:57 → `decision.quantity-overflow`, 405:13 → `decision.405`, 411:42 → `decision.model-mixed-order`;
 424:17 → `decision.bad-round-point`, 436:13 → `decision.436`, 443:32 → `decision.443`, 448:33 → `decision.model-nonnumeric-range`;
-476:73 → `decision.bad-materiality`, 534:36 → `decision.sweep-overflow`, 543:44 → `decision.benefit-overflow`, 546:30 → `decision.sweep-overflow`;
+476:73 → `decision.bad-materiality`, 534:30 → `decision.private-sweep`, 534:36 → `decision.sweep-overflow`, 543:44 → `decision.benefit-overflow`, 546:30 → `decision.sweep-overflow`;
 574:40 → `decision.benefit-overflow`, 577:26 → `decision.sweep-overflow`.
 
 **`stdlib/finio.bas` (6 matched):**
@@ -239,7 +239,7 @@ scenarios). The repro command above accepts any of these test names.
 584:17 → `insight.584`, 682:17 → `insight.682`, 766:47 → `insight.baseline-overflow`, 772:59 → `insight.bad-assoc-baseline`;
 775:45 → `insight.current-overflow`, 780:59 → `insight.bad-assoc-current`, 799:31 → `insight.string-assoc`, 821:34 → `insight.even-median`;
 822:38 → `warnings.dedup`, 912:19 → `insight.even-median`, 913:23 → `insight.even-median`, 1027:31 → `insight.bad-seed`;
-1039:22 → `insight.shuffle-wide`, 1040:9 → `insight.1040`.
+1039:22 → `insight.shuffle-wide` and `insight.private-bit`, 1040:9 → `insight.1040`.
 
 **`stdlib/scoring.bas` (65 matched):**
 38:13 → `scoring.38`, 50:13 → `scoring.50`, 61:17 → `scoring.61`, 66:13 → `scoring.66`;
@@ -327,8 +327,8 @@ Bytes: 0xFF 0x3C 0x2F 0x4E (line 9, column 37)
 
 ### Open audit items
 
-There are **178 matched locations**, **7 known unmatched emissions or
-file-behavior cases**, and **4 unreachable guards** listed below. A location
+There are **179 matched locations**, **4 known unmatched file-behavior cases**,
+**1 accepted diagnostic divergence**, and **4 unreachable guards**. A location
 can emit a matched diagnostic in one case and an unmatched one in another.
 These counts do not classify every operator site or the full APIs of shared
 helpers. In particular, the inherited Finio write-policy paths and unused
@@ -340,15 +340,18 @@ XML operations still need a per-site audit.
 | Unmatched | `examples/mdna_prepass_test.bas:11:5` [2132] | FY2025-only BOM probe above; pending #56 |
 | Unmatched | `examples/mdna_prepass_test.bas:10:5` Java-only invalid-byte I/O refusal | FY2024-only invalid probe above; pending #56 |
 | Unmatched | `examples/mdna_prepass_test.bas:11:5` Java-only invalid-byte I/O refusal | FY2025-only invalid probe above; pending #56 |
-| Unmatched | `stdlib/finio_pain001.bas:82:5` StAX fallback for malformed markup | `finio_pain001.bad-markup`: exit 1, empty stdout, `xml: Extra content at the end of the document (line 1, column 4)`; Java reports that element type `a` must be followed by an attribute, `>`, or `/>` |
-| Unmatched | `stdlib/insight.bas:1039:22` direct wrong-type call targets a native helper with no Java public equivalent; the overflow at the same token is matched | `insight.private-bit`: exit 1, empty stdout, `arithmetic operator '*' expected number but got record` |
-| Unmatched | `stdlib/decision.bas:534:30` native helper accepts a malformed range directly, bypassing the validation before Java's private sweep | `decision.private-sweep`: exit 1, empty stdout, `arithmetic operator '-' expected number but got string` |
+| Accepted divergence | `stdlib/finio_pain001.bas:82:5` StAX fallback for malformed markup | `finio_pain001.bad-markup`: exit 1, empty stdout, `xml: Extra content at the end of the document (line 1, column 4)`; the [spec](../../specs/finio_pain001.md#accepted-java-diagnostic-difference) gives the exact Java stderr pinned by `AutomationLabDiagnosticsTest.painMalformedMarkupReportsAcceptedStaxDiagnostic` |
 | Unreachable | `stdlib/decision.bas:111:9` numeric-array `stdev` refusal is blocked by `mean` on the same array | `decision.bad-effect` stops at `110:9` |
 | Unreachable | Scoring and shared Decision/Insight source map defaults (two Java guards); no native input or location | Call sites supply literal source lines, not gBASIC data |
 | Unreachable | `GbHtml` JDK entity table load failure; no native source location | Broken Java runtime resource, not a gBASIC input |
 
-The unmatched caller IDs above use the same `GBASIC_PATH=stdlib ./gbasic
-java/src/test/resources/wave-2-08-diagnostics.bas <case-id>` command.
+Both helper calls use that same caller: `insight.private-bit` and
+`decision.private-sweep` produce empty stdout, exit 1 and one stderr line
+without frame lines. They call the same helpers as the application flows.
+Those flows retain the earlier native failures for a malformed seed
+(`insight.bad-seed`, 1027:31) and malformed recovery range endpoints
+(`decision.bad-range-low`, 264:42; `decision.bad-range-high`, 264:56).
+
 Insight's even median uses floating addition internally, so the former
 synthetic `442:9` warning has no native counterpart (`insight.even-median`).
 

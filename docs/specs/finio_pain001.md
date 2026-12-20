@@ -1,5 +1,22 @@
 # Finio pain.001 — Wave 2
 
+## Accepted Java diagnostic difference
+
+For malformed markup `<a &>`, run from the repository root:
+`GBASIC_PATH=stdlib ./gbasic java/src/test/resources/wave-2-08-diagnostics.bas finio_pain001.bad-markup`.
+Native and Java both exit 1 with empty stdout and locate the error at
+`stdlib/finio_pain001.bas:82:5`. Native libxml2 says
+`xml: Extra content at the end of the document (line 1, column 4)`.
+Java 17 StAX prints the following diagnostic instead:
+
+```text
+runtime error at stdlib/finio_pain001.bas:82:5: xml: ParseError at [row,col]:[1,4]
+Message: Element type "a" must be followed by either attribute specifications, ">" or "/>". (line 1, column 4)
+```
+
+`AutomationLabDiagnosticsTest.painMalformedMarkupReportsAcceptedStaxDiagnostic`
+pins the Java result. Parser-specific text for this case is an accepted divergence.
+
 ## Identity and entry
 `stdlib/finio_pain001.bas:42–538`; ISO 20022 SEPA credit-transfer adapter. Uses Finio, FinioIso20022 and the native XML API. Exports revisions, recognise, read_source, validate_doc, scheme_limits, classify_write, write_doc, registry_entry and adapter; block_total is the named helper at line 228. Accepts raw source/Finio document values, not file paths. No direct stdout, external connection, file opens/writes or global state. The framework may write returned bytes.
 
