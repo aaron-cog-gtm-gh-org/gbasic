@@ -87,30 +87,11 @@ public record GbDateTime(LocalDateTime value, Precision precision, boolean timeO
     }
 
     public GbDateTime truncate(Precision lens) {
-        String name = lens.name().toLowerCase(Locale.ROOT);
-        if (timeOnly && lens.ordinal() < Precision.HOUR.ordinal()) {
-            throw new IllegalArgumentException(name + " lens cannot be applied to a time-only value");
-        }
-        if (precision.ordinal() < lens.ordinal()) {
-            throw new IllegalArgumentException(name + " lens requires sufficient date/time precision");
-        }
-        LocalDateTime truncated = switch (lens) {
-            case YEAR -> value.withDayOfYear(1).toLocalDate().atStartOfDay();
-            case MONTH -> value.withDayOfMonth(1).toLocalDate().atStartOfDay();
-            case DAY -> value.toLocalDate().atStartOfDay();
-            case HOUR -> value.truncatedTo(ChronoUnit.HOURS);
-            case MINUTE -> value.truncatedTo(ChronoUnit.MINUTES);
-            case SECOND -> value.truncatedTo(ChronoUnit.SECONDS);
-        };
-        return new GbDateTime(truncated, lens, timeOnly);
+        return lens(lens);
     }
 
     public int compareTo(GbDateTime right) {
-        int order = Boolean.compare(timeOnly, right.timeOnly);
-        if (order == 0) {
-            order = timeOnly ? value.toLocalTime().compareTo(right.value.toLocalTime()) : value.compareTo(right.value);
-        }
-        return order == 0 ? precision.compareTo(right.precision) : order;
+        return compareExact(right);
     }
 
     public GbDuration subtract(GbDateTime right) {
@@ -118,6 +99,47 @@ public record GbDateTime(LocalDateTime value, Precision precision, boolean timeO
             throw new IllegalArgumentException("a time-only value has no epoch");
         }
         return GbDuration.exactSeconds(ChronoUnit.SECONDS.between(right.value, value));
+    }
+
+    public GbDateTime lens(Precision target) {
+        String name = target.name().toLowerCase(Locale.ROOT);
+        if (timeOnly && target.ordinal() < Precision.HOUR.ordinal()) {
+            throw new IllegalArgumentException(name + " lens cannot be applied to a time-only value");
+        }
+        if (precision.ordinal() < target.ordinal()) {
+            throw new IllegalArgumentException(name + " lens requires sufficient date/time precision");
+        }
+        LocalDateTime narrowed = switch (target) {
+            case YEAR -> value.toLocalDate().withDayOfYear(1).atStartOfDay();
+            case MONTH -> value.toLocalDate().withDayOfMonth(1).atStartOfDay();
+            case DAY -> value.toLocalDate().atStartOfDay();
+            case HOUR -> value.withMinute(0).withSecond(0).withNano(0);
+            case MINUTE -> value.withSecond(0).withNano(0);
+            case SECOND -> value.withNano(0);
+        };
+        return new GbDateTime(narrowed, target, timeOnly);
+    }
+
+    public int compareExact(GbDateTime other) {
+        int compared = Boolean.compare(timeOnly, other.timeOnly);
+        if (compared == 0) {
+            compared = timeOnly ? value.toLocalTime().compareTo(other.value.toLocalTime())
+                    : value.compareTo(other.value);
+        }
+        return compared == 0 ? precision.compareTo(other.precision) : compared;
+    }
+
+    public boolean compare(String operator, GbDateTime other, Precision lens) {
+        int order = lens == null ? compareExact(other) : lens(lens).compareExact(other.lens(lens));
+        return switch (operator) {
+            case "=" -> order == 0;
+            case "!=" -> order != 0;
+            case "<", "!>=" -> order < 0;
+            case ">", "!<=" -> order > 0;
+            case "<=", "!>" -> order <= 0;
+            case ">=", "!<" -> order >= 0;
+            default -> throw new IllegalArgumentException("Unknown comparison: " + operator);
+        };
     }
 
     public GbDateTime plus(GbDuration duration) {
