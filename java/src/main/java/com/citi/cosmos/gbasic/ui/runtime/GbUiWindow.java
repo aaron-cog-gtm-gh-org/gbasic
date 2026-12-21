@@ -696,6 +696,11 @@ public final class GbUiWindow {
             comp.setForeground(Color.WHITE);
             comp.setFont(comp.getFont().deriveFont(Font.BOLD));
             comp.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+        } else {
+            comp.setOpaque(false);
+            comp.setForeground(null);
+            comp.setBackground(null);
+            comp.setBorder(null);
         }
     }
 

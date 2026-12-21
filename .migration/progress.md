@@ -2,11 +2,11 @@
 
 | Wave | Program | Target Java Class | Spec | Conversion | Audit | Status |
 |---|---|---|---|---|---|---|
-| Wave 0 | `examples/ui/customer.bas` | `CustomerDemoProgram` | pending | pending | pending | not_started |
-| Wave 0 | `examples/ui/orders.bas` | `OrdersDemoProgram` | pending | pending | pending | not_started |
-| Wave 0 | `examples/ui/layout.bas` | `LayoutDemoProgram` | pending | pending | pending | not_started |
-| Wave 0 | `examples/ui/tabs.bas` | `TabsDemoProgram` | pending | pending | pending | not_started |
-| Wave 0 | `examples/ui/theme.bas` | `ThemeDemoProgram` | pending | pending | pending | not_started |
+| Wave 0 | `examples/ui/customer.bas` | `CustomerDemoProgram` | `docs/specs/customer.md` (PR #79) | `CustomerDemoProgram` (PR #79) | `docs/audit/wave-0_audit.md` (PR #84) | completed |
+| Wave 0 | `examples/ui/orders.bas` | `OrdersDemoProgram` | `docs/specs/orders.md` (PR #81) | `OrdersDemoProgram` (PR #81) | `docs/audit/wave-0_audit.md` (PR #84) | completed |
+| Wave 0 | `examples/ui/layout.bas` | `LayoutDemoProgram` | `docs/specs/layout.md` (PR #82) | `LayoutDemoProgram` (PR #82) | `docs/audit/wave-0_audit.md` (PR #84) | completed |
+| Wave 0 | `examples/ui/tabs.bas` | `TabsDemoProgram` | `docs/specs/tabs.md` (PR #80) | `TabsDemoProgram` (PR #80) | `docs/audit/wave-0_audit.md` (PR #84) | completed |
+| Wave 0 | `examples/ui/theme.bas` | `ThemeDemoProgram` | `docs/specs/theme.md` (PR #83) | `ThemeDemoProgram` (PR #83) | `docs/audit/wave-0_audit.md` (PR #84) | completed |
 | Wave 1 | `examples/ui/properties.bas` | `PropertiesDemoProgram` | pending | pending | pending | not_started |
 | Wave 1 | `examples/ui/clock.bas` | `ClockDemoProgram` | pending | pending | pending | not_started |
 | Wave 1 | `examples/ui/menus.bas` | `MenusDemoProgram` | pending | pending | pending | not_started |

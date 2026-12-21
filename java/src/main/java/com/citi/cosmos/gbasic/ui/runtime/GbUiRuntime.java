@@ -107,10 +107,13 @@ public final class GbUiRuntime {
         if (widgetFontPt != null && comp.getFont() != null) {
             comp.setFont(comp.getFont().deriveFont(widgetFontPt * 1.25f));
         }
-        if (comp instanceof JPanel panel && panel.getBorder() instanceof TitledBorder tb && groupBold) {
-            Font base = tb.getTitleFont() != null ? tb.getTitleFont() : panel.getFont();
-            if (base != null) {
-                tb.setTitleFont(base.deriveFont(Font.BOLD));
+        if (comp instanceof JPanel panel && groupBold) {
+            TitledBorder tb = extractTitledBorder(panel.getBorder());
+            if (tb != null) {
+                Font base = tb.getTitleFont() != null ? tb.getTitleFont() : panel.getFont();
+                if (base != null) {
+                    tb.setTitleFont(base.deriveFont(Font.BOLD));
+                }
             }
         }
         if (comp instanceof JLabel lbl && labelColor != null) {
@@ -137,6 +140,17 @@ public final class GbUiRuntime {
                 applyRecursive(child, widgetFontPt, groupBold, labelColor, fieldBg, fieldPad, buttonPad);
             }
         }
+    }
+
+    private static TitledBorder extractTitledBorder(Border border) {
+        if (border instanceof TitledBorder tb) {
+            return tb;
+        }
+        if (border instanceof javax.swing.border.CompoundBorder cb) {
+            TitledBorder outer = extractTitledBorder(cb.getOutsideBorder());
+            return outer != null ? outer : extractTitledBorder(cb.getInsideBorder());
+        }
+        return null;
     }
 
     private static Float extractPt(String sheet, String regex) {

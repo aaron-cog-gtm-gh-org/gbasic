@@ -126,4 +126,18 @@ class GbUiRuntimeTest {
         assertFalse(GbUiRuntime.theme().isEmpty());
         w.stop();
     }
+
+    @Test
+    void groupBoxBoldThemeAppliesThroughCompoundBorder() {
+        GbUiRuntime.theme("QGroupBox { font-weight: bold; }");
+        GbUiWindow w = new GbUiWindow("styled", "Theme", 440, 320);
+        var group = w.createGroup("Entries", w.addText("lbl", "Inside"));
+        w.setContent(group);
+        w.open();
+
+        var cb = (javax.swing.border.CompoundBorder) group.getBorder();
+        var tb = (javax.swing.border.TitledBorder) cb.getOutsideBorder();
+        assertTrue(tb.getTitleFont().isBold());
+        w.stop();
+    }
 }
