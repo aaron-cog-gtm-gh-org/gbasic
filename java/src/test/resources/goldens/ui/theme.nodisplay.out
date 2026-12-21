@@ -1,0 +1,4 @@
+themed with no window open: true
+it is the sheet we set:     true
+No display, so nothing is opened -- but the theme was set and
+read back above, which is the half that needs no display.
