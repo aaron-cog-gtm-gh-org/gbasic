@@ -1,0 +1,2 @@
+No display is available, so there is no window to open.
+Set QT_QPA_PLATFORM=offscreen to render without one.

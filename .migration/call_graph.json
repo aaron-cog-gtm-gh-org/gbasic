@@ -1,0 +1,1304 @@
+{
+  "repo": "aaron-cog-gtm-gh-org/gbasic",
+  "total_basic_files_in_repo": 1952,
+  "total_qt_ui_programs": 43,
+  "counts_by_group": {
+    "ui_cookbook": 27,
+    "ui": 14,
+    "bag": 2
+  },
+  "programs": [
+    {
+      "path": "examples/bag/editor.bas",
+      "group": "bag",
+      "lines": 323,
+      "windows": [
+        "editor"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "options",
+        "refresh",
+        "run",
+        "stop",
+        "subject",
+        "theme",
+        "write"
+      ],
+      "widgets": [
+        "button",
+        "cells",
+        "column",
+        "editor",
+        "field",
+        "form",
+        "group",
+        "item",
+        "memo",
+        "menu",
+        "row",
+        "separator",
+        "stretch",
+        "table",
+        "text"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": false,
+      "has_check_mode": true,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/bag/gui.bas",
+      "group": "bag",
+      "lines": 522,
+      "windows": [
+        "game"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "refresh",
+        "run",
+        "set",
+        "stop",
+        "subject",
+        "theme"
+      ],
+      "widgets": [
+        "button",
+        "column",
+        "field",
+        "group",
+        "item",
+        "memo",
+        "menu",
+        "row",
+        "separator",
+        "table",
+        "text"
+      ],
+      "other_modules": [
+        "path"
+      ],
+      "uses_money": false,
+      "has_golden_out": false,
+      "has_check_mode": true,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui/browser.bas",
+      "group": "ui",
+      "lines": 168,
+      "windows": [
+        "app"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "popup",
+        "right_click",
+        "run"
+      ],
+      "widgets": [
+        "column",
+        "field",
+        "item",
+        "memo",
+        "menu",
+        "popup",
+        "row",
+        "scroll",
+        "separator",
+        "split",
+        "table",
+        "text"
+      ],
+      "other_modules": [
+        "time"
+      ],
+      "uses_money": false,
+      "has_golden_out": false,
+      "has_check_mode": true,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui/clock.bas",
+      "group": "ui",
+      "lines": 110,
+      "windows": [
+        "clock"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "run",
+        "stop"
+      ],
+      "widgets": [
+        "button",
+        "column",
+        "memo",
+        "row",
+        "stretch",
+        "text"
+      ],
+      "other_modules": [
+        "time",
+        "timer"
+      ],
+      "uses_money": false,
+      "has_golden_out": false,
+      "has_check_mode": true,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui/customer.bas",
+      "group": "ui",
+      "lines": 106,
+      "windows": [
+        "customer"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "run",
+        "stop",
+        "subject"
+      ],
+      "widgets": [
+        "button",
+        "check",
+        "column",
+        "field",
+        "form",
+        "group",
+        "row",
+        "stretch"
+      ],
+      "other_modules": [],
+      "uses_money": true,
+      "has_golden_out": false,
+      "has_check_mode": true,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui/dialogs.bas",
+      "group": "ui",
+      "lines": 256,
+      "windows": [
+        "app",
+        "edit"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "answer",
+        "can",
+        "can_display",
+        "dialog",
+        "open",
+        "open_modal",
+        "run",
+        "stop"
+      ],
+      "widgets": [
+        "button",
+        "column",
+        "field",
+        "form",
+        "group",
+        "memo",
+        "row",
+        "stretch",
+        "text"
+      ],
+      "other_modules": [
+        "file",
+        "timer"
+      ],
+      "uses_money": true,
+      "has_golden_out": false,
+      "has_check_mode": true,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui/editor.bas",
+      "group": "ui",
+      "lines": 164,
+      "windows": [
+        "app"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "can_highlight",
+        "highlighting",
+        "invoke",
+        "open",
+        "run",
+        "stop",
+        "theme"
+      ],
+      "widgets": [
+        "button",
+        "column",
+        "item",
+        "memo",
+        "menu",
+        "row",
+        "separator",
+        "stretch",
+        "text"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": false,
+      "has_check_mode": true,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui/invoice.bas",
+      "group": "ui",
+      "lines": 105,
+      "windows": [],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "check",
+        "open",
+        "run",
+        "stop"
+      ],
+      "widgets": [],
+      "other_modules": [
+        "money",
+        "web"
+      ],
+      "uses_money": true,
+      "has_golden_out": false,
+      "has_check_mode": true,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui/layout.bas",
+      "group": "ui",
+      "lines": 123,
+      "windows": [
+        "shapes"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "at",
+        "can_display",
+        "open",
+        "run",
+        "stop"
+      ],
+      "widgets": [
+        "button",
+        "cells",
+        "check",
+        "column",
+        "field",
+        "form",
+        "group",
+        "row",
+        "stretch",
+        "text"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": false,
+      "has_check_mode": true,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui/menus.bas",
+      "group": "ui",
+      "lines": 176,
+      "windows": [
+        "app"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "menus",
+        "open",
+        "run",
+        "set",
+        "stop",
+        "theme"
+      ],
+      "widgets": [
+        "button",
+        "column",
+        "field",
+        "item",
+        "memo",
+        "menu",
+        "row",
+        "separator",
+        "stretch",
+        "text"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": false,
+      "has_check_mode": true,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui/notes.bas",
+      "group": "ui",
+      "lines": 100,
+      "windows": [
+        "notes"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "run",
+        "stop",
+        "theme"
+      ],
+      "widgets": [
+        "column",
+        "field",
+        "form",
+        "group",
+        "item",
+        "menu",
+        "separator",
+        "table"
+      ],
+      "other_modules": [
+        "file"
+      ],
+      "uses_money": false,
+      "has_golden_out": false,
+      "has_check_mode": true,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui/orders.bas",
+      "group": "ui",
+      "lines": 92,
+      "windows": [
+        "orders"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "run",
+        "selected",
+        "stop"
+      ],
+      "widgets": [
+        "button",
+        "column",
+        "field",
+        "form",
+        "group",
+        "row",
+        "stretch",
+        "table"
+      ],
+      "other_modules": [],
+      "uses_money": true,
+      "has_golden_out": false,
+      "has_check_mode": true,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui/properties.bas",
+      "group": "ui",
+      "lines": 117,
+      "windows": [
+        "form"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "read",
+        "run",
+        "set",
+        "stop"
+      ],
+      "widgets": [
+        "button",
+        "column",
+        "field",
+        "form",
+        "row",
+        "stretch",
+        "text"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": false,
+      "has_check_mode": true,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui/shell.bas",
+      "group": "ui",
+      "lines": 220,
+      "windows": [
+        "shell"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "at",
+        "can_display",
+        "event",
+        "has_icon",
+        "open",
+        "pane",
+        "popup",
+        "run",
+        "stop",
+        "swallow"
+      ],
+      "widgets": [
+        "button",
+        "column",
+        "field",
+        "item",
+        "menu",
+        "popup",
+        "row",
+        "scroll",
+        "separator",
+        "split",
+        "stretch",
+        "table",
+        "text"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": false,
+      "has_check_mode": true,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui/tabs.bas",
+      "group": "ui",
+      "lines": 119,
+      "windows": [
+        "prefs"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "menus",
+        "open",
+        "run",
+        "set",
+        "stop"
+      ],
+      "widgets": [
+        "button",
+        "cells",
+        "check",
+        "column",
+        "field",
+        "memo",
+        "row",
+        "stretch",
+        "tab",
+        "table",
+        "tabs",
+        "text"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": false,
+      "has_check_mode": true,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui/theme.bas",
+      "group": "ui",
+      "lines": 90,
+      "windows": [
+        "styled"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "run",
+        "stop",
+        "theme"
+      ],
+      "widgets": [
+        "button",
+        "column",
+        "field",
+        "form",
+        "group",
+        "row",
+        "stretch",
+        "text"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": false,
+      "has_check_mode": true,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/01_first_window.bas",
+      "group": "ui_cookbook",
+      "lines": 49,
+      "windows": [
+        "greeter"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "check",
+        "open",
+        "run",
+        "stop"
+      ],
+      "widgets": [
+        "button",
+        "column",
+        "field",
+        "row",
+        "stretch",
+        "text"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/02_form_and_record.bas",
+      "group": "ui_cookbook",
+      "lines": 48,
+      "windows": [
+        "customer"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "stop"
+      ],
+      "widgets": [
+        "check",
+        "field",
+        "form",
+        "memo"
+      ],
+      "other_modules": [
+        "time"
+      ],
+      "uses_money": true,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/03_state_in_handlers.bas",
+      "group": "ui_cookbook",
+      "lines": 57,
+      "windows": [
+        "tally"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "run",
+        "stop"
+      ],
+      "widgets": [
+        "button",
+        "column",
+        "row",
+        "text"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/04_layout.bas",
+      "group": "ui_cookbook",
+      "lines": 59,
+      "windows": [
+        "shapes"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "at",
+        "can_display",
+        "open",
+        "stop"
+      ],
+      "widgets": [
+        "button",
+        "cells",
+        "column",
+        "field",
+        "group",
+        "row",
+        "stretch"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/05_a_list.bas",
+      "group": "ui_cookbook",
+      "lines": 76,
+      "windows": [
+        "orders"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "refresh",
+        "selected",
+        "stop"
+      ],
+      "widgets": [
+        "column",
+        "field",
+        "form",
+        "group",
+        "row",
+        "table"
+      ],
+      "other_modules": [],
+      "uses_money": true,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/06_menus.bas",
+      "group": "ui_cookbook",
+      "lines": 66,
+      "windows": [
+        "editor"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "menus",
+        "open",
+        "stop"
+      ],
+      "widgets": [
+        "column",
+        "editor",
+        "field",
+        "item",
+        "memo",
+        "menu",
+        "separator"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/07_choosing.bas",
+      "group": "ui_cookbook",
+      "lines": 58,
+      "windows": [
+        "move_form"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "options",
+        "stop",
+        "write"
+      ],
+      "widgets": [
+        "form"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/08_keeping_current.bas",
+      "group": "ui_cookbook",
+      "lines": 76,
+      "windows": [
+        "board"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "refresh",
+        "stop"
+      ],
+      "widgets": [
+        "button",
+        "column",
+        "field",
+        "form",
+        "group",
+        "row",
+        "table"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/09_code_editor.bas",
+      "group": "ui_cookbook",
+      "lines": 55,
+      "windows": [
+        "pad"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "can_highlight",
+        "highlighting",
+        "open",
+        "stop"
+      ],
+      "widgets": [
+        "column",
+        "memo",
+        "text"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/10_built_from_data.bas",
+      "group": "ui_cookbook",
+      "lines": 73,
+      "windows": [],
+      "loads": [],
+      "ui_calls": [
+        "at",
+        "can_display",
+        "check",
+        "open",
+        "stop"
+      ],
+      "widgets": [],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/11_tabs.bas",
+      "group": "ui_cookbook",
+      "lines": 62,
+      "windows": [
+        "settings"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "stop"
+      ],
+      "widgets": [
+        "cells",
+        "check",
+        "column",
+        "field",
+        "row",
+        "tab",
+        "tabs"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/12_theming.bas",
+      "group": "ui_cookbook",
+      "lines": 56,
+      "windows": [
+        "panel"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "stop",
+        "theme"
+      ],
+      "widgets": [
+        "button",
+        "column",
+        "field",
+        "text"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/13_the_event_loop.bas",
+      "group": "ui_cookbook",
+      "lines": 66,
+      "windows": [
+        "clock"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "run",
+        "stop"
+      ],
+      "widgets": [
+        "column",
+        "memo",
+        "text"
+      ],
+      "other_modules": [
+        "timer"
+      ],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/14_asking_first.bas",
+      "group": "ui_cookbook",
+      "lines": 70,
+      "windows": [
+        "app"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "answer",
+        "can_display",
+        "confirm",
+        "open",
+        "stop"
+      ],
+      "widgets": [
+        "column",
+        "field",
+        "text"
+      ],
+      "other_modules": [
+        "timer"
+      ],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/15_choosing_a_file.bas",
+      "group": "ui_cookbook",
+      "lines": 89,
+      "windows": [
+        "app"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "answer",
+        "can_display",
+        "open",
+        "stop"
+      ],
+      "widgets": [
+        "column",
+        "text"
+      ],
+      "other_modules": [
+        "path",
+        "timer"
+      ],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/16_closing_a_window.bas",
+      "group": "ui_cookbook",
+      "lines": 85,
+      "windows": [
+        "app"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "close",
+        "invoke",
+        "is_open",
+        "open",
+        "read",
+        "set",
+        "stop",
+        "subject",
+        "write"
+      ],
+      "widgets": [
+        "column",
+        "field",
+        "form"
+      ],
+      "other_modules": [],
+      "uses_money": true,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/17_a_modal_window.bas",
+      "group": "ui_cookbook",
+      "lines": 97,
+      "windows": [
+        "edit"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "answer",
+        "can_display",
+        "confirm",
+        "open_modal"
+      ],
+      "widgets": [
+        "button",
+        "column",
+        "field",
+        "form",
+        "row",
+        "stretch"
+      ],
+      "other_modules": [
+        "timer"
+      ],
+      "uses_money": true,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/18_a_context_menu.bas",
+      "group": "ui_cookbook",
+      "lines": 84,
+      "windows": [
+        "app"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "popup",
+        "right_click",
+        "selected"
+      ],
+      "widgets": [
+        "field",
+        "item",
+        "popup",
+        "row",
+        "separator",
+        "table"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/19_the_wheel.bas",
+      "group": "ui_cookbook",
+      "lines": 78,
+      "windows": [
+        "app"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "event",
+        "open",
+        "scroll",
+        "swallow"
+      ],
+      "widgets": [
+        "column",
+        "text"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/20_remembering_a_layout.bas",
+      "group": "ui_cookbook",
+      "lines": 99,
+      "windows": [
+        "app"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "pane"
+      ],
+      "widgets": [
+        "column",
+        "editor",
+        "field",
+        "scroll",
+        "split",
+        "table",
+        "text"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/21_icons.bas",
+      "group": "ui_cookbook",
+      "lines": 80,
+      "windows": [
+        "app"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "has_icon",
+        "open",
+        "read",
+        "set"
+      ],
+      "widgets": [
+        "button",
+        "column",
+        "item",
+        "menu",
+        "row",
+        "stretch",
+        "text"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/22_a_big_result.bas",
+      "group": "ui_cookbook",
+      "lines": 95,
+      "windows": [
+        "app"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "rows",
+        "run",
+        "stop"
+      ],
+      "widgets": [
+        "column",
+        "field",
+        "table",
+        "text"
+      ],
+      "other_modules": [
+        "timer"
+      ],
+      "uses_money": true,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/23_a_changing_notebook.bas",
+      "group": "ui_cookbook",
+      "lines": 94,
+      "windows": [],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "open",
+        "read",
+        "refresh"
+      ],
+      "widgets": [
+        "editor"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/24_a_margin_with_marks.bas",
+      "group": "ui_cookbook",
+      "lines": 89,
+      "windows": [
+        "ed"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "event",
+        "gutter_press",
+        "mark",
+        "open"
+      ],
+      "widgets": [
+        "column",
+        "text"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/25_a_window_with_furniture.bas",
+      "group": "ui_cookbook",
+      "lines": 92,
+      "windows": [
+        "ide"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "dock",
+        "open",
+        "set",
+        "status"
+      ],
+      "widgets": [
+        "column",
+        "dock",
+        "item",
+        "memo",
+        "menu",
+        "separator",
+        "status",
+        "stretch",
+        "text",
+        "toolbar"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/26_the_tab_that_was_clicked.bas",
+      "group": "ui_cookbook",
+      "lines": 96,
+      "windows": [
+        "app"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "can_display",
+        "clipboard",
+        "copy",
+        "event",
+        "open",
+        "right_click"
+      ],
+      "widgets": [
+        "column",
+        "item",
+        "memo",
+        "popup",
+        "tab",
+        "tabs",
+        "text"
+      ],
+      "other_modules": [],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    },
+    {
+      "path": "examples/ui_cookbook/27_a_window_that_tests_itself.bas",
+      "group": "ui_cookbook",
+      "lines": 82,
+      "windows": [
+        "app"
+      ],
+      "loads": [],
+      "ui_calls": [
+        "open",
+        "run"
+      ],
+      "widgets": [
+        "button",
+        "column",
+        "memo",
+        "row",
+        "text"
+      ],
+      "other_modules": [
+        "time",
+        "timer"
+      ],
+      "uses_money": false,
+      "has_golden_out": true,
+      "has_check_mode": false,
+      "unresolved_dynamic_calls": []
+    }
+  ]
+}

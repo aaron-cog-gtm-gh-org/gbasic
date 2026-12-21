@@ -1,0 +1,7 @@
+heading:           Four containers, and what each is for
+title spans:       2
+a is at:           1,1
+d is at:           2,3
+a's label is at:   0,0
+b and d share a column: true
+a part in a `row` has no grid position: ui.at: `left` is not in a `cells` in window `shapes`
